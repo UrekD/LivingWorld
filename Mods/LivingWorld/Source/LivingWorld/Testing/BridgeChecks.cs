@@ -1033,6 +1033,29 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>
+        /// The hourly look after an order's goods, so that they are there whenever the merchant comes: wear and rot are undone and twice the order lies
+        /// ready. Meals in the open fall below what a merchant takes (90% hit points) in a few hours, colonists eat some, and a merchant who comes
+        /// before the next look says "not yet" and gives no letter. With the goods there, no letter or no pay is the mod's fault.
+        /// </summary>
+        internal static void KeepInStock(Map map, ThingDef def, int count)
+        {
+            foreach (Thing t in map.listerThings.ThingsOfDef(def))
+            {
+                if (t.def.useHitPoints) t.HitPoints = t.MaxHitPoints;
+                if (t.TryGetComp<CompRottable>() is { } rot) rot.RotProgress = 0f;
+            }
+            int missing = 2 * count - Commissions.CountOn(map, def);
+            if (missing <= 0) return;
+            string before = StockReport(map, def);
+            Stock(map, def, missing);
+            Log.Message($"[LivingWorld:test] commission: stock below twice the order of {count}, topped up: {before} -> {StockReport(map, def)}");
+        }
+
+        /// <summary>What counts for an order on the map, and every stack of the goods with what can rule it out (eaten, worn below 90%, stale).</summary>
+        internal static string StockReport(Map map, ThingDef def) =>
+            $"tick {Find.TickManager.TicksGame} (hour {GenLocalDate.HourOfDay(map)}): {Commissions.CountOn(map, def)} count, stacks [{string.Join(", ", map.listerThings.ThingsOfDef(def).Select(t => $"{t.stackCount} at {t.HitPoints}/{t.MaxHitPoints} hp{(Handover.CanGive(t) ? "" : " no")}{(t.IsForbidden(Faction.OfPlayer) ? "" : " free")}{(t.Position.Fogged(map) ? " fogged" : "")}{(t.Position.Roofed(map) ? " roofed" : "")}"))}]";
+
+        /// <summary>
         /// The end-of-run verdict on the order the run took: the merchant must come back, deliver and be paid. One who was killed on the map
         /// (the run's raids, a berserk pawn or a mad animal fire at whoever is there) cannot deliver: the order must be over (its silver back with the
         /// faction), and the run says it did not judge the delivery.
@@ -1064,9 +1087,8 @@ namespace LivingWorld.Testing
         private static void CommissionStep()
         {
             Map map = Neighbourhood.Home;
-            // Keep the order in stock until the merchant comes, as a colony would: colonists can eat the food.
-            if (commissionThing != null && commissionPaid < 0 && map != null && Commissions.CountOn(map, commissionThing) < commissionCount)
-                Stock(map, commissionThing, commissionCount - Commissions.CountOn(map, commissionThing));
+            // Keep the order in stock until the merchant comes, as a colony would.
+            if (commissionThing != null && commissionPaid < 0 && map != null) KeepInStock(map, commissionThing, commissionCount);
             ChoiceLetter_Commission l = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_Commission>().FirstOrDefault();
             if (l == null) return;
             if (!l.delivery && !commissionTaken)

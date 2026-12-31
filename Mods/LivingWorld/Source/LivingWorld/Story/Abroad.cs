@@ -33,6 +33,8 @@ namespace LivingWorld
         internal static TechLevel? TestColonyTech;
         internal static bool TestAlwaysInTime, TestNoSpare;
 
+        private const int CallSeed = 0x4c570bc0;
+
         private static int techTick = -1;
         private static TechLevel techCached;
 
@@ -216,7 +218,7 @@ namespace LivingWorld
             MessageLines.Send("LW_Merc_CannotGo".Translate(p.Named("PAWN")), p, MessageTypeDefOf.RejectInput, historical: false);
 
         /// <summary>The colonist sets out with a party of the colony (null and a message when they cannot).</summary>
-        public static WorldParty Send(Pawn p, Settlement town, EnvoyMission m, WorldParty band = null)
+        public static WorldParty Send(Pawn p, Settlement town, EnvoyMission m, WorldParty band = null, int threatId = -1)
         {
             if (!Active || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy) || p == null || town == null || !IsAbroadMission(m)) return null;
             bool guard = m == EnvoyMission.PlayerHomeguard;
@@ -252,6 +254,7 @@ namespace LivingWorld
                 party.recordId = band.ID;
                 party.secondFactionId = band.Faction?.loadID ?? -1;
             }
+            if (guard) party.lw_threatId = threatId;
             if (!party.Board(p))
             {
                 party.Disband();
@@ -480,12 +483,14 @@ namespace LivingWorld
         /// <summary>When the war band is camped before the town: how long until it storms; else how long until it arrives
         /// and then the window.</summary>
         internal static int StormIn(WorldParty band, CompSettlementLife town) =>
-            band.Besieging ? band.siegeUntilTick - Now : band.TicksToArrive() + Sieges.WindowTicks(band, town);
+            Mathf.Max(band.Besieging ? band.siegeUntilTick - Now : band.TicksToArrive() + Sieges.WindowTicks(band, town), TownThreats.HeldUntil(town?.Settlement) - Now);
 
-        private static bool InTimeFor(Pawn p, Settlement town, WorldParty band, CompSettlementLife life, out int walk, out int stormIn)
+        /// <summary>How long until a town threat reaches the town. Whoever comes after that finds the fight begun without them.</summary>
+        private static int StormIn(TownThreat threat) => threat.phase == TownThreatPhase.Warning ? threat.fightTick - Now : 0;
+
+        private static bool InTimeFor(Pawn p, Settlement town, int stormIn, out int walk)
         {
             walk = CaravanEta.Ticks(Find.WorldGrid.ApproxDistanceInTiles(p.MapHeld.Tile, town.Tile));
-            stormIn = StormIn(band, life);
             bool reach = !CaravanEta.TestUnreachable && Reaches(p, town);
             return reach && (TestAlwaysInTime || CaravanEta.InTime(walk, stormIn));
         }
@@ -502,6 +507,26 @@ namespace LivingWorld
             foreach (Letter l in Find.LetterStack.LettersListForReading)
                 if (l is ChoiceLetter_CallHome c && !c.answered && c.pawn == p) return c;
             return null;
+        }
+
+        /// <summary>The colonist who asks to defend the town: the best fighter of those who grew up there and can go (null: nobody).</summary>
+        private static Pawn Caller(CompSettlementLife life)
+        {
+            Settlement town = life.Settlement;
+            Faction owner = town.Faction;
+            if (!life.Active || Sickness.Shut(life) || owner == null || owner.IsPlayer || owner.HostileTo(Faction.OfPlayer)) return null;
+            bool rooted = false;
+            Pawn best = null;
+            foreach (PawnRoot r in LivingWorldComponent.Instance.roots)
+            {
+                Pawn p = r.pawn;
+                if (r.settlementId != town.ID || p == null || p.Dead || p.Faction != Faction.OfPlayer) continue;
+                rooted = true;
+                if (!CanSend(p, true) || !Spare(p) || IsAbroad(p) || OpenCallLetter(p) != null) continue;
+                if (best == null || Best(p) > Best(best) || (Best(p) == Best(best) && p.thingIDNumber < best.thingIDNumber)) best = p;
+            }
+            if (rooted) StatThreatsRooted++;
+            return best;
         }
 
         /// <summary>A war band marches on or camps before a town of a faction on good terms with the colony: a colonist who grew
@@ -523,47 +548,70 @@ namespace LivingWorld
         {
             if (band.kind != LWPartyDefOf.LW_WarBand || band.phase != PartyPhase.Outbound || band.lw_calledHome || band.Faction == null) return;
             Settlement town = life.Settlement;
-            Faction owner = town.Faction;
-            if (!life.Active || Sickness.Shut(life) || owner == null || owner.IsPlayer || owner.HostileTo(Faction.OfPlayer) || !band.Faction.HostileTo(owner)) return;
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            bool rooted = false;
-            Pawn best = null;
-            foreach (PawnRoot r in comp.roots)
-            {
-                Pawn p = r.pawn;
-                if (r.settlementId != town.ID || p == null || p.Dead || p.Faction != Faction.OfPlayer) continue;
-                rooted = true;
-                if (!CanSend(p, true) || !Spare(p) || IsAbroad(p) || OpenCallLetter(p) != null) continue;
-                if (best == null || Best(p) > Best(best) || (Best(p) == Best(best) && p.thingIDNumber < best.thingIDNumber)) best = p;
-            }
-            if (!rooted) return;
-            StatThreatsRooted++;
-            if (best == null) return;
+            if (town.Faction == null || !band.Faction.HostileTo(town.Faction) || Caller(life) is not Pawn best) return;
             bool camped = band.Besieging;
-            if (!InTimeFor(best, town, band, life, out int walk, out int stormIn))
+            int stormIn = StormIn(band, life);
+            if (!InTimeFor(best, town, stormIn, out int walk))
             {
                 if (camped) StatCallsTooFarCamp++;
                 else StatCallsTooFarMarch++;
                 return;
             }
+            ChoiceLetter_CallHome letter = Call(best, town, walk, stormIn, band.Faction, "LW_CallHome_Text", band.Faction.NameColored.Named("FACTION"),
+                (camped ? "LW_CallHome_Camped" : "LW_CallHome_Marching").Translate().Named("STATE"));
+            letter.bandId = band.ID;
+            band.lw_calledHome = true;
+            Find.LetterStack.ReceiveLetter(letter);
+        }
+
+        /// <summary>The first sign of animals, insects or mechanoids near a town of a faction on good terms with the colony: a colonist who grew up there may ask to defend it, if they
+        /// can be there before the attack (specs/town-threats.md, section 3). The game's random numbers stay as they are.</summary>
+        internal static void Notify_Threat(TownThreat threat, CompSettlementLife town)
+        {
+            if (!Active || threat is not { phase: TownThreatPhase.Warning } || town == null) return;
+            Rand.PushState(Gen.HashCombineInt(CallSeed, threat.id));
+            try
+            {
+                Settlement s = town.Settlement;
+                if (Caller(town) is not Pawn best) return;
+                int stormIn = StormIn(threat);
+                if (!InTimeFor(best, s, stormIn, out int walk))
+                {
+                    StatCallsTooFarMarch++;
+                    return;
+                }
+                ChoiceLetter_CallHome letter = Call(best, s, walk, stormIn, s.Faction, "LW_CallHome_ThreatText", ThreatNews.Attackers(threat).CapitalizeFirst().Named("ATTACKERS"));
+                letter.lw_threatId = threat.id;
+                Find.LetterStack.ReceiveLetter(letter);
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("abroad call: " + e, 0x4c570b14);
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+        }
+
+        /// <summary>The letter in which they ask; whoever sends it says against what.</summary>
+        private static ChoiceLetter_CallHome Call(Pawn best, Settlement town, int walk, int stormIn, Faction related, string text, params NamedArgument[] attack)
+        {
             var letter = (ChoiceLetter_CallHome)LetterMaker.MakeLetter(LWLetterDefOf.LW_CallHome);
             letter.Label = "LW_CallHome_Label".Translate(best.Named("PAWN"));
             float partyWalk = Find.WorldGrid.ApproxDistanceInTiles(best.MapHeld.Tile, town.Tile) * LWPartyDefOf.LW_Envoy.ticksPerTile * 1.3f;
-            letter.Text = "LW_CallHome_Text".Translate(band.Faction.NameColored.Named("FACTION"), (camped ? "LW_CallHome_Camped" : "LW_CallHome_Marching").Translate().Named("STATE"),
-                town.Label.Named("TOWN"), best.Named("PAWN"), Mathf.RoundToInt(partyWalk).ToStringTicksToPeriod().Named("WALK"), Mathf.Max(0, stormIn).ToStringTicksToPeriod().Named("STORM"),
-                Mathf.Min(T.callHomeFactorCap, T.callHomeFactorPerLevel * Best(best)).ToStringPercent().Named("BONUS"));
+            letter.Text = text.Translate(attack.Concat(new[] { town.Label.Named("TOWN"), best.Named("PAWN"), Mathf.RoundToInt(partyWalk).ToStringTicksToPeriod().Named("WALK"),
+                Mathf.Max(0, stormIn).ToStringTicksToPeriod().Named("STORM"), Mathf.Min(T.callHomeFactorCap, T.callHomeFactorPerLevel * Best(best)).ToStringPercent().Named("BONUS") }).ToArray());
             letter.lookTargets = new LookTargets(town);
-            letter.relatedFaction = band.Faction;
+            letter.relatedFaction = related;
             letter.pawn = best;
             letter.townId = town.ID;
             letter.townName = town.Label;
-            letter.ownerId = owner.loadID;
-            letter.bandId = band.ID;
+            letter.ownerId = town.Faction.loadID;
             int wait = stormIn - Mathf.CeilToInt(walk / Mathf.Max(0.01f, T.caravanEtaInTimeShare));
             letter.StartTimeout(Mathf.Clamp(wait, GenDate.TicksPerHour, GenDate.TicksPerDay));
-            band.lw_calledHome = true;
             StatCalls++;
-            Find.LetterStack.ReceiveLetter(letter);
+            return letter;
         }
 
         // ---- The call home: the letter -----------------------------------------------------------------------------
@@ -575,13 +623,17 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The town changed hands or turned hostile, or the band is gone or marching elsewhere: nothing is left to
+        /// <summary>The town threat of this ID, while it is open at this town.</summary>
+        private static TownThreat ThreatAt(int townId, int id) => TownThreats.Of(LivingWorldComponent.Instance, townId) is { } r && r.id == id ? r : null;
+
+        /// <summary>The town changed hands or turned hostile, or the band is gone or marching elsewhere, or the town threat is over: nothing is left to
         /// defend.</summary>
         internal static bool Moot(ChoiceLetter_CallHome l)
         {
             if (LivingWorldComponent.WorldObjectById(l.townId) is not Settlement town || !town.Spawned) return true;
             Faction owner = town.Faction;
             if (owner == null || owner.IsPlayer || owner.HostileTo(Faction.OfPlayer) || owner.loadID != l.ownerId) return true;
+            if (l.lw_threatId >= 0) return ThreatAt(l.townId, l.lw_threatId) == null;
             WorldParty band = BandOf(l);
             return band == null || band.phase != PartyPhase.Outbound || band.destinationId != l.townId;
         }
@@ -598,7 +650,7 @@ namespace LivingWorld
             var town = (Settlement)LivingWorldComponent.WorldObjectById(l.townId);
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
             if (Sickness.Shut(life)) return "LW_Sick_Inspect".Translate().Resolve();
-            if (life == null || !InTimeFor(p, town, BandOf(l), life, out _, out _)) return "LW_CallHome_TooLate".Translate(p.LabelShort).Resolve();
+            if (life == null || !InTimeFor(p, town, l.lw_threatId >= 0 ? StormIn(ThreatAt(l.townId, l.lw_threatId)) : StormIn(BandOf(l), life), out _)) return "LW_CallHome_TooLate".Translate(p.LabelShort).Resolve();
             return null;
         }
 
@@ -607,7 +659,7 @@ namespace LivingWorld
         {
             if (l.answered) return;
             if (CannotGo(l) != null) return;
-            l.answered = Send(l.pawn, (Settlement)LivingWorldComponent.WorldObjectById(l.townId), EnvoyMission.PlayerHomeguard, BandOf(l)) != null;
+            l.answered = Send(l.pawn, (Settlement)LivingWorldComponent.WorldObjectById(l.townId), EnvoyMission.PlayerHomeguard, BandOf(l), l.lw_threatId) != null;
         }
 
         /// <summary>Keep them here, and what silence means (<paramref name="silent"/>: the letter timed out or was dismissed);
@@ -696,12 +748,39 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The fight of a town threat is decided: those who came home for it are told how it went, as after a battle. <paramref name="attackers"/> are kept only for the outcome text.</summary>
+        internal static void Notify_ThreatEnded(TownThreat threat, bool won, string attackers)
+        {
+            try
+            {
+                bool hit = false;
+                foreach (WorldParty p in WorldParty.All)
+                {
+                    if (p.lw_threatId != threat.id || !Present(p, threat.townId) || ValidTown(p) is not { } town) continue;
+                    p.lw_abroadBattle = won ? AbroadBattle.Held : AbroadBattle.Fell;
+                    p.lw_battleThreat = attackers;
+                    p.lw_battleOwner = town.Faction;
+                    hit = true;
+                }
+                if (hit) StatGuardBattles++;
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("abroad battle: " + e, 0x4c570b15);
+            }
+        }
+
         private static void GuardStep(WorldParty p, Pawn guest, Settlement validTown, int now)
         {
             // The battle first: the band has always left by now, and the town may be gone.
             if (p.lw_abroadBattle != AbroadBattle.None)
             {
                 GuardOutcome(p);
+                return;
+            }
+            if (p.lw_threatId >= 0)
+            {
+                ThreatStep(p, guest, validTown);
                 return;
             }
             WorldParty band = null;
@@ -731,6 +810,17 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>They stay as long as the threat they came for is open, also while a caravan of the colony fights it on the town's map, unless it had begun before they came.</summary>
+        private static void ThreatStep(WorldParty p, Pawn guest, Settlement validTown)
+        {
+            TownThreat threat = ThreatAt(p.destinationId, p.lw_threatId);
+            string key = validTown == null ? "LW_CallHome_TownInvalid" : threat == null ? "LW_CallHome_ThreatGone"
+                : threat.phase == TownThreatPhase.Fight && p.lw_abroadSince > threat.Begun ? "LW_CallHome_ThreatBegun" : null;
+            if (guest != null && key == null) return;
+            if (guest != null) MessageLines.Send(key.Translate(guest.Named("PAWN"), TownLabel(p, guest).Named("TOWN")), new LookTargets(p), MessageTypeDefOf.NeutralEvent);
+            p.TurnBack();
+        }
+
         /// <summary>The town held or fell while they were there: reward, the fate roll and one letter, then the walk home.</summary>
         private static void GuardOutcome(WorldParty p)
         {
@@ -748,7 +838,9 @@ namespace LivingWorld
             Faction owner = comp.FactionById(p.targetFactionId);
             Faction textOwner = p.lw_battleOwner;
             Faction textAttacker = p.lw_battleAttacker;
-            bool namedBattle = textOwner != null && textAttacker != null;
+            bool threat = p.lw_threatId >= 0; // a town that loses such a fight still stands
+            string attacker = p.lw_battleThreat ?? textAttacker?.NameColored.Resolve();
+            bool namedBattle = textOwner != null && attacker != null;
             if (held)
             {
                 if (town != null) Roots.Notify(town, HomeNews.Helped);
@@ -756,11 +848,11 @@ namespace LivingWorld
                 CompSettlementLife life = town?.GetComponent<CompSettlementLife>();
                 if (life != null) life.fame = Mathf.Clamp(life.fame + T.callHomeFame, -1f, 1f);
                 ChronicleEventDef def = LWChronicleDefOf.LW_ColonyDefended;
-                string chronicleAttacker = namedBattle ? textAttacker.Name : "LW_CallHome_UnknownAttackers".Translate().Resolve();
+                string chronicleAttacker = namedBattle ? p.lw_battleThreat ?? textAttacker.Name : "LW_CallHome_UnknownAttackers".Translate().Resolve();
                 comp.chronicle.Record(def, def.text.Formatted(guest.LabelShort.Named("PAWN"), Faction.OfPlayer.Name.Named("COLONY"), label.Named("SETTLEMENT"), chronicleAttacker.Named("ATTACKER")).Resolve(),
                     Faction.OfPlayer, namedBattle ? textOwner : null, town);
             }
-            string deed = held ? "LW_Deed_Homeguard" : "LW_Deed_HomeguardLost";
+            string deed = held ? "LW_Deed_Homeguard" : threat ? "LW_Deed_HomeguardThreatLost" : "LW_Deed_HomeguardLost";
             string sentence = "LW_CallHome_Unhurt";
             if (roll == 1)
             {
@@ -776,12 +868,12 @@ namespace LivingWorld
             Legends.Add(guest, deed.Translate(label).Resolve());
             TaggedString text;
             if (namedBattle)
-                text = (held ? "LW_CallHome_HeldText" : "LW_CallHome_FellText").Translate(guest.Named("PAWN"), label.Named("TOWN"), textAttacker.NameColored.Named("ATTACKER"),
+                text = (held ? "LW_CallHome_HeldText" : threat ? "LW_CallHome_ThreatLostText" : "LW_CallHome_FellText").Translate(guest.Named("PAWN"), label.Named("TOWN"), attacker.Named("ATTACKER"),
                     textOwner.NameColored.Named("FACTION")) + sentence.Translate(guest.Named("PAWN"));
             else
-                text = (held ? "LW_CallHome_HeldUnknownText" : "LW_CallHome_FellUnknownText").Translate(guest.Named("PAWN"), label.Named("TOWN"))
+                text = (held ? "LW_CallHome_HeldUnknownText" : threat ? "LW_CallHome_ThreatLostUnknownText" : "LW_CallHome_FellUnknownText").Translate(guest.Named("PAWN"), label.Named("TOWN"))
                     + sentence.Translate(guest.Named("PAWN"));
-            Find.LetterStack.ReceiveLetter((held ? "LW_CallHome_HeldLabel" : "LW_CallHome_FellLabel").Translate(label), text, held && roll != 2 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent,
+            Find.LetterStack.ReceiveLetter((held ? "LW_CallHome_HeldLabel" : threat ? "LW_CallHome_ThreatLostLabel" : "LW_CallHome_FellLabel").Translate(label), text, held && roll != 2 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent,
                 new LookTargets(p), namedBattle ? textOwner : null);
             p.TurnBack();
         }
@@ -939,11 +1031,11 @@ namespace LivingWorld
     }
 
     /// <summary>A colonist's home town is attacked: let them go and defend it (a party carries them there and the town's
-    /// defence is stronger while they are there), keep them, or postpone; silence refuses.</summary>
+    /// defence is stronger while they are there), keep them, or postpone; silence refuses. It is about a war band or about a town threat.</summary>
     public class ChoiceLetter_CallHome : ChoiceLetter
     {
         public Pawn pawn;
-        public int townId = -1, ownerId = -1, bandId = -1;
+        public int townId = -1, ownerId = -1, bandId = -1, lw_threatId = -1;
         public string townName;
         public bool answered;
 
@@ -1007,6 +1099,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref townName, "lw_townName");
             Scribe_Values.Look(ref ownerId, "lw_owner", -1);
             Scribe_Values.Look(ref bandId, "lw_band", -1);
+            Scribe_Values.Look(ref lw_threatId, "lw_threatId", -1);
             Scribe_Values.Look(ref answered, "lw_answered");
         }
     }

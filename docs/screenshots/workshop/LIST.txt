@@ -1,0 +1,10 @@
+01-world-map.png | The world map: every faction's land, towns, ruins and groups on the road
+02-world-history.png | Before you land: watch the history your world has already had
+03-region.png | Chronicle, Region: what waits on you, and what happened near you
+04-news.png | Chronicle, News: what the world does without you
+05-town-story.png | Every town has a story
+06-groups-on-the-move.png | Merchants, war bands, raiding parties and envoys travel the map for real
+07-markets.png | Chronicle, Markets: what each town is short of
+08-hostage.png | A town wants its warlord back: silver or peace
+09-town-has-fallen.png | You took a town: hold it as a free town, or raze it
+10-free-town.png | A free town under your colony pays tribute and has commands of its own

@@ -44,6 +44,8 @@ namespace LivingWorld
         /// <summary>The merchant figure is on the colony map with their caravan: deliver an open order, or offer a new one.</summary>
         public static void Notify_MerchantOnMap(Figure f, Settlement home, Map map)
         {
+            if (Testing.AutoTest.Active && f.commissionDef != null)
+                LWLog.Message($"[commissions] {f.name} is on the map for {f.commissionCount} {f.commissionDef.defName}: order {(CanCollect(f) ? "stands" : "is moot")}, ban {BanReason(f, f.commissionDef) ?? "none"}, home {home?.ID ?? -1} of {f.homeId}, faction {(home?.Faction == f.pawn?.Faction ? "same" : "differs")}, {Testing.BridgeChecks.StockReport(map, f.commissionDef)}");
             if (!CheckOrder(f) || home?.ID != f.homeId || home.Faction != f.pawn?.Faction) return;
             if (f.commissionDef != null)
             {

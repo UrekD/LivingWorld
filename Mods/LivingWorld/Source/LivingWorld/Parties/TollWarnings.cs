@@ -131,14 +131,14 @@ namespace LivingWorld
             {
                 case Tolls.Verdict.TooStrong: return "LW_Toll_QuoteStrong".Translate(name).Resolve();
                 case Tolls.Verdict.Nothing: return "LW_Toll_QuoteNothing".Translate(name).Resolve();
-                default: return Price(who, demand);
+                default: return Price(who.name, demand);
             }
         }
 
         private static bool Passes(WorldParty band, Travellers who) => who.caravan != null ? Tolls.HasPass(band, who.caravan) : Tolls.HasPaid(band, who.people);
 
-        private static string Price(Travellers who, Tolls.Demand demand) =>
-            (demand.goods.Count > 0 ? "LW_Toll_QuoteGoods" : "LW_Toll_Quote").Translate(who.name.Named("CARAVAN"), demand.Cost.Named("TOLL"),
+        private static string Price(string caravan, Tolls.Demand demand) =>
+            (demand.goods.Count > 0 ? "LW_Toll_QuoteGoods" : "LW_Toll_Quote").Translate(caravan.Named("CARAVAN"), demand.Cost.Named("TOLL"),
                 (Tuning.T.banditTollGoodsFactor - 1f).ToStringPercent().Named("EXTRA")).Resolve();
 
         // ---- The way ---------------------------------------------------------------------------------------------
@@ -161,7 +161,9 @@ namespace LivingWorld
         {
             WorldParty first = stops[0];
             Tolls.Judge(who.people, who.packs, Camps.Approx(first.strength), out Tolls.Demand demand);
-            string text = "LW_Toll_Warn".Translate(who.name.Named("CARAVAN"), Camps.Place(first.Tile).Named("PLACE")).Resolve() + " " + Price(who, demand);
+            // A language pack from before 0.21 has no word for "it": the name again, not English in the middle of the sentence.
+            string it = "LW_Toll_It".CanTranslate() ? "LW_Toll_It".Translate().Resolve() : who.name;
+            string text = "LW_Toll_Warn".Translate(who.name.Named("CARAVAN"), Camps.Place(first.Tile).Named("PLACE")).Resolve().CapitalizeFirst() + " " + Price(it, demand);
             return stops.Count == 1 ? text : text + " " + "LW_Toll_WarnMore".Translate((stops.Count - 1).Named("COUNT")).Resolve();
         }
 

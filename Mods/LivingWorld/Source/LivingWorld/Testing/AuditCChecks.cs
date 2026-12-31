@@ -612,7 +612,7 @@ public static partial class CommissionChecks
             try
             {
                 settings.figures = settings.worldParties = true;
-                settings.maxParties = WorldParty.All.Count;
+                settings.maxParties = 0;
                 // FindTrader checks the pawn kind, even after the merchant takes over the generated trader's stock.
                 Pawn trader = PawnGenerator.GeneratePawn(new PawnGenerationRequest(traderKind, fs.faction,
                     PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));

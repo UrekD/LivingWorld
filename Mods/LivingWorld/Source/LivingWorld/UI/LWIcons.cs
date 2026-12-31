@@ -67,6 +67,8 @@ namespace LivingWorld
         internal static Texture2D Movement => Get("LivingWorld/Overlay/Movement");
         /// <summary>The eighth row reuses the installed borders glyph (UI/WorldOverlay.cs mode picker).</summary>
         internal static Texture2D Borders => Get("LivingWorld/UI/Borders");
+        /// <summary>UI/RelationMarks.cs claw mark over a town that animals, insects or mechanoids threaten.</summary>
+        internal static Texture2D TownThreat => Get("LivingWorld/UI/TownThreat");
 
         // ---- Movement legend headers (Textures/LivingWorld/Legend/) ----
         internal static Texture2D PlayerCaravan => Get("LivingWorld/Legend/PlayerCaravan");

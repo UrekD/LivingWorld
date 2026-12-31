@@ -309,7 +309,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>The checks after this one need the hook, whatever happens in here.</summary>
-        private static void WithHookOff(HookGuard.Hook hook, Action test)
+        internal static void WithHookOff(HookGuard.Hook hook, Action test)
         {
             var harmony = new Harmony(LivingWorldStartup.HarmonyId);
             int repairs = hook.repairs;

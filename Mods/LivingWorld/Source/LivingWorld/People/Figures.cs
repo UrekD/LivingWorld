@@ -11,7 +11,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>FormerColonist: once of the colony, now one of a town's people. Known, and nothing more: they do not come to visit or to fight. Saved by name, append only.</summary>
+    /// <summary>FormerColonist: once of the colony, now one of a town's people. They do not come to visit; when their town is attacked and the colony comes to help, they stand among its defenders (HelpMaps). Saved by name, append only.</summary>
     public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin, Heir, FormerColonist }
 
     /// <summary>Gone: sold or taken away (a hostage sold to slavers, a captive kidnapped).</summary>
@@ -222,18 +222,21 @@ namespace LivingWorld
 
         /// <summary>Who leads the raids of the town's present owner: a sworn avenger free to ride comes before the town's own warlord,
         /// and one left from another owner does not count.</summary>
-        internal static Figure RaidLeader(int homeId, int factionId, int avengerId = -1, int partyId = -1)
+        internal static Figure RaidLeader(int homeId, int factionId, int avengerId = -1, int partyId = -1, Lord lord = null)
         {
             if (avengerId >= 0)
             {
                 Figure a = ById(avengerId);
                 return a is { role: FigureRole.Warlord, FeudOpen: true } && a.homeId == homeId && a.factionId == factionId
-                    && a.Available && !Riders.RidesElsewhere(a, partyId) ? a : null;
+                    && (InGroup(lord, a) || a.Available && !Riders.RidesElsewhere(a, partyId)) ? a : null;
             }
             foreach (Figure f in List)
-                if (f.homeId == homeId && f.role == FigureRole.Warlord && f.factionId == factionId && f.FeudOpen && f.Available && !Riders.Riding(f)) return f;
+                if (f.homeId == homeId && f.role == FigureRole.Warlord && f.factionId == factionId && f.FeudOpen && (InGroup(lord, f) || f.Available && !Riders.Riding(f))) return f;
             return FindFor(homeId, FigureRole.Warlord, factionId);
         }
+
+        /// <summary>They came with the group already: another mod may bring a living person of the world along (They Remember).</summary>
+        private static bool InGroup(Lord lord, Figure f) => lord != null && f?.pawn != null && lord.ownedPawns.Contains(f.pawn);
 
         /// <summary>For the world pawn GC: pawns the simulation still needs.</summary>
         public static bool ShouldKeep(Pawn p)
@@ -265,6 +268,7 @@ namespace LivingWorld
         public static Figure Register(Pawn p, FigureRole role, Settlement home)
         {
             if (!LivingWorldMod.Settings.figures || p == null || Of(p) != null || home == null) return null;
+            if (role == FigureRole.Warlord && !Grown(p)) return null; // whoever crowns them: a band, an oath or a parent who retires
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             // A new parent, like an active heir, starts outside the recurring cast.
             if (role is not (FigureRole.Heir or FigureRole.Kin) && comp.figures.Count >= MaxFigures && CapCount(comp) >= MaxFigures)
@@ -423,14 +427,18 @@ namespace LivingWorld
         private static bool? warlordCensus;
         private static bool WarlordCensus => warlordCensus ??= Environment.GetEnvironmentVariable("LIVINGWORLD_WARLORD_CENSUS") == "1";
 
+        /// <summary>A grown person, in whole years (the game's fraction rounds up): nobody younger is crowned, a hostage or asked for by us. The game's own adults (and its raiders) start at thirteen.</summary>
+        internal static bool Grown(Pawn p) => p?.ageTracker != null && p.ageTracker.AgeBiologicalYears >= 18 && p.DevelopmentalStage.Adult();
+
         private static void WarbandArrived(Lord lord, Settlement home, IncidentContext ctx)
         {
             Figure rider = Riders.RiderOf(ctx);
             Figure f = ctx.avengerId >= 0
-                ? RaidLeader(home.ID, lord.faction?.loadID ?? -1, ctx.avengerId, ctx.partyId)
-                : rider ?? RaidLeader(home.ID, lord.faction?.loadID ?? -1);
+                ? RaidLeader(home.ID, lord.faction?.loadID ?? -1, ctx.avengerId, ctx.partyId, lord)
+                : rider ?? RaidLeader(home.ID, lord.faction?.loadID ?? -1, lord: lord);
             if (ctx.avengerId >= 0 && f == null) return;
-            if (rider == null && f != null && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
+            bool here = InGroup(lord, f); // no swap, and no band too small for who already came
+            if (rider == null && f != null && !here && Riders.Active && (ctx.partyId >= 0 || Riders.RidesElsewhere(f, -1))) return; // a warlord on the road with a band is that band's: nobody else's swap
             // The raid letter already said that the faction's own leader is with the raiders: they stay and fight, and the place is another
             // raider's. Only a band without anyone else gives up its leader.
             Pawn strongest = null, leader = null;
@@ -447,7 +455,7 @@ namespace LivingWorld
             // A marching group without a points estimate can bring an existing warlord on its fighters' power.
             float points = ctx.points == 0f && f != null ? Bridge.GroupPower(lord, ctx) : ctx.points;
             bool pointsShort = points < Tuning.T.warlordMinPoints;
-            if (strongest == null || fighters < Tuning.T.warlordMinFighters || pointsShort)
+            if (!here && (strongest == null || fighters < Tuning.T.warlordMinFighters || pointsShort))
             {
                 if (rider != null) Riders.Release(rider); // the band never got led: the rider goes home as he was
                 if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord={f != null} crowned=no"); }
@@ -456,6 +464,12 @@ namespace LivingWorld
             if (f == null)
             {
                 if (home.Faction != lord.faction) return; // the town fell while its band was on the road: it is not theirs to lead
+                if (!Grown(strongest))
+                {
+                    strongest = null; // the strongest grown one of the band; a band of minors crowns nobody
+                    foreach (Pawn p in lord.ownedPawns)
+                        if (p.RaceProps.Humanlike && p != leader && Grown(p) && (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower)) strongest = p;
+                }
                 f = Register(strongest, FigureRole.Warlord, home);
                 if (WarlordCensus) { StatWarlordArrivals++; if (f != null) StatWarlordCrowns++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=False crowned={(f != null ? "yes" : "no")}"); }
                 if (f != null)
@@ -466,7 +480,7 @@ namespace LivingWorld
                 return;
             }
             if (WarlordCensus) { StatWarlordArrivals++; Log.Message($"[LivingWorld:warlord-census] band={fighters} points={ctx.points:F0} hadWarlord=True crowned=no"); }
-            if (!f.Available || !Swap(lord, strongest, f.pawn, asTrader: false)) return;
+            if (!here && (!f.Available || !Swap(lord, strongest, f.pawn, asTrader: false))) return;
             f.visits++;
             RecordColonyVisit(f, lord);
             Careers.Notify_Led(f);
@@ -551,6 +565,16 @@ namespace LivingWorld
             f.name = p.Name?.ToStringFull ?? f.name;
             ResetCache();
             return f;
+        }
+
+        /// <summary>The people who once were of the colony and live in this town as its people now.</summary>
+        internal static List<Pawn> FormersOf(Settlement home)
+        {
+            var formers = new List<Pawn>();
+            if (!LivingWorldMod.Settings.figures || home?.Faction == null) return formers;
+            foreach (Figure f in List)
+                if (f.role == FigureRole.FormerColonist && f.homeId == home.ID && f.factionId == home.Faction.loadID && f.Available) formers.Add(f.pawn);
+            return formers;
         }
 
         /// <summary>The freed captive comes along with a visit from their town, with a small gift for the colony.</summary>
@@ -685,9 +709,10 @@ namespace LivingWorld
                 }
             lord.RemovePawn(generated);
             lord.numPawnsEverGained--; // AddPawn counted the figure; the generated pawn it replaced must not count too (flee threshold)
-            // A placeholder the generator made is destroyed; a pawn someone knows (a figure, a former colonist) goes back to the world. So does
-            // the faction's leader, whom vanilla may draw for any pawn of a leader kind.
-            if (generated.Faction?.leader == generated || ShouldKeep(generated) || Of(generated) != null || PawnUtility.EverBeenColonistOrTameAnimal(generated))
+            // A placeholder the generator made is destroyed; a pawn someone knows (a figure, a former colonist, anyone with a relation to a living
+            // or dead person) goes back to the world. So does the faction's leader, whom vanilla may draw for any pawn of a leader kind.
+            if (generated.Faction?.leader == generated || ShouldKeep(generated) || Of(generated) != null || PawnUtility.EverBeenColonistOrTameAnimal(generated)
+                || generated.relations?.RelatedToAnyoneOrAnyoneRelatedToMe == true)
             {
                 generated.DeSpawn();
                 if (!Find.WorldPawns.Contains(generated)) Find.WorldPawns.PassToWorld(generated);

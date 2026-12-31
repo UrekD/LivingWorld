@@ -203,6 +203,53 @@
     <siegeAlertRange>25</siegeAlertRange>
     <siegeAlertGapHours>24</siegeAlertGapHours>
     <siegeAlertMaxPerDay>4</siegeAlertMaxPerDay>
+    <!-- Threats to towns (specs/town-threats.md): the chance per day of the one roll for all towns within threatNearRange tiles of a colony; the chances per day of any other town before its land and riches count (also the weights near the colony); days of rest per town, counted from start to start; free days after the first live day of a save; the most threats open in the world, and of those far from the colony. All this at 1x; the slider in the mod settings changes the chances, the rest and the most open. A won fight costs these shares of garrison and people, times the attackers' strength over the defence. Per kind: hours of warning and of fight, and what a lost fight costs: shares of people, garrison and food, points of prosperity, and the scar (0 to 1). -->
+    <threatNearChance>0.0333</threatNearChance>
+    <threatNearRange>25</threatNearRange>
+    <threatManhunterChance>0.0012</threatManhunterChance>
+    <threatInsectChance>0.0014</threatInsectChance>
+    <threatMechanoidChance>0.0002</threatMechanoidChance>
+    <threatRestDays>60</threatRestDays>
+    <threatFreeDays>15</threatFreeDays>
+    <threatMaxOpen>3</threatMaxOpen>
+    <threatMaxOpenFar>2</threatMaxOpenFar>
+    <threatWonGarrison>0.3</threatWonGarrison>
+    <threatWonPeople>0.01</threatWonPeople>
+    <!-- The colony helps a town: thanked from this share of the damage to the attackers on, with goodwill of its faction and fame in the town, at most threatThanksMax times per faction in threatThanksDays days. Stray shots at the town are forgiven while an attacker stands within threatForgivenRange cells of what was hit, up to threatForgiven points of goodwill per visit. -->
+    <threatThanksShare>0.2</threatThanksShare>
+    <threatThanksGoodwill>12</threatThanksGoodwill>
+    <threatThanksFame>0.1</threatThanksFame>
+    <threatThanksMax>2</threatThanksMax>
+    <threatThanksDays>120</threatThanksDays>
+    <threatForgiven>30</threatForgiven>
+    <threatForgivenRange>8</threatForgivenRange>
+    <threatManhunters>
+      <warnHours>24</warnHours>
+      <fightHours>24</fightHours>
+      <people>0.03</people>
+      <garrison>0.5</garrison>
+      <food>0.1</food>
+      <prosperity>0.05</prosperity>
+      <scar>0.2</scar>
+    </threatManhunters>
+    <threatInsects>
+      <warnHours>48</warnHours>
+      <fightHours>72</fightHours>
+      <people>0.05</people>
+      <garrison>0.6</garrison>
+      <food>0.35</food>
+      <prosperity>0.1</prosperity>
+      <scar>0.4</scar>
+    </threatInsects>
+    <threatMechanoids>
+      <warnHours>36</warnHours>
+      <fightHours>24</fightHours>
+      <people>0.08</people>
+      <garrison>0.7</garrison>
+      <food>0.15</food>
+      <prosperity>0.15</prosperity>
+      <scar>0.6</scar>
+    </threatMechanoids>
     <!-- Military aid from a real town: share of the garrison sent, share of the target garrison kept home, fewest points a town answers with, reach in tiles on foot and otherwise, unrest a held town's levy adds. -->
     <aidShare>0.75</aidShare>
     <aidReserve>0.3</aidReserve>
@@ -221,6 +268,7 @@
     <!-- War endings: a war with no battle at all ends in peace after this many days (0 = off);
          the same pair cannot begin a new announced war within this many days of one ending (0 = off). -->
     <warStalemateDays>30</warStalemateDays>
+    <warStalemateRestDays>10</warStalemateRestDays>
     <warRedeclareDays>15</warRedeclareDays>
     <!-- Bandit camps (specs/bandits.md): spawn chance per day per colony nearby and per pirate town with surplus farther away, the pity day, caps near a colony and in the world, the near radius in tiles, strength in raid points, days camped, ambush escort floor and weight, least loot worth a stop, the most loot on a camp map, and the clearing band's reach and daily chance. -->
     <banditSpawnChanceNear>0.10</banditSpawnChanceNear>
@@ -295,6 +343,9 @@
     <!-- Figures (People/Figures.cs): the smallest band a warlord crowns and rides; smaller bands arrive without one. -->
     <warlordMinFighters>5</warlordMinFighters>
     <warlordMinPoints>500</warlordMinPoints>
+    <!-- Where a raid sets out from (Bridge.RaidSource): each raid a town sent at the player in the last days multiplies its weight by the factor; 1 disables it. -->
+    <raidSourceMemoryDays>15</raidSourceMemoryDays>
+    <raidSourceRepeatFactor>0.25</raidSourceRepeatFactor>
     <!-- Presentation bars (Bridge.RaidKindFor): a raid below either marches as a raiding party; 0 or less disables a bar. -->
     <smallRaidMaxPoints>300</smallRaidMaxPoints>
     <smallRaidMaxFighters>3</smallRaidMaxFighters>

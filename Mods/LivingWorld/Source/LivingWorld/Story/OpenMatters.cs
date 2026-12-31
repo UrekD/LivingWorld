@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>What an open matter is about (the tie-break after the sort tick, in this order); never saved.</summary>
-    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp, Taken }
+    public enum MatterKind : byte { Siege, Commission, Aid, Road, WarRequest, Hire, Envoy, Feud, Tribute, Purchase, Hostage, Arrival, Abroad, Bounty, WarDead, Invite, BanditCamp, Taken, Threat }
 
     internal readonly record struct TradeMatterKey(int TownId, CommodityDef Commodity);
 
@@ -23,6 +23,8 @@ namespace LivingWorld
         /// <summary>The first line, and the second (null: none; for a siege the state in words and the caravan clause),
         /// resolved when the list was built.</summary>
         public string what, due;
+        /// <summary>What stands behind <see cref="due"/> and is never red (null: nothing).</summary>
+        internal string note;
         /// <summary>The sort tick (absolute game ticks); -1: none (sorts last).</summary>
         public int dueTick = -1;
         public bool urgent;
@@ -66,6 +68,11 @@ namespace LivingWorld
             foreach (Matter m in Bounties.Matters(now)) list.Add(m);
             foreach (Matter m in WarDead.Matters(now)) list.Add(m);
             foreach (Matter m in Taken.Matters(now)) list.Add(m);
+            foreach ((TownThreat r, CompSettlementLife town) in ThreatNews.ShownNow())
+            {
+                Matter m = Add(list, now, MatterKind.Threat, r.id, ThreatNews.Headline(r, town.Settlement), ThreatNews.NextTick(r), ThreatNews.State(r, now), town.Settlement);
+                m.note = ThreatNews.Note(r, town, now) + (ThreatNews.Offer(r, town.Settlement, now, brief: true) is { } offer ? " · " + offer : "");
+            }
             list.Sort(Compare);
             return list;
         }
@@ -285,8 +292,17 @@ namespace LivingWorld
                     TownLabel(c.sourceId, c.sourceName).Named("SOURCE"), TownLabel(c.targetId, c.targetName).Named("TARGET")).Resolve();
                 int tick = now + band.TicksToArrive();
                 string due = "LW_Matter_Arrives".Translate(Left(tick - now)).Resolve();
+                bool hurry = false;
+                if (band.Besieging)
+                {
+                    // It camps while something else fights at the town: the row tells the camp's state and its storm, as a siege's does.
+                    SiegeState state = Sieges.StateOf(band, now);
+                    hurry = state == SiegeState.Overdue || state == SiegeState.Fighting;
+                    tick = hurry ? now : state == SiegeState.Changed ? -1 : Sieges.StormTick(band, now);
+                    due = Sieges.StatePhrase(band, now);
+                }
                 GlobalTargetInfo target = new GlobalTargetInfo(band);
-                Add(list, now, MatterKind.Hire, c.id, what, tick, due, target);
+                Add(list, now, MatterKind.Hire, c.id, what, tick, due, target, urgent: hurry);
             }
         }
 

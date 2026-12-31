@@ -412,7 +412,9 @@ namespace LivingWorld.Testing
 
         private static void HDropPawn(Pawn p)
         {
-            if (p == null || p.Discarded) return;
+            if (p == null) return;
+            Find.WorldPawns.ForcefullyKeptPawns.Remove(p); // They Remember keeps whoever was let go, also outside the world's lists
+            if (p.Discarded) return;
             LivingWorldComponent.Instance.prisoners.RemoveAll(r => r.pawn == p);
             foreach (Faction fac in Find.FactionManager.AllFactionsListForReading)
                 if (fac.kidnapped != null && fac.kidnapped.KidnappedPawnsListForReading.Contains(p)) fac.kidnapped.RemoveKidnappedPawn(p);
@@ -434,19 +436,19 @@ namespace LivingWorld.Testing
             if (!p.Discarded) p.Discard(silentlyRemoveReferences: true);
         }
 
-        private static Pawn HFresh(HX x, Faction fac = null, Gender? gender = null)
+        private static Pawn HFresh(HX x, Faction fac = null, Gender? gender = null, float age = 40f)
         {
             fac ??= x.f;
             Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fac.RandomPawnKind(), fac, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true,
-                                                                          canGeneratePawnRelations: false, fixedGender: gender));
+                                                                          canGeneratePawnRelations: false, fixedGender: gender, fixedBiologicalAge: age, fixedChronologicalAge: age));
             x.pawns.Add(p);
             return p;
         }
 
         /// <summary>A warlord of the town as the world keeps one: a pawn in the world's hands with a figure of the town.</summary>
-        private static Figure HWarlord(HX x, Settlement town)
+        private static Figure HWarlord(HX x, Settlement town, float age = 40f)
         {
-            Pawn p = HFresh(x, town.Faction);
+            Pawn p = HFresh(x, town.Faction, age: age);
             Find.WorldPawns.PassToWorld(p, PawnDiscardDecideMode.KeepForever);
             var fig = new Figure
             {
@@ -659,6 +661,7 @@ namespace LivingWorld.Testing
                 HCase(x, "h28", () => H28(x));
                 HCase(x, "h29", () => H29(x));
                 HCase(x, "h30", () => H30(x));
+                HCase(x, "h31", () => H31(x));
             }
             finally
             {
@@ -696,7 +699,7 @@ namespace LivingWorld.Testing
             HQueue().Remove(x.worldIncident);
             foreach (Pawn p in HHostilePawns(map).Where(p => !hostileBefore.Contains(p)))
                 problems.Add($"hostages: a case left {p.LabelShort} ({p.Faction?.Name}, {(p.IsPrisonerOfColony ? "prisoner" : "free")}, lord {p.GetLord()?.LordJob?.GetType().Name}) hostile on the map");
-            Log.Message($"{HT}cases={hCases}/30 (h25 counts after the reload)");
+            Log.Message($"{HT}cases={hCases}/31 (h25 counts after the reload)");
         }
 
         /// <summary>h1: classify (pure).</summary>
@@ -776,6 +779,8 @@ namespace LivingWorld.Testing
             const int seed = 4711;
             Settlement a, b;
             int ra, rb;
+            float repeat = Tuning.T.raidSourceRepeatFactor;
+            Tuning.T.raidSourceRepeatFactor = 1f; // the raids this plan sent already do not weigh here
             Rand.PushState(seed);
             a = Bridge.PickSource(x.f, x.map.Tile, true);
             ra = Rand.Int;
@@ -809,6 +814,7 @@ namespace LivingWorld.Testing
             Rand.PopState();
             HExpect("h5", b == x.l, $"shield with L the only other: source {b?.Label}");
             HExpect("h5", rb == expected, "the filtered pick with one candidate drew from the random stream");
+            Tuning.T.raidSourceRepeatFactor = repeat;
         }
 
         /// <summary>h6: one hostage per faction counts.</summary>
@@ -1389,6 +1395,54 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>h31: nobody under eighteen is a hostage or asked for, whoever they are, also in a save from before the kinds; their record stays, the Chronicle
+        /// tells the capture once, and at eighteen whole years their people ask as for anyone. Who was a hostage in an older save stays one.</summary>
+        private static void H31(HX x)
+        {
+            bool Told(Pawn p) => AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages").Any(m => m.lookTargets?.targets?.Any(t => t.Thing == p) == true);
+            x.fs.treasury = 20000f;
+            Pawn warlord = HWarlord(x, x.k, 15f).pawn, plain = HFresh(x, age: 15f), child = HFresh(x, age: 15f), ruler = HFresh(x, gender: Gender.Male);
+            HLeader(x, ruler);
+            child.SetFather(ruler);
+            HExpect("h31", child.GetRelations(ruler).Contains(PawnRelationDefOf.Parent), "precondition: the ruler's child is no kin of theirs");
+            Prisoners.TestOfferNow = true;
+            foreach ((string who, Pawn p) in new[] { ("a warlord", warlord), ("a raider", plain), ("the ruler's child", child) })
+            {
+                HStrip(p);
+                int written = x.comp.chronicle.Count;
+                HCapture(x, p);
+                List<ChronicleEntry> told = x.comp.chronicle.entries.Skip(written).Where(e => e.def == LWChronicleDefOf.LW_FigureCaptured || e.def == LWChronicleDefOf.LW_PrisonerTaken).ToList();
+                HExpect("h31", told.Count == 1 && told[0].def == (Figures.Of(p) != null ? LWChronicleDefOf.LW_FigureCaptured : LWChronicleDefOf.LW_PrisonerTaken)
+                    && !told[0].text.Contains("ransom"), $"{who} of fifteen: the Chronicle says '{string.Join(" | ", told.Select(e => e.text))}'");
+                PrisonerRecord r = Prisoners.RecordOf(p);
+                if (r == null)
+                {
+                    problems.Add($"h31: {who} of fifteen has no record");
+                    continue;
+                }
+                HExpect("h31", r.lw_kind == HostageKind.None && Hostages.CountingFor(x.f) != r, $"{who} of fifteen is a hostage ({r.lw_kind})");
+                HExpect("h31", !Told(p), $"{who} of fifteen: a message speaks of what they are worth");
+                Prisoners.DailyCheck(x.comp);
+                HExpect("h31", HOffers(p).Count == 0 && !r.offered && Prisoners.RecordOf(p) == r, $"{who} of fifteen: {HOffers(p).Count} offers, asked for {r.offered}");
+                // The same record from a save without the kinds.
+                r.lw_kind = HostageKind.Unknown;
+                Prisoners.DailyCheck(x.comp);
+                HExpect("h31", HOffers(p).Count == 0 && !r.offered && r.lw_kind == HostageKind.None, $"{who} of fifteen from an older save: {HOffers(p).Count} offers, kind {r.lw_kind}");
+                r.offered = false; // each check for itself
+            }
+            // Grown up in the cell: a tick before the birthday the game's rounded number already says eighteen.
+            plain.ageTracker.AgeBiologicalTicks = 18L * GenDate.TicksPerYear - 1;
+            Prisoners.DailyCheck(x.comp);
+            HExpect("h31", Prisoners.RecordOf(plain) is { offered: false }, "a raider was asked for before they were eighteen");
+            plain.ageTracker.AgeBiologicalTicks = 18L * GenDate.TicksPerYear;
+            Prisoners.DailyCheck(x.comp);
+            HExpect("h31", Prisoners.RecordOf(plain) is { offered: true }, "nobody asked for a raider of eighteen");
+            if (Prisoners.RecordOf(warlord) is not PrisonerRecord held) return;
+            held.lw_kind = HostageKind.Warlord;
+            Prisoners.DailyCheck(x.comp);
+            HExpect("h31", held.offered && held.lw_kind == HostageKind.Warlord, $"a hostage of an older save is no longer asked for (kind {held.lw_kind})");
+        }
+
         /// <summary>h30: the town that asked for a hostage of lower rank shuts its gates before the answer: the letter names the next open one, which pays and takes them in.
         /// With every gate shut nothing is paid, and the true reason is given.</summary>
         private static void H30(HX x)
@@ -1456,6 +1510,7 @@ namespace LivingWorld.Testing
                 HExpect("h30", Text().StartsWith("A messenger from "), $"with the gates open again the letter names no town: {Text()}");
                 HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Done && Demands.ColonySilver(x.map) == silver + offer.amount && x.fs.treasury == treasury - offer.amount,
                     $"paid {Demands.ColonySilver(x.map) - silver} silver, expected {offer.amount}");
+                HExpect("h30", TheyRememberCompat.ToldOf(w.pawn) == TheyRememberCompat.Active, $"They Remember is {(TheyRememberCompat.Active ? "" : "not ")}here, and the ransomed hostage is {(TheyRememberCompat.ToldOf(w.pawn) ? "" : "not ")}known to it");
                 HExpect("h30", Mathf.Abs(next.GetComponent<CompSettlementLife>().garrison - garrison - 10f) < 0.01f && asked.GetComponent<CompSettlementLife>().garrison == before,
                     $"the hostage did not go to {next.Label}, or went to {asked.Label} behind shut gates");
             }
@@ -1491,6 +1546,7 @@ namespace LivingWorld.Testing
             Hostages.AcceptPeace(w.pawn, captured);
             HExpect("h11", !x.f.HostileTo(Faction.OfPlayer), "the faction is still hostile");
             HExpect("h11", !w.pawn.Spawned && !w.pawn.IsPrisonerOfColony, "the hostage did not go home");
+            HExpect("h11", TheyRememberCompat.ToldOf(w.pawn) == TheyRememberCompat.Active, $"They Remember is {(TheyRememberCompat.Active ? "" : "not ")}here, and the hostage who went home by peace is {(TheyRememberCompat.ToldOf(w.pawn) ? "" : "not ")}known to it");
             HExpect("h11", Prisoners.RecordOf(w.pawn) == null, "the record is still there");
             HExpect("h11", HChronicle(x.comp, "LW_HostagePeace") == peaces + 1, "no chronicle line for the peace");
             HExpect("h11", x.comp.revenge.All(e => e.factionId != x.f.loadID) && HQueuedRevenge(x.f) == 0, $"a vendetta of the faction survived ({x.comp.revenge.Count(e => e.factionId == x.f.loadID)} entries, {HQueuedRevenge(x.f)} queued)");
@@ -2240,8 +2296,8 @@ namespace LivingWorld.Testing
             }
             hCases++;
             hPawnId = -1;
-            Log.Message($"{HT}cases={hCases}/30");
-            if (hRan && hCases != 30) problems.Add($"hostages cases={hCases}/30");
+            Log.Message($"{HT}cases={hCases}/31");
+            if (hRan && hCases != 31) problems.Add($"hostages cases={hCases}/31");
         }
     }
 }

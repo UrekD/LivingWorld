@@ -2,7 +2,7 @@
 # Regression suite: runs the autotest plans in parallel on the native Linux build (no Wine lock) and prints one
 # PASS/FAIL line per plan. Core plans need only Harmony + the game; the compat plans run when their save-data
 # folders exist (.work/savedata-hosp with Hospitality enabled, .work/savedata-sp with Hospitality + Spaceports,
-# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, oath-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc, faith-spread-nodlc) are skipped without
+# .work/savedata-voe with VEF + Vanilla Outposts Expanded, and only when $RW_GAME_DIR/Mods has VOE; see docs/compat-hospitality-spaceports.md for those mods). The no-DLC runs (normal-nodlc, oath-nodlc, history-nodlc, history-prelanding-nodlc, faiths-nodlc, faith-spread-nodlc, threats-world-nodlc, threats-ping-nodlc, threats-map-nodlc, threats-join-nodlc) are skipped without
 # .work/savedata-nodlc (tools/make-savedata.sh --all); the Ideology-only runs (faiths-ideo, faiths-classic, faith-spread-classic) without .work/savedata-ideo.
 # The compat wave C block runs the heavy mod set from RW_HEAVY_DIR (default ~/rw-heavy), when it links this checkout; the compat wave D block runs the waved mod
 # set (Combat Extended, Trader Ships, Faction Control, Empire Refactored, Rim War, World Tech Level, DPA and RimHUD) from RW_WAVED_DIR (default ~/rw-waved), likewise.
@@ -105,6 +105,20 @@ run followups 3 followups .work/savedata
 run commissions 1 commissions .work/savedata
 run arrivals 1 arrivals .work/savedata
 run locality-odds 1 locality-odds .work/savedata
+run reeve-odds 1 reeve-odds .work/savedata
+# Threats to towns (specs/town-threats.md): the rules and the rate bench; the census only as a short run past the 15 free days, the ten years are tools/threats-census.sh.
+run threats-world 2 threats-world .work/savedata
+run threats-world-nodlc 2 threats-world .work/savedata-nodlc
+LIVINGWORLD_THREATS_WORLD=big run threats-world-big 2 threats-world .work/savedata
+# What the colony is told of them: letter, line, limits, words.
+run threats-ping 1 threats-ping .work/savedata
+run threats-ping-nodlc 1 threats-ping .work/savedata-nodlc
+# The colony beside a threatened town on its own map (specs/town-threats.md, slice 2).
+run threats-map 20 threats-map .work/savedata
+run threats-map-nodlc 20 threats-map .work/savedata-nodlc
+run threats-join 20 threats-join .work/savedata
+run threats-join-nodlc 20 threats-join .work/savedata-nodlc
+run threats-census 20 threats-census .work/savedata
 run news 3 news .work/savedata
 run notices 1 notices .work/savedata
 run news-nodlc 3 news .work/savedata-nodlc
@@ -112,6 +126,9 @@ run townmaps 1 townmaps .work/savedata
 run agency 3 agency .work/savedata
 run markettraces 1 markettraces .work/savedata
 run markettraces-lifecycle 1 markettraces-lifecycle .work/savedata
+# The Reeve (specs/storyteller-reeve.md): 30 days under it and the same 30 under Cassandra; each log ends with its traders and visitors. Its saves without the mod are part of the removal gate below.
+LIVINGWORLD_STORYTELLER=LW_Reeve run reeve 30 reeve .work/savedata
+LIVINGWORLD_STORYTELLER=Cassandra run reeve-cassandra 30 reeve .work/savedata
 [[ -d .work/savedata-core ]] && run agencycore 3 agencycore .work/savedata-core
 run normal-nodlc 5 normal .work/savedata-nodlc
 run normal-bio 5 normal .work/savedata-bio

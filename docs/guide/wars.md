@@ -130,11 +130,64 @@ afresh.
 
 Setting: **Sieges and relief**.
 
+## Attacks by animals, insects and mechanoids
+
+Maddened animals, insects and mechanoids attack towns as they attack your colony. With three or more towns near you, expect one
+or two such attacks a year among them. The first 15 days are free of them.
+
+| | Warning | Fight | Where |
+|---|---|---|---|
+| Maddened animals | about a day | about a day | where the land has animals that can go mad |
+| Insects | about two days | about three days | hills and mountains |
+| Mechanoids | about a day and a half | about a day | rich and large towns more often |
+
+A town that loses the fight loses people, soldiers, food and some of its wealth. It is never destroyed and never changes hands.
+Most towns with a full garrison win. War bands wait until the fight is over, or go home after five days.
+
+A letter tells you when the town is a friend's near one of your homes, one you follow, one of a faction you follow or a free town
+under your colony. A claw mark on the world map and a row on the Region page show the time left and how well the town holds.
+
+### Joining the defence
+
+You can help against maddened animals, in friendly and neutral towns. Against insects and mechanoids a town fights alone.
+
+1. Send a caravan. The letter compares its way from home with the end of the fight.
+2. On the town's tile, press **Join the defence of …**. The fight goes on where it stands, on the town's own map. Your people come in
+   on the far side of the animals. If they come before the attack, it begins when they go in.
+3. Fight beside the town's soldiers. The town is safe when no attacker is left, or when the animals reach nobody for four hours and give up.
+   If the town's soldiers have all fallen, your people can hold out in the same way. They can leave when they are ready. Shots at animals
+   that have given up and are leaving no longer count as help.
+
+If the town holds and your people did at least 20% of the damage to the animals, it thanks you: up to 12 goodwill, a better name in
+the town and a line in the chronicle. The same holds when the town's soldiers have all fallen and your people beat the last of the animals.
+A faction pays goodwill for this at most twice in 120 days. After less than 20% there are no thanks and no blame. If your people leave before
+the end, the town fights on alone. If a second caravan of yours is still there and strikes at the animals, the help goes on.
+
+- **Stray shots** — A shot or an explosion that hits the town's people or walls within 8 cells of an attacker is forgiven, up to 30
+  goodwill in each fight. Aimed shots, blows, captures and fire cost what the game says. If you turn the town against you, the help is over.
+- **The dead** — The town's dead leave no weapons and no clothes. What the animals leave is yours to take. There is nothing to loot.
+- **One at a time** — You can help one town at a time and go in once in each attack. A second caravan can join your people while they
+  are there, also to bring home somebody who cannot walk. A colonist who lies there keeps the town's map open until somebody fetches them.
+- **Animals and mechs left behind** — They do not keep the map open. When nobody of yours is left there, they join a caravan of yours at the town.
+  Without one they go home on their own, with what they carry. If they cannot, they wait outside the town as a caravan. A message says which.
+- **Not every town** — The button is grey when a war band besieges the town, when too few soldiers or animals are left, or when
+  your people left the town within the last day. Its tooltip says why.
+- **People who know the town** — A colonist who grew up in a town of friends may ask to go and defend it on their own. The town is
+  stronger while they are there. Former colonists who live in the town stand among its defenders. They keep
+  their own weapon and belongings when they fall. What the town lent them goes back to the town.
+
+**Before you remove the mod**, bring your people out of the town and prepare the save. If you switch Living World off while your people are
+on such a map, the game takes the town for one you have destroyed: it becomes a ruin, and if it was its faction's last, the
+faction is gone.
+
+Settings: **Animals, insects and mechanoids attack towns** and **How often towns are attacked**. The idea came from
+Chris_::;[NOR] on Steam.
+
 ## Raids on your colony
 
 With *Raids come from real settlements* and *Parties on the world map* on, a storyteller raid arriving
-on foot can march from an enemy town. It needs an open town within reach and room on the map for
-another party. Quest raids and drop pods arrive as usual.
+on foot can march from an enemy town. It needs an open town within reach. A full world map
+does not stop it, up to five times *Parties on the map at most*. Quest raids and drop pods arrive as usual.
 If a raid comes on foot without such a march, the last sentence of its letter says so, except for quest raids and
 for mechanoids and others without towns. Raids that other mods stage themselves do not march, and their letters stay as they are.
 When a band sets out, the scouts tell you
@@ -177,12 +230,14 @@ waits at least eight days to set out. The warning tells you who wants revenge.
 
 Individuals remember too. A warlord whose kin you have killed can ride out as an avenger in person — you are
 warned that they have sworn to kill a particular colonist, and the band shows who leads it. A warlord never rides with
-a handful: while raids on your colony are still small, an avenger waits. Blood feuds sworn
+a handful: while raids on your colony are still small, an avenger waits. In the raid they make for that colonist and
+shoot at them whenever they are in range and in sight, unless their own people stand in the way. Keep the one they are after
+behind cover or out of sight. While that colonist is invisible, the avenger fights the others. This also holds with Smarter Combat AI, which leads only the rest of the raid. Blood feuds sworn
 against your colonists can be ended with a blood price offered through the diplomacy dialog. At most two avengers
 hunt any one colonist at a time.
 
 With **Hostages** on, one captive per faction can divert a raid from their town if another town can
-send it. A warlord, ruler or close relative of the ruler can count. A band sent to rescue them or
+send it. A warlord, ruler or close relative of the ruler can count if they are at least 18. A band sent to rescue them or
 settle a feud can still march from their town. Their people may offer peace for their return or
 raise the ransom every 15 days. If their home town is gone or has changed hands, their nearest town asks instead. Once they offer the most they can pay, they wait 30 days between offers.
 When the rescue band arrives, the hostage has a 50% chance of trying to escape if they can take part. No other

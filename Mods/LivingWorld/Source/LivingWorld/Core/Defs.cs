@@ -504,6 +504,37 @@ namespace LivingWorld
         public float siegeAlertRange = 25f;
         public float siegeAlertGapHours = 24f;
         public int siegeAlertMaxPerDay = 4;
+        /// <summary>
+        /// Threats to towns (<see cref="TownThreats"/>). The chance per day of the one roll for all towns within this many tiles of a colony; the chances per day of any other town,
+        /// before its land and its riches count (they also weigh the towns and kinds near the colony); the days a town rests between two threats, counted from start to start; the
+        /// free days after the first live day of a save; the most threats open at once in the world, and of those the most far from the colony. All at the frequency 1x of the settings.
+        /// </summary>
+        public float threatNearChance = 0.0333f;
+        public float threatNearRange = 25f;
+        public float threatManhunterChance = 0.0012f;
+        public float threatInsectChance = 0.0014f;
+        public float threatMechanoidChance = 0.0002f;
+        public int threatRestDays = 60;
+        public int threatFreeDays = 15;
+        public int threatMaxOpen = 3;
+        public int threatMaxOpenFar = 2;
+        /// <summary>What a won fight costs, times the attackers' strength over the defence: shares of the garrison and of the people. Then each kind: its hours, and what a lost fight costs.</summary>
+        public float threatWonGarrison = 0.3f;
+        public float threatWonPeople = 0.01f;
+        /// <summary>
+        /// The colony helps a town (<see cref="HelpMaps"/>). It is thanked when it did this share of the damage to the attackers or more: goodwill with the town's faction, fame in the town,
+        /// at most this many times for each faction in this many days. Stray shots at the town with an attacker this near are forgiven up to so much goodwill in one visit.
+        /// </summary>
+        public float threatThanksShare = 0.2f;
+        public int threatThanksGoodwill = 12;
+        public float threatThanksFame = 0.1f;
+        public int threatThanksMax = 2;
+        public int threatThanksDays = 120;
+        public int threatForgiven = 30;
+        public float threatForgivenRange = 8f;
+        public TownThreatTuning threatManhunters = new TownThreatTuning { warnHours = 24f, fightHours = 24f, people = 0.03f, garrison = 0.5f, food = 0.1f, prosperity = 0.05f, scar = 0.2f };
+        public TownThreatTuning threatInsects = new TownThreatTuning { warnHours = 48f, fightHours = 72f, people = 0.05f, garrison = 0.6f, food = 0.35f, prosperity = 0.1f, scar = 0.4f };
+        public TownThreatTuning threatMechanoids = new TownThreatTuning { warnHours = 36f, fightHours = 24f, people = 0.08f, garrison = 0.7f, food = 0.15f, prosperity = 0.15f, scar = 0.6f };
         /// <summary>Military aid from a real town (Incidents/MilitaryAid.cs): at most this share of the town's garrison, and never below this share of its target garrison; below this many points the town cannot answer; reach in tiles on foot (below industrial) and otherwise; the held town's unrest rises by this times the share of its garrison taken.</summary>
         public float aidShare = 0.75f;
         public float aidReserve = 0.3f;
@@ -526,6 +557,7 @@ namespace LivingWorld
         /// <summary>War endings (Factions/Diplomacy.cs): a war with no battle at all ends in peace after this many days
         /// (0 = off); the same pair cannot begin a new announced war within this many days of one ending (0 = off).</summary>
         public int warStalemateDays = 30;
+        public int warStalemateRestDays = 10;
         public int warRedeclareDays = 15;
         /// <summary>Ruler death: the yearly chance at age 55 and at age 80 (Gompertz between and beyond; none below <c>rulerDeathMinAge</c>); 0 = rulers do not die of age. Fall rule: a history of fewer years than <c>fallGraceFullYears</c> has no last-town fall at all, a longer one has none in its first <c>max(fallGraceMinYears, min(fallGraceMaxYears, years / 3))</c> years; history never leaves fewer living factions than the larger of <c>minLivingFactions</c> and this share of those it started with.</summary>
         public float rulerDeathAt55 = 0.01f;
@@ -587,6 +619,9 @@ namespace LivingWorld
         /// (spotted dispatches reach only ~300; the raid-beacon threat floor is 500); smaller bands arrive without one.</summary>
         public int warlordMinFighters = 5;
         public float warlordMinPoints = 500f;
+        /// <summary>Where a raid sets out from (Bridge.RaidSource): each raid a town sent at the player in the last raidSourceMemoryDays days multiplies its weight by raidSourceRepeatFactor; 1 disables it.</summary>
+        public int raidSourceMemoryDays = 15;
+        public float raidSourceRepeatFactor = 0.25f;
         /// <summary>Fewer raid points than this march as a raiding party; 0 or less disables it.</summary>
         public float smallRaidMaxPoints = 300f;
         /// <summary>Fewer (estimated) fighters than this march as a raiding party; 0 or less disables it.</summary>
@@ -670,6 +705,24 @@ namespace LivingWorld
         public float banditTollPerStrength = 4f;
         public float banditTollGoodsFactor = 1.25f;
         public float banditTollPointsPerFighter = 30f;
+        // The Reeve (specs/storyteller-reeve.md section 5): the commerce rate's knobs. Without ties the comp gives the base,
+        // Cassandra's counts. With ties it starts from those plus what Neighbours would send, and goes up to the ceiling
+        // (Reeve.VisitsPerYear). The plan reeve-odds measures what that is at 300 landings.
+        /// <summary>Cassandra's baseIncidentsPerYear for the trader and the visitor slot (Storytellers.xml:368, :377).</summary>
+        public float reeveCommerceTradersPerYear = 5f;
+        public float reeveCommerceVisitorsPerYear = 4f;
+        /// <summary>The ceiling at full connectedness.</summary>
+        public float reeveCommerceMaxTradersPerYear = 12f;
+        public float reeveCommerceMaxVisitorsPerYear = 8f;
+        /// <summary>What the ties must add up to for the ceiling.</summary>
+        public float reeveConnectednessTarget = 1f;
+        /// <summary>The town score that adds 1. A score is a daily chance: about 0.02 for a neutral village, 0.2 for a good friend near by with a pact and a road.</summary>
+        public float reeveScoreTarget = 0.5f;
+        /// <summary>Added per road-joined eligible town, per trade-link-bearing eligible faction.</summary>
+        public float reeveRoadTerm = 0.4f;
+        public float reeveLinkTerm = 0.1f;
+        /// <summary>The share a war near by takes from the towns of a faction in it: from the traders they send and from what they add to the ties. Near by: the enemy has a town in reach too.</summary>
+        public float reeveWarPenalty = 0.5f;
     }
 
     [DefOf]
@@ -814,6 +867,9 @@ namespace LivingWorld
         public static ChronicleEventDef LW_EraChanged;
         public static ChronicleEventDef LW_FactionRestored;
         public static ChronicleEventDef LW_NpcVisit;
+        public static ChronicleEventDef LW_ColonySavedTown;
+        public static ChronicleEventDef LW_ThreatHeld;
+        public static ChronicleEventDef LW_ThreatLost;
 
         static LWChronicleDefOf() => DefOfHelper.EnsureInitializedInCtor(typeof(LWChronicleDefOf));
     }

@@ -135,7 +135,11 @@ namespace LivingWorld
             VisitExecution visit = Bridge.ExactVisit(this, parms);
             if (visit == null)
             {
+                Letter last = Find.LetterStack.LettersListForReading.LastOrDefault();
                 base.SendLetter(parms, pawns, leader, traderExists);
+                if (Bridge.Scope is { kind: ContextKind.Visit } from && Reeve.SentBecause(parms, from.originId, from.originName) is { } why
+                    && Find.LetterStack.LettersListForReading.LastOrDefault() is StandardLetter letter && letter != last && letter.relatedFaction == parms.faction)
+                    letter.Text += "\n\n" + why;
                 return;
             }
             if (visit.letterTaken) return;
@@ -179,11 +183,21 @@ namespace LivingWorld
                 // faction draw. With both fields filled, vanilla continues with trader kind and points.
                 if (!parms.spawnCenter.IsValid && !RCellFinder.TryFindRandomPawnEntryCell(out parms.spawnCenter, home, CellFinder.EdgeRoadChance_Neutral))
                     return false;
-                if (!Locality.TryPick(TraderCandidates(parms), home, parms, ContextKind.Trade, out parms.faction)) return false;
+                List<Faction> candidates = TraderCandidates(parms);
+                // A merchant with an open order for the colony is not passed over: such a faction sends from the merchant's own town.
+                if (Reeve.TiedTown(parms, home, traders: true, s => candidates.Contains(s.Faction) && (PurchaseOrders.OriginFor(s.Faction, home) ?? s) == s) is { } tied)
+                {
+                    if (Testing.ReeveCensus.Enabled) Testing.ReeveCensus.Choosing(candidates.Count, null);
+                    parms.faction = tied.Faction;
+                    return Bridge.WithPreferred(Bridge.PreferredTradeSource, def, parms, tied.Faction, tied.ID, () => Send(parms));
+                }
+                if (!Locality.TryPick(candidates, home, parms, ContextKind.Trade, out parms.faction)) return false;
             }
-            if (!TryResolveParms(parms)) return false;
-            return Bridge.TryDispatchTraders(def, parms) || Bridge.RunDirectTrade(def, parms, () => base.TryExecuteWorker(parms));
+            return Send(parms);
         }
+
+        private bool Send(IncidentParms parms) =>
+            TryResolveParms(parms) && (Bridge.TryDispatchTraders(def, parms) || Bridge.RunDirectTrade(def, parms, () => base.TryExecuteWorker(parms)));
 
         internal List<Faction> TraderCandidates(IncidentParms parms)
         {

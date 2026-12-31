@@ -1005,7 +1005,7 @@ namespace LivingWorld.Testing
             var old = markets.Select(t => (t, t.stock)).ToArray();
             var tune = Tuning.T;
             var settings = (tune.plannerTowns, tune.plannerMaxDays, LivingWorldMod.Stored.marketPrices);
-            int titledRows = 0, better = 0;
+            int titledRows = 0, better = 0, frames;
             string lastTip = null;
             try
             {
@@ -1017,7 +1017,7 @@ namespace LivingWorld.Testing
                 }
                 (tune.plannerTowns, tune.plannerMaxDays, LivingWorldMod.Stored.marketPrices) = (markets.Count, 1000, true);
                 TradePlanner.Rebuild(home, null, false);
-                Drive(FrameLimit);
+                frames = Drive(FrameLimit);
                 foreach (var row in TradePlanner.Sell)
                 {
                     if (row.note.NullOrEmpty() || !titled.Contains(row.town) || TradePlanner.RepsOf(row.good).Count == 0) continue;
@@ -1037,7 +1037,7 @@ namespace LivingWorld.Testing
                     }
                 }
                 throw new InvalidOperationException((better > 0 ? $"M1 missing price caveat in '{lastTip}'" : "M1 no eligible buyer")
-                    + $": {titled.Count} of {markets.Count} markets need a title, {titledRows} of {TradePlanner.Sell.Count} sell rows are theirs, {better} times the better market");
+                    + $": {titled.Count} of {markets.Count} markets need a title, {titledRows} of {TradePlanner.Sell.Count} sell rows are theirs, {better} times the better market; {PlannerState(titled, frames)}");
             }
             finally
             {
@@ -1045,6 +1045,16 @@ namespace LivingWorld.Testing
                 (tune.plannerTowns, tune.plannerMaxDays, LivingWorldMod.Stored.marketPrices) = settings;
                 TradePlanner.Rebuild(home, null, false);
             }
+        }
+
+        /// <summary>Whether the planner finished its search, and what it found out about these markets: which of them the colony can reach, and the best price each pays.</summary>
+        private static string PlannerState(List<CompSettlementLife> markets, int frames)
+        {
+            var reached = TradePlanner.Towns(reachableOnly: true);
+            var best = markets.Select(t => $"{t.Settlement.Label} of {t.Settlement.Faction.Name} {(reached.Contains(t) ? "reached" : "not reached")}"
+                + System.FormattableString.Invariant($" pays x{Commodities.All.Max(c => MarketTrade.PlayerFactorAt(t, c, playerBuys: false)):F2}"));
+            return $"the search {(TradePlanner.Searching || TradePlanner.Pending > 0 ? "was not over" : "was over")} after {frames} frames ({TradePlanner.Pending} trips pending, {TradePlanner.Unavailable ?? "ready"}), "
+                + $"{markets.Count(reached.Contains)} of these {markets.Count} markets and {reached.Count} of all are in reach: {string.Join(", ", best)}; {TradePlanner.MetricsLine()}";
         }
 
         private static void BetterMarketCase(LivingWorldComponent comp, Map home)

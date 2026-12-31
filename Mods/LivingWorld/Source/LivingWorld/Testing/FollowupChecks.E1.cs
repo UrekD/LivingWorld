@@ -731,7 +731,7 @@ namespace LivingWorld.Testing
                 (etown.captiveNews, etown.famineDays, etown.hunger, etown.hooked) = (CaptiveNews.None, 0, 0f, 0f);
                 foreach ((string def, string key, CommodityDef good) in new (string, string, CommodityDef)[]
                 {
-                    ("LW_ColonyBrokeSiege", "LW_Thanks_Siege", null), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Food), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Medicine),
+                    ("LW_ColonyBrokeSiege", "LW_Thanks_Siege", null), ("LW_ColonySavedTown", "LW_Thanks_Threat", null), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Food), ("LW_AidDelivered", "LW_Thanks_Goods", LWDefOf.LW_Medicine),
                     ("LW_AidDelivered", "LW_Thanks_Help", null), ("LW_PrisonerReleased", "LW_Thanks_Freed", null), ("LW_WarDeadReturned", "LW_Thanks_Dead", null),
                     ("LW_RoadContractDone", "LW_Thanks_Road", null), ("LW_PatientHome", "LW_Thanks_Patient", null),
                 })

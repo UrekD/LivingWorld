@@ -30,10 +30,10 @@ namespace LivingWorld
         // ---- Kinds, custody, who counts ----
 
         /// <summary>What the prisoner is to their people (pure): the faction's ruler, a close relative of the ruler, a warlord
-        /// of the town they came with.</summary>
+        /// of the town they came with. Never a minor.</summary>
         public static HostageKind Classify(Pawn p, Faction f, Settlement home)
         {
-            if (p == null || f == null) return HostageKind.None;
+            if (p == null || f == null || !Figures.Grown(p)) return HostageKind.None;
             Pawn leader = f.leader;
             if (leader == p) return HostageKind.Ruler;
             if (leader != null && p.relations != null && leader.relations != null)
@@ -244,6 +244,7 @@ namespace LivingWorld
                 return;
             }
             StatPeace++;
+            TheyRememberCompat.Known(prisoner);
             Prisoners.ReturnHome(comp, r, f);
             Prisoners.SetNews(r, CaptiveNews.Released);
             Prisoners.Drop(comp, r, f, HostageEnd.Peace);
@@ -401,7 +402,7 @@ namespace LivingWorld
         }
 
         /// <summary>A record ended (before it is removed): every rescue of the hostage is called off; a dead captive's figure is
-        /// dead and a sold or taken one is gone; the counting hostage's end is a story.</summary>
+        /// dead and a sold or taken one is gone, and so is a freed one who has changed sides; the counting hostage's end is a story.</summary>
         internal static void Notify_Ended(LivingWorldComponent comp, PrisonerRecord r, Faction f, HostageEnd end, ChronicleEntry entry)
         {
             Pawn p = r.pawn;
@@ -411,7 +412,7 @@ namespace LivingWorld
             if (fig != null)
             {
                 if (end == HostageEnd.Died && fig.status == FigureStatus.Captured) fig.status = FigureStatus.Dead;
-                else if ((end == HostageEnd.Sold || end == HostageEnd.Lost || end == HostageEnd.HandedOver) && (fig.status == FigureStatus.Active || fig.status == FigureStatus.Captured)) fig.status = FigureStatus.Gone;
+                else if ((end == HostageEnd.Sold || end == HostageEnd.Lost || end == HostageEnd.HandedOver || end == HostageEnd.Released && p.Faction != f) && (fig.status == FigureStatus.Active || fig.status == FigureStatus.Captured)) fig.status = FigureStatus.Gone;
                 Figures.ResetCache();
             }
             if (!counting) return;

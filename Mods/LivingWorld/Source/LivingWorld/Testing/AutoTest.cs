@@ -468,10 +468,10 @@ namespace LivingWorld.Testing
             bool survivorsLoad = Plan == "survivors" && saves.Length != 0;
             bool mournersLoad = Plan == "mourners" && saves.Length != 0;
             if (movementTour || oldCourier || historyLoad || roundsLoad || survivorsLoad || mournersLoad
-                || Plan is "upgrade" or "locality-census" or "splits-legacy" or "splits-removal")
+                || Plan is "upgrade" or "locality-census" or "reeve-census" or "splits-legacy" or "splits-removal")
             {
                 if (saves.Length != 1 || string.IsNullOrWhiteSpace(saves[0])
-                    || (historyLoad || Plan == "locality-census") && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
+                    || (historyLoad || Plan is "locality-census" or "reeve-census") && (saves[0].Equals(SaveName, StringComparison.OrdinalIgnoreCase) ||
                         System.IO.Path.GetFileName(saves[0]) != saves[0])
                     || !System.IO.File.Exists(GenFilePaths.FilePathForSavedGame(saves[0])))
                 {
@@ -500,7 +500,7 @@ namespace LivingWorld.Testing
             // The plans `traffic` and `banditsaccept` (the camps' acceptance runs at the shipping default: Busy, visitors on), `war-focus` (the v0.5 5.2 census, which supplies its own
             // 30-day Busy/visitors config below, R9) and a run that sets LIVINGWORLD_TRAFFIC or LIVINGWORLD_NPCVISITORS (the census, the stress measurement) opt out. The history golden has nothing live to
             // change, so its pin is harmless there; it also shows that history is inert (TrafficFactor 1, bonus 0, no visits, `Send` instant).
-            bool trafficRun = Plan == "locality-census" || Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Plan == "war-focus" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
+            bool trafficRun = Plan is "locality-census" or "reeve-census" or "threats-census" or "coherence-census" || Plan == "courier-census" || Plan == "traffic" || Plan == "upgrade" || Plan == "banditsaccept" || Plan is "followups-census" or "followups-visits" || Plan == "war-focus" || Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } || Environment.GetEnvironmentVariable("LIVINGWORLD_NPCVISITORS") is { Length: > 0 };
             if (!trafficRun) (LivingWorldMod.Stored.worldTraffic, LivingWorldMod.Stored.npcVisitors) = (WorldTraffic.Normal, false);
             // LIVINGWORLD_TRAFFIC=quiet|normal|busy|bustling: the level for this run (in memory only), for the census and the stress measurement.
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_TRAFFIC") is { Length: > 0 } level && Enum.TryParse(level, true, out WorldTraffic parsed)) LivingWorldMod.Stored.worldTraffic = parsed;
@@ -536,7 +536,7 @@ namespace LivingWorld.Testing
             if (Environment.GetEnvironmentVariable("LIVINGWORLD_SETTINGS_OFF") is { Length: > 0 } off && !ApplySettingsOff(off)) return;
             // Short tests: parties reach the colony within a day (in memory only, settings are not saved).
             // The upgrade plan plays the settings an old release's file gave, so it pins nothing.
-            if (Plan != "upgrade" && Plan != "locality-census" && Plan != "courier-census" && Plan is not ("followups-census" or "followups-visits") &&
+            if (Plan != "upgrade" && Plan is not ("locality-census" or "reeve-census" or "threats-census" or "coherence-census") && Plan != "courier-census" && Plan is not ("followups-census" or "followups-visits") &&
                 Environment.GetEnvironmentVariable("LIVINGWORLD_FRONTIER_CENSUS") != "1" && !FrontierYears.Requested)
             {
                 LivingWorldMod.Stored.warBandMaxHours = 24f;
@@ -590,6 +590,14 @@ namespace LivingWorld.Testing
             }
             LWLog.Message($"autotest settings off: {string.Join(",", applied)}");
             return true;
+        }
+
+        /// <summary>For a check that ticks the game itself for longer than the watchdog waits: it is at work, not hung.</summary>
+        internal static void StillAtWork()
+        {
+            long now = watchClock.ElapsedMilliseconds;
+            Interlocked.Exchange(ref lastFrameMs, now);
+            Interlocked.Exchange(ref lastTickMs, now);
         }
 
         /// <summary>Runs on a timer thread: reads the stamps and some game statics racily (the long event handler), writes nothing.</summary>
@@ -697,13 +705,13 @@ namespace LivingWorld.Testing
             return self.TotalProcessorTime.TotalSeconds;
         }
 
-        /// <summary>The current long event's text key, for the watchdog line (a racy read off the main thread; diagnostics only).</summary>
+        /// <summary>The current long event's text key, who queued it and whether it waits to be drawn (which never happens under -headless), for the watchdog line (a racy read off the main thread; diagnostics only).</summary>
         private static string PendingEventKey()
         {
             try
             {
                 object ev = HarmonyLib.AccessTools.Field(typeof(LongEventHandler), "currentEvent")?.GetValue(null);
-                return ev == null ? "(none current)" : "'" + HarmonyLib.Traverse.Create(ev).Field("eventTextKey").GetValue<string>() + "'";
+                return ev == null ? "(none current)" : "'" + HarmonyLib.Traverse.Create(ev).Field("eventTextKey").GetValue<string>() + "' " + HugsProbe.Describe(ev);
             }
             catch (Exception e)
             {
@@ -845,16 +853,34 @@ namespace LivingWorld.Testing
             Current.Game.Scenario = ScenarioDefOf.Crashlanded.scenario;
             Find.Scenario.PreConfigure();
             // "life": no threats, so the colony lives long enough for visitors, orders and contracts to come on their own. The campaign's colony must be there for 120 days to be paid.
-            DifficultyDef difficulty = Plan == "life" || Plan == "agencycampaign" ? DefDatabase<DifficultyDef>.GetNamed("Peaceful") : DifficultyDefOf.Rough;
-            Current.Game.storyteller = new Storyteller(StorytellerDefOf.Cassandra, difficulty);
+            // "reeve": the A/B (specs/storyteller-reeve.md section 9) measures commerce over 30 days in both arms; an
+            // unattended Rough colony wipes within days, so the plan keeps the colony alive on Peaceful like "life" does.
+            DifficultyDef difficulty = Plan is "life" or "agencycampaign" or "reeve" ? DefDatabase<DifficultyDef>.GetNamed("Peaceful") : DifficultyDefOf.Rough;
+            // LIVINGWORLD_STORYTELLER: the storyteller def for this run (in memory only), for the Reeve A/B (specs/storyteller-reeve.md section 9):
+            // the control arm names Cassandra, the test arm LW_Reeve; an unknown name fails the run instead of starting a dead storyteller.
+            // Only the plan of the A/B and the census of a young colony read it: a variable left in the shell must not change the other plans, which were written for Cassandra.
+            string storytellerEnv = Plan is "reeve" or "coherence-census" ? Environment.GetEnvironmentVariable("LIVINGWORLD_STORYTELLER") : null;
+            StorytellerDef storytellerDef = StorytellerDefOf.Cassandra;
+            if (storytellerEnv is { Length: > 0 })
+            {
+                storytellerDef = DefDatabase<StorytellerDef>.GetNamedSilentFail(storytellerEnv);
+                if (storytellerDef == null)
+                {
+                    Log.Message($"[LivingWorld:test] FAIL plan={Plan} LIVINGWORLD_STORYTELLER={storytellerEnv} names no StorytellerDef");
+                    Root.Shutdown();
+                    return;
+                }
+            }
+            Current.Game.storyteller = new Storyteller(storytellerDef, difficulty);
             // The unattended colony of these plans cannot defend itself from a hive generated beside the crash site.
             if (Plan is "normal" or "courier") Current.Game.storyteller.difficulty.allowCaveHives = false;
-            // stress: a full planet (about three times the settlements).
-            float coverage = Plan == "stress" ? 1f : 0.3f;
+            // stress: a full planet (about three times the settlements). threats-world and threats-census play both sizes: LIVINGWORLD_THREATS_WORLD=big.
+            bool fullPlanet = Plan == "stress" || Plan is "threats-world" or "threats-census" && Environment.GetEnvironmentVariable("LIVINGWORLD_THREATS_WORLD") == "big";
+            float coverage = fullPlanet ? 1f : 0.3f;
             // LIVINGWORLD_SEED: another world for balance runs over several seeds (the goldens and every plan use the default).
             string seed = Environment.GetEnvironmentVariable("LIVINGWORLD_SEED");
             Current.Game.World = WorldGenerator.GenerateWorld(coverage, string.IsNullOrEmpty(seed) ? "livingworld" : seed, OverallRainfall.Normal, OverallTemperature.Normal,
-                Plan == "stress" ? OverallPopulation.High : OverallPopulation.Normal, LandmarkDensity.Normal);
+                fullPlanet ? OverallPopulation.High : OverallPopulation.Normal, LandmarkDensity.Normal);
             // And its colonists and its map get other thing ids, as the varying map of another process gives them: history must not notice.
             if (secondWorld)
                 for (int i = 0; i < 137; i++) Find.UniqueIDsManager.GetNextThingID();
@@ -1082,6 +1108,7 @@ namespace LivingWorld.Testing
                 if (Plan == "normal")
                     foreach (Thing meal in m.listerThings.ThingsOfDef(ThingDefOf.MealSurvivalPack))
                         meal.SetForbidden(false, warnOnFail: false);
+                if (Plan == "load") RoadChecks.ExemptSavedCaravans();
                 foreach (Action a in OnBegin) a();
                 startTick = Find.TickManager.TicksGame;
                 wall.Restart();
@@ -1141,14 +1168,21 @@ namespace LivingWorld.Testing
                 FrontierYears.Current?.Observe(elapsed);
                 bool courierSave = Plan == "courier" && CourierChecks.Step(elapsed);
                 bool mournerSave = Plan == "mourners" && MournerChecks.Step(elapsed);
+                bool upgradeSave = Plan == "upgrade" && UpgradeChecks.Step(elapsed);
+                bool helpPlan = Plan is ThreatMapChecks.MapPlan or ThreatMapChecks.JoinPlan, helpSave = helpPlan && ThreatMapChecks.Step(elapsed);
+                if (helpPlan && ThreatMapChecks.Done)
+                {
+                    Evaluate();
+                    return;
+                }
                 if (Plan == "courier" && CourierChecks.Failed || Plan == "mourners" && MournerChecks.Failed)
                 {
                     // A broken fixture can still have a fault armed. Never serialize it.
                     Evaluate();
                     return;
                 }
-                // The mourners plan saves twice: on the road and at the grave.
-                if (mournerSave || !reloaded && (courierSave || elapsed >= days * GenDate.TicksPerDay / 2))
+                // The mourners plan saves twice: on the road and at the grave. So does the upgrade plan with 20 days: in the free days before the first town threat. The plans on a help map save in their scenes only.
+                if (mournerSave || upgradeSave || helpSave || !helpPlan && !reloaded && (courierSave || elapsed >= days * GenDate.TicksPerDay / 2))
                 {
                     SaveAndReload();
                     return;

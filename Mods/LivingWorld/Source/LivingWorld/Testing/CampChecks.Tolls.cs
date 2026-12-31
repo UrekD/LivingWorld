@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -881,6 +882,18 @@ namespace LivingWorld.Testing
             camp.Destroy();
         }
 
+        /// <summary>A language pack from before 0.21 has no word for "it": the price is told with the caravan's name, not with English in the middle of the sentence.</summary>
+        private static void OlderWords(Dialog_FormCaravan dialog)
+        {
+            var words = LanguageDatabase.activeLanguage.keyedReplacements;
+            var it = words["LW_Toll_It"];
+            string name = "LW_Toll_Packing".Translate().Resolve(), told;
+            words.Remove("LW_Toll_It");
+            try { told = TollWarnings.SendQuestion(dialog, out _) ?? ""; }
+            finally { words["LW_Toll_It"] = it; }
+            Expect("c16", Regex.Matches(told, Regex.Escape(name), RegexOptions.IgnoreCase).Count >= 2, $"without a word for \"it\" the price does not name '{name}': {told}");
+        }
+
         /// <summary>The real packing window, its own check behind the Send button, up to the question (nothing is sent).</summary>
         private static void WarnedSend(X x)
         {
@@ -913,12 +926,16 @@ namespace LivingWorld.Testing
             float meals = colonist.inventory.innerContainer.Sum(t => t.MarketValue * t.stackCount);
             Expect("c16", who.people.Count == 1 && who.packs.Where(t => t.Thing.def == ThingDefOf.Silver).Sum(t => t.Count) == 700 && Mathf.Abs(Tolls.Carried(who.packs) - 700f - meals) < 0.1f,
                 $"packed are {who.people.Count} people and {Tolls.Carried(who.packs)} in value, expected 1 and 700 silver with food worth {meals}");
+            // The whole sentence: the camp's place is the first stop's.
+            string warning = TollWarnings.SendQuestion(dialog, out List<WorldParty> met) == null ? "no warning"
+                : "LW_Toll_Warn".Translate("LW_Toll_Packing".Translate().Resolve().Named("CARAVAN"), Camps.Place(met[0].Tile).Named("PLACE")).Resolve().CapitalizeFirst();
+            OlderWords(dialog);
             int warned = TollWarnings.StatWarned;
             bool sent = (bool)AccessTools.Method(typeof(Dialog_FormCaravan), "TryFormAndSendCaravan").Invoke(dialog, null);
             Dialog_MessageBox box = Find.WindowStack.WindowOfType<Dialog_MessageBox>();
             string text = box?.text.Resolve() ?? "";
             if (box != null) Find.WindowStack.TryRemove(box, doCloseSound: false);
-            Expect("c16", !sent && TollWarnings.StatWarned == warned + 1 && text.Contains("LW_Toll_Packing".Translate().Resolve()) && text.Contains("CaravanAreYouSure".Translate().Resolve()),
+            Expect("c16", !sent && TollWarnings.StatWarned == warned + 1 && text.Contains(warning) && text.Contains("CaravanAreYouSure".Translate().Resolve()),
                 $"a caravan packed for a way through the camp: sent {sent}, warnings {TollWarnings.StatWarned - warned}, question: {text}");
             if (Camps.Camped().Count() == 1) Expect("c16", text.Contains(Tolls.Price(Tolls.Carried(who.packs), 100).ToString()), $"the question does not name the price {Tolls.Price(Tolls.Carried(who.packs), 100)}: {text}");
             var reform = new Dialog_FormCaravan(x.map, reform: true) { transferables = new List<TransferableOneWay> { people, coins } };

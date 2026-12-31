@@ -4,10 +4,12 @@
 #   dlc / nodlc (all expansions / Core only), three steps each:
 #     1. the OLD package (its files, copied; never modified) is linked into the game and a normal autotest run of 5 days leaves a save ("LivingWorldAutotest", saved halfway), under
 #        the settings file a player of that release would have (tools/upgrade-settings/vX.Y.Z.xml, chosen by the old package's modVersion);
-#     2. the old package plays that save itself (its own `load` plan), as the baseline of the log noise that is not ours;
+#     2. the old package plays that save itself (its own `upgrade` plan: `load` lets the road tests' caravans be ambushed, and the encounter map then waits for ever to be drawn),
+#        as the baseline of the log noise that is not ours. A game of its that stands still or ends without a verdict fails the profile: that is a freeze, never noise;
 #     3. this checkout's build loads a copy of the save from the main menu (-livingworld-loadsave, plan `upgrade`, Testing/UpgradeChecks.cs), plays the days, saves and reloads
 #        halfway (the round trip with this build), and judges: no error, rulers (a leader per faction, deaths in the first 2 days against the in-play chance), new state valid,
 #        parties keep travelling, settings resolved against the file, traffic launches, bandit camps (a case: the pity camp must come when it was due), the round trip.
+#        With --days 20 or more it saves and reloads twice, on days 10 and 13, and judges the first town threat: none in the 15 free days, then one, once.
 #   golden: step 3 only, for every long-played save under <repo>/.work/golden-saves/*/*.rws (made by earlier releases, never committed; the mod list comes from the .txt next to it,
 #     the settings file from the .settings.xml next to it).
 # Usage: tools/upgrade-check.sh [--days N] <old-package-dir> [dlc] [nodlc] [golden]     (old package = the mod folder of the previous release, e.g. dist/release/stage-v0.1.0/LivingWorld)
@@ -54,7 +56,7 @@ old_version=$(sed -nE 's|.*<modVersion>([^<]+)</modVersion>.*|\1|p' "$old_src/Ab
 old_sha=$(sha256sum "$old_src/Assemblies/LivingWorld.dll" | cut -d' ' -f1)
 need_old=
 for pr in "${profiles[@]}"; do [[ $pr == dlc || $pr == nodlc ]] && need_old=1; done
-old_settings_file=$root/tools/upgrade-settings/v$old_version.xml
+old_settings_file=$root/tools/upgrade-settings/v${old_version%-rc*}.xml # a release candidate has the settings of its release
 if [[ -n $need_old && ( -z $old_version || ! -f $old_settings_file ) ]]; then
   echo "[upgrade-check] no settings file for the old package (modVersion '${old_version}'): add tools/upgrade-settings/v<modVersion>.xml" >&2
   exit 2
@@ -256,8 +258,9 @@ for profile in "${profiles[@]}"; do
       cp "$save" "$p/base/Saves/"
       echo "[upgrade-check] $profile: old package plays its save (baseline)"
       # shellcheck disable=SC2030 # false positive: run() never touches status, only bump() does, in this shell
-      rb=$(run "$new_timeout" "$p/base" "$p/base.log" "$days" load)
+      rb=$(run "$new_timeout" "$p/base" "$p/base.log" "$days" upgrade -livingworld-loadsave=LivingWorldAutotest -livingworld-settings-expected)
       abort_check
+      if [[ -z $rb || $rb == *" watchdog: "* ]]; then say "RESULT $profile baseline: FAIL the old package's own game did not run to its end: ${rb:-no result}"; bump 1; fi
 
       # 3. this build loads a copy of the save
       new_run "$p" "$profile" "$dlcs" LivingWorldAutotest "$save" "$p/old/Config" "$p/base.log"

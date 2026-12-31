@@ -413,7 +413,7 @@ namespace LivingWorld
                 return;
             }
             opt.SetText("RequestMilitaryAid".Translate(-Faction.OfPlayer.CalculateAdjustedGoodwillChange(f, -25)).Resolve() + " "
-                + "LW_MilAid_From".Translate(plan.source.Label.Named("TOWN"), plan.tiles.ToString("0").Named("TILES"), Mathf.FloorToInt(Mathf.Min(1000f, plan.sendable)).Named("POINTS")).Resolve());
+                + "LW_MilAid_From".Translate(plan.source.Label.Named("TOWN"), plan.tiles.ToString("0").Named("TILES"), BandSize.Word(Mathf.Min(1000f, plan.sendable)).Named("POINTS")).Resolve());
             DiaOption caller = opt;
             if (shape == Shape.OnFoot)
             {

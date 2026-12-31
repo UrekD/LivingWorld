@@ -82,6 +82,7 @@ internal static partial class UpgradeChecks
         camps.Patch(AccessTools.Method(typeof(Camps), "TryLaunch"), postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(CountNoTileLaunch)));
         AutoTest.OnBegin.Add(AtLoad);
         AutoTest.Hourly.Add(Hourly);
+        AutoTest.Hourly.Add(WatchThreats);
         AutoTest.BeforeSave.Add(() => roundTripBefore = Snapshot());
         AutoTest.AfterReload.Add(AfterReload);
         AutoTest.Checks.Add(AtEnd);
@@ -127,6 +128,7 @@ internal static partial class UpgradeChecks
         XElement component = game?.Element("world")?.Element("components")?.Elements("li")
             .SingleOrDefault(e => (string)e.Attribute("Class") == typeof(LivingWorldComponent).FullName)
             ?? throw new InvalidDataException("missing Living World component");
+        ReadThreats(component);
         // Compare against the released format independently of the current definition of Never.
         cooldownsBefore = ((int?)component.Element("lastRebellion") ?? int.MinValue / 2,
                            (int?)component.Element("lastRenewal") ?? int.MinValue / 2);
@@ -191,11 +193,10 @@ internal static partial class UpgradeChecks
         CheckRulersAtLoad(comp);
         CheckPartiesAtLoad();
         CheckStateSane("load", comp);
+        ThreatsAtLoad(comp);
         legendsAtLoad = comp.legends?.Count ?? 0;
         campEverAtLoad = comp.campEver;
-        foreach (Caravan c in Find.WorldObjects.Caravans)
-            if (c.IsPlayerControlled) RoadChecks.ExemptCaravan(c); // the old run kept its road-test caravans out of ambushes by an
-            // in-memory list
+        RoadChecks.ExemptSavedCaravans();
         launchedAtLoad = new Dictionary<string, int>(WorldParty.StatLaunchedBy);
         npcLaunchedAtLoad = NpcVisits.StatLaunched;
         campsAtLoad = Camps.StatSpawned;
@@ -420,6 +421,7 @@ internal static partial class UpgradeChecks
     private static void AfterReload()
     {
         reloadSeen = true;
+        ThreatsAfterReload();
         string after = Snapshot();
         Case("round-trip", roundTripBefore == after, roundTripBefore == after ? $"unchanged by the save and reload: {after}" : $"before [{roundTripBefore}] after [{after}]");
     }
@@ -525,6 +527,7 @@ internal static partial class UpgradeChecks
         int living = factions.Count(f => f.leader != null && !f.leader.Dead);
         Case("rulers-end", noLeader == 0, $"rulers before {leaderBefore.Count}, now {living}; factions without a living leader {noLeader}; factions fallen meanwhile {fell}; age deaths since load {DeepTotals.RulerDeaths - rulerDeathsAtLoad}");
         CheckStateSane("end", comp);
+        ThreatsAtEnd(comp);
         // Traffic: merchants and travellers launched since the load.
         int merchants = Launched(LWPartyDefOf.LW_Merchants), visitors = Launched(LWPartyDefOf.LW_Visitors), npc = NpcVisits.StatLaunched - npcLaunchedAtLoad;
         int bands = Launched(LWPartyDefOf.LW_WarBand), envoys = Launched(LWPartyDefOf.LW_Envoy), settlers = Launched(LWPartyDefOf.LW_Settlers);

@@ -89,9 +89,17 @@ namespace LivingWorld.Testing
             LivingWorldMod.Stored.sieges = false;
             StateSurfaces(c, "d", b, SiegeState.Overdue, car, gizmo: false);
             SExpect(c, OpenMatters.Build(now).Any(m => m.kind == MatterKind.Siege && m.target.WorldObject == b), "(d) with the setting off the open matters do not list the camp");
-            // (e) sieges on, the map gone, a deadline past: it storms at its first step.
+            // (z) no time left, but the camp's step has not come yet: no line counts "0 seconds", with the map free and with it held.
             LivingWorldMod.Stored.sieges = true;
+            string zero = 0.ToStringTicksToPeriod().StripTags();
+            b.siegeUntilTick = now + 1;
+            StateSurfaces(c, "z, held", b, SiegeState.Waiting, car, gizmo: true);
+            SExpect(c, !Has(Sieges.StatePhrase(b, now), zero), $"(z) waiting with no time left reads '{Sieges.StatePhrase(b, now)}'");
             Sieges.TestBusyTownId = -1;
+            b.siegeUntilTick = now;
+            StateSurfaces(c, "z", b, SiegeState.Camped, car, gizmo: true);
+            SExpect(c, !Has(Sieges.StatePhrase(b, now), zero), $"(z) a camp with no time left reads '{Sieges.StatePhrase(b, now)}'");
+            // (e) sieges on, the map gone, a deadline past: it storms at its first step.
             b.siegeUntilTick = now - 1;
             if (!SiegeHeld($"siege {c} (e)", b)) return;
             int battles = Battles();

@@ -292,7 +292,7 @@ namespace LivingWorld.Testing
 
         // ---- Pieces ----
 
-        private static Pawn DFresh(DX x, Faction fac, float age = -1f)
+        private static Pawn DFresh(DX x, Faction fac, float age = 40f)
         {
             PawnGenerationRequest request = age > 0f
                 ? new PawnGenerationRequest(fac.RandomPawnKind(), fac, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false, fixedBiologicalAge: age, fixedChronologicalAge: age)
@@ -324,7 +324,7 @@ namespace LivingWorld.Testing
 
         /// <summary>A figure as the world keeps one: a world pawn of the town's faction with a figure of the town, put on the colony's map
         /// (<paramref name="spawn"/>).</summary>
-        private static Figure DW(DX x, FigureRole role = FigureRole.Warlord, float age = -1f, bool spawn = true, Settlement town = null)
+        private static Figure DW(DX x, FigureRole role = FigureRole.Warlord, float age = 40f, bool spawn = true, Settlement town = null)
         {
             town ??= x.t;
             Pawn p = DFresh(x, town.Faction, age);

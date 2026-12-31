@@ -57,7 +57,8 @@ namespace LivingWorld
                 string lead = "LetterTraderCaravanArrival".Translate(faction.NameColored, notice.Kind.label).CapitalizeFirst().RawText;
                 if (lead.NullOrEmpty() || !notice.Text.StartsWith(lead + "\n\n", StringComparison.Ordinal)) return;
                 letter.Text = "LW_ArrivalCaravanTown".Translate(town.Named("TOWN"), faction.NameColored.Named("FACTION"),
-                    notice.Kind.label.Named("KIND")).RawText + notice.Text[lead.Length..];
+                    notice.Kind.label.Named("KIND")).RawText + notice.Text[lead.Length..]
+                    + (Reeve.SentBecause(notice.Parms, origin.originId, town) is { } why ? "\n\n" + why : "");
             }
             catch (Exception e) { LWLog.Warning("arrival letter retained: " + e.Message); }
         }
@@ -97,12 +98,17 @@ namespace LivingWorld
                 new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) });
             private static readonly HashSet<MethodBase> Seen = new();
 
-            internal static bool Verified() => Seen.Count == 3 && Unpatched(Worker) && Unpatched(Send) && Unpatched(Standard) && Unpatched(Incident)
+            internal static bool Verified() => Seen.Count == 3 && Unpatched(Worker) && Unpatched(Send) && Unpatched(Standard) && Uncut(Incident)
                 && Unpatched(AccessTools.PropertyGetter(typeof(ChoiceLetter), nameof(ChoiceLetter.Text)))
                 && Unpatched(AccessTools.PropertySetter(typeof(ChoiceLetter), nameof(ChoiceLetter.Text)))
                 && AccessTools.GetDeclaredMethods(typeof(LetterMaker)).Where(m => m.Name == nameof(LetterMaker.MakeLetter)).All(Unpatched);
             private static bool Unpatched(MethodBase method) => method != null
                 && (Harmony.GetPatchInfo(method)?.Owners.All(id => id == LivingWorldStartup.HarmonyId) ?? true);
+            /// <summary>Another mod may write into this letter before or after it (They Remember adds a line): NameArrival leaves every letter alone
+            /// that no longer begins with the game's own sentence. Only the way through the method must be the one we know.</summary>
+            private static bool Uncut(MethodBase method) => method != null && (Harmony.GetPatchInfo(method) is not { } patches
+                || new[] { patches.Transpilers, patches.Finalizers, patches.InnerPrefixes, patches.InnerPostfixes, patches.InnerFinalizers }
+                    .All(kind => kind.All(p => p.owner == LivingWorldStartup.HarmonyId)));
             private static IEnumerable<MethodBase> TargetMethods() => new[] { Send, Standard, Incident }.Where(m => m != null);
 
             [HarmonyPriority(Priority.Last)]

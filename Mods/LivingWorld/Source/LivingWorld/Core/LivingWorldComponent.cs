@@ -107,6 +107,12 @@ namespace LivingWorld
         public List<FaithAnswer> lw_faithAnswers;
         /// <summary>The home towns of people who went down on a map and were not captured yet (Story/Prisoners.cs). Additive key, absent means none.</summary>
         public List<DownedRecord> lw_downed;
+        /// <summary>Towns under attack by animals, insects or mechanoids (Systems/TownThreats.cs). Additive key, absent means none.</summary>
+        public List<TownThreat> lw_townThreats;
+        /// <summary>The town map on which the colony helps against such a threat (Systems/HelpMaps.cs): it protects the town until that map is gone. Additive key, absent means none.</summary>
+        public List<HelpMap> lw_helpMaps;
+        /// <summary>When a faction thanked the colony for help against a threat (<see cref="HelpMaps.Thank"/>); null while nothing of it counts.</summary>
+        public List<ThreatCredit> lw_threatCredits;
         // A world added to an existing save never gets the new-game default.
         internal bool frontierEnabled;
         /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
@@ -118,6 +124,8 @@ namespace LivingWorld
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
         public bool preparedForRemoval;
+        /// <summary>The Reeve is the chosen storyteller; the game's own field says Cassandra in a file (Story/Reeve.cs). Additive key, written only when true. Set when saving.</summary>
+        public bool lw_reeve;
         /// <summary>Faction loadID → tick until which its raids go elsewhere (tribute paid).</summary>
         private Dictionary<int, int> tributeTruces = new Dictionary<int, int>();
         /// <summary>Settlement id → tick a blood feud of that town with the colony last ended (any way): Feuds cooldown.</summary>
@@ -136,6 +144,10 @@ namespace LivingWorld
         /// <summary>Bandit camps (Parties/Camps.cs): a camp has stood near a colony (the pity camp is done), and the tick of the first live day this version ran on the save (-1: not yet; the clock of the first days and the pity camp).</summary>
         public bool campEver;
         public int campClockStartTick = -1;
+        /// <summary>The first live day this save ran with town threats (-1: not yet): the first days after it are free (Systems/TownThreats.cs).</summary>
+        public int threatClockStartTick = -1;
+        /// <summary>The day's alerts (Parties/Sieges.cs): the day they are counted for, how many were sent, and the days of the last camp message and the last threat letter. Additive keys, absent means none.</summary>
+        public int alertDay = -1, alertsToday, campMessageDay = -1, threatLetterDay = -1;
         public int lastDailyTick = -1;
         public bool historyDone;
         /// <summary>A history of this game aborted half way: the per-game marker of the session-wide
@@ -247,6 +259,8 @@ namespace LivingWorld
             FriendsInside.ResetStatics();
             Sieges.ResetStatics();
             Camps.ResetStatics();
+            TownThreats.ResetStatics();
+            HelpMaps.ResetStatics();
             Claims.ResetStatics();
             HistoryTotals.ResetStatics();
             DeepTotals.ResetStatics();
@@ -263,6 +277,7 @@ namespace LivingWorld
             WarDead.ResetStatics();
             Couriers.Reset();
             Mourners.ResetStatics();
+            Reeve.ResetStatics();
             objectIndexTick = -1;
             objectIndexDirty = true;
         }
@@ -394,6 +409,7 @@ namespace LivingWorld
                 if (!Guard("lost visitors after a load", static (_, _) => Bridge.SweepOrphanedContexts(), ticks)) sweepAfterLoad = true;
             }
             Guard("hook watch", static (c, t) => HookGuard.Tick(c, t), ticks);
+            if (lw_helpMaps != null && ticks % HelpMaps.CountInterval == 11) Guard("help maps", static (c, t) => HelpMaps.Tick(c, t), ticks);
             Guard("couriers", static (c, _) => Couriers.Tick(c), ticks);
             Guard("mourners", static (c, _) => Mourners.Tick(c), ticks);
             Guard("drug trade", static (c, _) => DrugTrade.Tick(c), ticks);
@@ -416,6 +432,7 @@ namespace LivingWorld
                 Guard("invitations", static (c, _) => Invitations.HourlyTick(c), ticks);
                 Guard("visitor stories", static (c, _) => VisitorStories.HourlyTick(c), ticks);
                 Guard("people abroad", static (c, _) => Abroad.HourlyTick(c), ticks);
+                if (lw_townThreats != null) Guard("town threats by hour", static (c, _) => TownThreats.HourlyStep(c), ticks);
                 Guard("followed news", static (c, _) => c.chronicle.FollowTick(), ticks); // before the daily step, whose digest may take the entries
             }
             if (lastDailyTick < 0 || ticks - lastDailyTick >= GenDate.TicksPerDay)
@@ -708,8 +725,10 @@ namespace LivingWorld
                 MarkRest(sw, "hired", ref restLast);
                 Run("digest", () => chronicle.DigestTick());
                 MarkRest(sw, "digest", ref restLast);
-                Run("camps", () => Camps.DailyStep(this)); // last: its rolls sit in their own scope, so nothing before it shifts
+                Run("camps", () => Camps.DailyStep(this)); // near the end: its rolls sit in their own scope, so nothing before it shifts
                 MarkRest(sw, "camps", ref restLast);
+                Run("town threats", () => TownThreats.DailyStep(this, pace)); // last: every roll is seeded, so the game's own numbers do not move
+                MarkRest(sw, "town threats", ref restLast);
             }
             Mark(sw, 8, ref last);
             lastDailyMs = sw.Elapsed.TotalMilliseconds;
@@ -958,6 +977,7 @@ namespace LivingWorld
                 Bridge.Notify_VisitsPreparedForRemoval(this);
                 pendingSplits.Clear();
                 Revenge.Notify_PreparedForRemoval(this);
+                TownThreats.Notify_PreparedForRemoval(this);
                 return;
             }
             if (!CanAllocate) return;
@@ -972,6 +992,7 @@ namespace LivingWorld
                 Invitations.Notify_PreparedForRemoval(this);
                 Bridge.Notify_VisitsPreparedForRemoval(this);
                 if (Couriers.Trips.Any()) Couriers.PrepareForRemoval(this);
+                TownThreats.Notify_PreparedForRemoval(this);
                 return;
             }
             // An OFF load with no outstanding rows needs no cleanup.
@@ -981,6 +1002,8 @@ namespace LivingWorld
             Roads.ReconcileClaims(roadState);
             Revenge.ReconcileDanger(this);
             Revenge.ReconcileTruces(this);
+            HelpMaps.ReconcileLoadedWorld(this);
+            TownThreats.ReconcileLoadedWorld(this);
         }
 
         private void ResolveFactionReferences()
@@ -1222,6 +1245,12 @@ namespace LivingWorld
                 Scribe_Collections.Look(ref lw_faithAnswers, "lw_faithAnswers", LookMode.Deep);
             if (lw_downed != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_downed, "lw_downed", LookMode.Deep);
+            if (lw_townThreats != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_townThreats, "lw_townThreats", LookMode.Deep);
+            if (lw_helpMaps != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_helpMaps, "lw_helpMaps", LookMode.Deep);
+            if (lw_threatCredits != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_threatCredits, "lw_threatCredits", LookMode.Deep);
             ExposeFrontier();
             if (lw_ruinExpeditions != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_ruinExpeditions, "lw_ruinExpeditions", LookMode.Deep);
@@ -1229,11 +1258,18 @@ namespace LivingWorld
             Scribe_Values.Look(ref lastTributeTick, "lastTributeTick", FactionState.Never);
             Scribe_Values.Look(ref lastNeighbourVisitTick, "lastNeighbourVisitTick", FactionState.Never);
             Scribe_Values.Look(ref preparedForRemoval, "preparedForRemoval");
+            if (Scribe.mode == LoadSaveMode.Saving) Reeve.Notify_Saving(this);
+            Scribe_Values.Look(ref lw_reeve, "lw_reeve");
             Scribe_Collections.Look(ref tributeTruces, "tributeTruces", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref feudEnded, "feudEnded", LookMode.Value, LookMode.Value);
             Scribe_Values.Look(ref lastAidRequestTick, "lastAidRequestTick", FactionState.Never);
             Scribe_Values.Look(ref campEver, "lw_campEver");
             Scribe_Values.Look(ref campClockStartTick, "lw_campClockStart", -1);
+            Scribe_Values.Look(ref threatClockStartTick, "lw_threatClockStart", -1);
+            Scribe_Values.Look(ref alertDay, "lw_alertDay", -1);
+            Scribe_Values.Look(ref alertsToday, "lw_alertsToday");
+            Scribe_Values.Look(ref campMessageDay, "lw_campMessageDay", -1);
+            Scribe_Values.Look(ref threatLetterDay, "lw_threatLetterDay", -1);
             Scribe_Collections.Look(ref legends, "legends", LookMode.Deep);
             Scribe_Values.Look(ref nextLegendId, "nextLegendId", 1);
             Scribe_Values.Look(ref eraBand, "eraBand", -1);
@@ -1300,6 +1336,12 @@ namespace LivingWorld
                 if (lw_faithAnswers is { Count: 0 }) lw_faithAnswers = null;
                 lw_downed?.RemoveAll(d => d == null || d.pawnId < 0 || d.townId < 0);
                 if (lw_downed is { Count: 0 }) lw_downed = null;
+                lw_townThreats?.RemoveAll(r => r == null || r.id < 0 || r.townId < 0);
+                if (lw_townThreats is { Count: 0 }) lw_townThreats = null;
+                lw_helpMaps?.RemoveAll(r => r == null || r.mapId < 0 && r.townId < 0); // one ID is enough to protect a town; HelpMaps.ReconcileLoadedWorld mends the rest
+                if (lw_helpMaps is { Count: 0 }) lw_helpMaps = null;
+                lw_threatCredits?.RemoveAll(c => c == null || c.factionId < 0);
+                if (lw_threatCredits is { Count: 0 }) lw_threatCredits = null;
                 lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
                 lw_ruinExpeditions?.RemoveAll(r => r == null || r.ruinId < 0);
                 warDead.RemoveAll(r => r?.pawn == null);
@@ -1327,9 +1369,10 @@ namespace LivingWorld
 
         public override void LoadedGame()
         {
+            LivingWorldComponent comp = game == Current.Game && LivingWorldComponent.Instance is { } live && live.world == Find.World ? live : null;
+            if (comp != null) Reeve.Notify_Loaded(comp);
             Invitations.Notify_MapsFinalized(game);
-            if (game == Current.Game && LivingWorldComponent.Instance is { } comp && comp.world == Find.World)
-                comp.ReconcileLoadedWorld();
+            comp?.ReconcileLoadedWorld();
         }
     }
 

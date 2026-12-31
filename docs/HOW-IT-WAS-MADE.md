@@ -26,7 +26,7 @@ human review.
 Since December 2026 the work is split differently, because one session that does everything loses track and lets
 its own mistakes pass:
 
-| Role (0.8 to 0.19) | Work |
+| Role (0.8 to 0.21) | Work |
 |---|---|
 | Coordinator | One session that talks with the maintainer, cuts the work into tasks, starts the runs, reads their reports and decides what is merged. Since 28 December it no longer writes code, reads long logs or does other long work itself |
 | Writing runs | One task each, on a branch and in a checkout of its own. The run writes the code, its tests and a report |
@@ -157,6 +157,37 @@ its own checks. The numbers come from the reports of the test runs, which are no
 | Removal check | 0.19.0 | the saves load and play on without the mod, no load error beyond those of a plain save |
 | UI tour | 0.19.0 | 252 of 253 pictures taken and looked at; the last one is from the build before, which differs in a test only. Two checks failed; both look like faults of the tour, not of the mod, and wait for 0.19.1 |
 
+**0.20 and 0.21 (state of 31 December 2026).** 0.20 was not released on its own: 0.21 contains it. The table is about the
+candidates; its last rows are about the release build, which had the whole set, the old saves, the removal check and the tour
+once more.
+
+| Check | Build | Result |
+|---|---|---|
+| The storyteller's plans, a history with Cassandra, saves of 0.5.2 and 0.19.0 | 0.20.0-rc1 | 11 of 11 plans passed, the history is identical to that of 0.19.0, the old saves played on for 15 days with all expansions and with none |
+| Removal check of a save under The Reeve | 0.20.0-rc1 | 8 of 8 |
+| Plans of the attacks on towns, also with Combat Extended and with two Vanilla Expanded mods | 0.21.0-rc1 | all 21 passed |
+| Second look by another model | 0.21.0-rc1 | four findings, all repaired in rc2 |
+| Plans of the changed parts, removal check, a save of 0.19.0 | 0.21.0-rc2 | 17 of 17 plans and 18 of 18 removal cases passed, the old save played on |
+| Second look by another model | 0.21.0-rc2 | four findings, all repaired in rc3 |
+| Main set and variants, in blocks on the second PC | 0.21.0-rc3 | 105 of 107 plans passed. One needs drawn frames, which that PC does not make behind its lock screen. The other, about heirs who come as wards, depends on one town that lies elsewhere in the new history: 15 of its cases did not run, and the test has to be repaired |
+| A save of 0.19.0, 20 days | 0.21.0-rc3 | passed |
+| UI tour | 0.21.0-rc3 | 261 of 262 steps passed; the check of the last one was out of date |
+| UI tour | 0.21.0-rc4 | 261 of 262 steps passed. The last one found a real fault: a merchant booked on the map's edge left at once |
+| Second look by another model | 0.21.0-rc4 and that repair | four small faults, repaired in rc5, and one test that was too loose |
+| Plans of the repaired parts | 0.21.0-rc5 | 4 of 4 passed; the three new cases failed on the build before the repairs, as they should |
+| UI tour | 0.21.0-rc5 | 262 of 262 steps passed |
+| Plans of the changed parts | 0.21.0-rc6 | 8 of 8 passed; the new cases failed on a build without the repairs, as they should |
+| UI tour | 0.21.0-rc6 | 262 of 262 steps passed. The run before had 261: the last one hung on the random landing site, and the test was repaired |
+| Second look by another model | 0.21.0-rc6 | four small gaps in "nobody under 18", repaired in rc7 |
+| Plans of the repaired parts | 0.21.0-rc7 | 4 of 4 passed; the longer cases failed on a build without the repairs, as they should |
+| Main set and variants | 0.21.0-rc7 | 105 of 107 passed on the maintainer's PC. The two others were mistakes in the tests; repaired, they passed 10 of 10 and 20 of 20 times |
+| Plans of the repaired parts | 0.21.0-rc8 | 4 of 5 passed. In the fifth the test had left no animal standing; repaired, it passed with all expansions and with none |
+| Play by hand | 0.21.0-rc7 and rc8 | the maintainer played 87 minutes in a running colony with other mods; no fault of this mod in the log |
+| Main set and variants | 0.21.0 | 107 of 107 passed |
+| Saves of 0.19.1 and 0.19.0, and six long-played saves | 0.21.0 | all loaded and played on for 15 or 20 days without an error, the saves of 0.19 with all expansions and with none |
+| Removal check, also after helping a town and under The Reeve | 0.21.0 | the saves load and play on without the mod, no load error beyond those of a plain save |
+| UI tour | 0.21.0 | 262 of 262 steps passed, every picture looked at |
+
 **Tried and dropped.** Not everything that was built is in the mod:
 
 - An AI model that picks and tells the storyteller's news: two trials of 40 situations each, judged without knowing the
@@ -165,14 +196,14 @@ its own checks. The numbers come from the reports of the test runs, which are no
   5 were asked for, so none was kept.
 
 **UI tour** (`tools/uitour.sh`): a windowed run under Xvfb with software Vulkan that opens every Chronicle page,
-plus featured dialogs, letters and inspect tabs. The tours of 0.19 ran on the maintainer's PC instead. They supply the
+plus featured dialogs, letters and inspect tabs. The tours of 0.19 ran on the maintainer's PC instead, those of 0.21 on the second PC. They supply the
 README screenshots, except seven that are still from 0.5.
 
 ## What has not been tested
 
 - **Real play.** The maintainer played the first version briefly ("seemed workable") and some in-game weeks of later
-  releases. The maintainer played the fifth candidate of 0.19 for 28 in-game days, not every part of it. Apart from
-  that it has only run in the automated harness. Balance (prices, war frequency, how often visitors come, how much danger
+  releases. The maintainer played the fifth candidate of 0.19 for 28 in-game days, and the last two of 0.21 for 87 minutes,
+  not every part of them. Apart from that it has only run in the automated harness. Balance (prices, war frequency, how often visitors come, how much danger
   comes from the world) is tuned from automated runs only.
 - **Large mod lists.** Pinned mod sets have been exercised together in the harness. Manual interactions and play
   on a real modded save remain open. [Compatibility results](compat-hospitality-spaceports.md)

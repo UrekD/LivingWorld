@@ -34,6 +34,8 @@ namespace LivingWorld
                 || Any(lw_houses, r => r != null && (r.id >= nextId || r.heirId >= nextId))
                 || Any(lw_ties, t => t.id >= nextId || t.houseId >= nextId)
                 || Any(lw_ward, w => w.id >= nextId || w.houseId >= nextId || w.figureId >= nextId)
+                || Any(lw_townThreats, r => r != null && r.id >= nextId)
+                || Any(lw_helpMaps, r => r != null && r.id >= nextId)
                 || Any(factionStates, fs => fs != null && fs.lw_houseId >= nextId)
                 || Any(displacedFactionStates, fs => fs != null && fs.lw_houseId >= nextId)
                 || Any(roadState?.edges, e => Issued(e.claims))

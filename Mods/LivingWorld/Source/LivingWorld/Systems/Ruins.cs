@@ -304,24 +304,44 @@ namespace LivingWorld
             List<Pawn> passengers, Building_PassengerShuttle shuttle, ThingOwner owner)
         {
             Map map = ruin.Map;
-            if (shuttle is { Spawned: false, Destroyed: false, holdingOwner: null } && owner?.TryAdd(shuttle) != true)
-                LWLog.Error("ruin expedition entry: could not return the shuttle to its inventory");
-            if (map != null && passengers.TrueForAll(p => p.Map == map))
+            if (BringBack(caravan, map, passengers, shuttle, owner))
             {
                 MarkExplored(record);
-                if (!caravan.Destroyed) caravan.Destroy();
                 return;
-            }
-            foreach (Pawn pawn in passengers)
-            {
-                if (pawn.Destroyed || pawn.Dead || caravan.ContainsPawn(pawn)) continue;
-                if (!caravan.Destroyed && (pawn.Spawned ? pawn.Map == map : pawn.holdingOwner == null)) // the map itself holds those who stand on it
-                    caravan.AddPawn(pawn, addCarriedPawnToWorldPawnsIfAny: true);
-                if (caravan.ContainsPawn(pawn) && !Find.WorldPawns.Contains(pawn)) Find.WorldPawns.PassToWorld(pawn);
             }
             if (map != null && map.Parent == ruin && !map.mapPawns.AnyPawnBlockingMapRemoval && shuttle?.Spawned != true)
                 Current.Game.DeinitAndRemoveMap(map, notifyPlayer: false);
             if (!ruin.HasMap) ResetEntry(record, ruin);
+        }
+
+        /// <summary>
+        /// A caravan's way onto a map broke off: the shuttle goes back to who carried it. True when everybody stands on the map all the same, and the caravan is done with; else
+        /// everybody is back in the caravan. One who cannot be brought back does not keep the others from it.
+        /// </summary>
+        internal static bool BringBack(Caravan caravan, Map map, List<Pawn> passengers, Building_PassengerShuttle shuttle, ThingOwner owner)
+        {
+            if (shuttle is { Spawned: false, Destroyed: false, holdingOwner: null } && owner?.TryAdd(shuttle) != true)
+                LWLog.Error("caravan entry: could not return the shuttle to its inventory");
+            if (map != null && passengers.TrueForAll(p => p.Map == map))
+            {
+                if (!caravan.Destroyed) caravan.Destroy();
+                return true;
+            }
+            foreach (Pawn pawn in passengers)
+            {
+                if (pawn.Destroyed || pawn.Dead || caravan.ContainsPawn(pawn)) continue;
+                try
+                {
+                    if (!caravan.Destroyed && (pawn.Spawned ? pawn.Map == map : pawn.holdingOwner == null)) // the map itself holds those who stand on it
+                        caravan.AddPawn(pawn, addCarriedPawnToWorldPawnsIfAny: true);
+                    if (caravan.ContainsPawn(pawn) && !Find.WorldPawns.Contains(pawn)) Find.WorldPawns.PassToWorld(pawn);
+                }
+                catch (Exception e)
+                {
+                    LWLog.Error($"caravan entry: could not bring pawn {pawn.thingIDNumber} back: {e}");
+                }
+            }
+            return false;
         }
 
         private static void ResetEntry(RuinExpedition record, DestroyedSettlement ruin)

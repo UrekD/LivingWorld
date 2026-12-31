@@ -46,7 +46,7 @@ namespace LivingWorld
             RaidRefusal.NoHomeMap => "the target is not a colony on the surface",
             RaidRefusal.NotOnFoot => "it does not arrive on foot",
             RaidRefusal.NoPeople => "its faction has no simulated towns",
-            RaidRefusal.PartyCap => $"no room for another party ({WorldParty.All.Count} of {LivingWorldMod.Settings.maxParties})",
+            RaidRefusal.PartyCap => $"no room for another party ({WorldParty.All.Count} of {PartyBudget.PlayerCap(LivingWorldMod.Settings.maxParties)})",
             RaidRefusal.NoTown => "no town can send it: " + Towns(parms),
             RaidRefusal.AvengerAway => "the avenger it was meant for cannot lead it",
             RaidRefusal.NoPartyKind => "the war band kind cannot be used",

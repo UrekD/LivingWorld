@@ -374,6 +374,18 @@ namespace LivingWorld
             return w;
         }
 
+        /// <summary>How many times stronger a ruler is than the prey before a weaker one tempts no more.</summary>
+        private const float PreyRatioCap = 2.5f;
+
+        /// <summary>The other rulers who mean to conquer this people or to avenge themselves on it.</summary>
+        internal static int Hunters(LivingWorldComponent comp, FactionState besides, Faction prey)
+        {
+            int n = 0;
+            foreach (FactionState x in comp.factionStates)
+                if (x != besides && x.faction is { defeated: false } && x.GoalAgainst(prey)) n++;
+            return n;
+        }
+
         /// <summary>What the ruler sets out to do, from temperament and situation.</summary>
         public static void ChooseGoal(LivingWorldComponent comp, FactionState fs) => ChooseGoal(comp, fs, givenUp: false);
 
@@ -396,13 +408,18 @@ namespace LivingWorld
                     grudgeTarget = o;
                 }
             Faction prey = null;
-            float bestRatio = 1.2f;
+            float bestRatio = 0f, bestShare = 0f;
             foreach (FactionState o in comp.factionStates)
             {
                 if (o == fs || o.faction == null || o.faction.defeated || o.settlements.Count == 0 || !f.HostileTo(o.faction)) continue;
                 float ratio = (fs.strength + 1f) / (o.strength + 1f);
-                if (ratio > bestRatio)
+                if (ratio <= 1.2f) continue;
+                // Every ruler who is already after them leaves less of the prize: not all go for the one weakest people. Beyond PreyRatioCap weaker is no more
+                // tempting (a hamlet would outweigh any crowd); it only decides between two that are equal.
+                float share = Mathf.Min(PreyRatioCap, ratio) / (1 + Hunters(comp, fs, o.faction));
+                if (share > bestShare || share == bestShare && ratio > bestRatio)
                 {
+                    bestShare = share;
                     bestRatio = ratio;
                     prey = o.faction;
                 }
@@ -415,7 +432,7 @@ namespace LivingWorld
                 (RulerGoalKind.Expand, null, 0.8f * GoalWeight(fs, t => t.expandWeight) * (fs.settlements.Count >= Expansion.Cap(comp, fs) - 0.5f ? 0.15f : 1f)),
             };
             if (grudgeTarget != null) options.Add((RulerGoalKind.Avenge, grudgeTarget, 1.2f * GoalWeight(fs, t => t.avengeWeight) * Mathf.Min(3f, worst / 30f)));
-            if (prey != null) options.Add((RulerGoalKind.Conquer, prey, 1f * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, bestRatio - 0.5f)));
+            if (prey != null) options.Add((RulerGoalKind.Conquer, prey, 1f * GoalWeight(fs, t => t.conquerWeight) * (Mathf.Min(PreyRatioCap, bestRatio) - 0.5f)));
             Faction holder = Claims.StrongestHolder(comp, fs, out int claimed);
             if (holder != null) options.Add((RulerGoalKind.Conquer, holder, Tuning.T.reclaimGoalWeight * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, claimed)));
             // A ruler who just finished (or gave up) a goal rarely takes up the same one again at once.

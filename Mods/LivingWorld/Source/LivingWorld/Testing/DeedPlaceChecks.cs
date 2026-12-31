@@ -46,7 +46,7 @@ internal static class DeedPlaceChecks
         var restoreSelection = RoadChecks.PreserveRoadSelection(comp.world.UI);
         var log = new ChronicleLog { PendingDigest = { 15 }, FollowCandidates = { 16 } };
         string[] defs = { "LW_PlayerTookTown", "LW_ColonyRaidedTown", "LW_AidDelivered", "LW_ColonyBrokeSiege",
-            "LW_ColonyDefended", "LW_ColonyRoadJoined", "LW_RoadContractDone" };
+            "LW_ColonyDefended", "LW_ColonySavedTown", "LW_ColonyRoadJoined", "LW_RoadContractDone" };
         MainButtonDef button = DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle");
         void Select(Settlement target) { selector.ClearSelection(); selector.Select(target, playSound: false); }
         void Add(params ChronicleEntry[] entries) { log.entries.AddRange(entries); log.Revision++; }

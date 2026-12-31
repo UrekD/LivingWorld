@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld.Testing
 {
     /// <summary>
-    /// Diagnostic probe for the v0.4 s13 HugsLib failure (diagnosis only, diplomacy plan): logs every
+    /// Diagnostic probe for the v0.4 s13 HugsLib failure (diagnosis only, plans diplomacy and load): logs every
     /// <see cref="LongEventHandler.QueueLongEvent"/> call with its caller stack, and dumps the pending
     /// long-event state on demand. Test code; never active in other plans.
     /// </summary>
@@ -18,7 +18,7 @@ namespace LivingWorld.Testing
             typeof(bool), typeof(Action<Exception>), typeof(bool), typeof(bool), typeof(Action))]
         private static class QueueLog
         {
-            private static bool Prepare() => GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && plan == "diplomacy";
+            private static bool Prepare() => GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && (plan == "diplomacy" || plan == "load");
 
             private static void Postfix(Action action, string textKey, bool doAsynchronously)
             {
@@ -55,7 +55,7 @@ namespace LivingWorld.Testing
             return sb.ToString();
         }
 
-        private static string Describe(object e)
+        internal static string Describe(object e)
         {
             if (e == null) return "null";
             Type ty = e.GetType();
@@ -66,7 +66,7 @@ namespace LivingWorld.Testing
             object wait = ty.GetProperty("ShouldWaitUntilDisplayed")?.GetValue(e);
             string action = "";
             if (ty.GetField("eventAction")?.GetValue(e) is Delegate act && act.Method != null)
-                action = act.Method.DeclaringType?.Name + "." + act.Method.Name;
+                action = act.Method.DeclaringType?.FullName + "." + act.Method.Name;
             return $"{{text='{text}', async={async}, displayed={shown}, useStdWin={useStd}, waitUntilShown={wait}, action={action}}}";
         }
     }

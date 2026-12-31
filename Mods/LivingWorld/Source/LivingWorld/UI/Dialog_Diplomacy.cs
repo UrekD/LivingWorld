@@ -137,7 +137,7 @@ namespace LivingWorld
                 }
                 list.Add(new Option
                 {
-                    label = "LW_Hire_Option".Translate(o.enemy.Name, Mathf.RoundToInt(o.strength), o.source.Label, o.target.Label, o.price), desc = HiredBands.Describe(o),
+                    label = "LW_Hire_Option".Translate(o.enemy.Name, BandSize.Word(o.strength), o.source.Label, o.target.Label, o.price), desc = HiredBands.Describe(o),
                     tip = "LW_Glossary_Tip_Strength",
                     chance = o.acceptChance, disabled = o.cannot ?? (silver < o.price ? "LW_Dipl_NotEnoughSilver".Translate().Resolve() : null),
                     send = () => SendGuardedHire(() => HiredBands.Send(o)),

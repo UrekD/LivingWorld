@@ -33,7 +33,24 @@ For RimWorld 1.7. Requires [Harmony](https://github.com/pardeike/HarmonyRimWorld
 [how it differs from similar mods](docs/FAQ.md#how-is-this-different-from-world-domination-20-rim-war-and-hegemony) ·
 [Compatibility](#compatibility) · [Removing the mod](#upgrading-or-removing-the-mod) · [Roadmap](docs/ROADMAP.md)
 
-## What's new in 0.19.1
+## What's new in 0.21
+
+- **Animals, insects and mechanoids attack other towns too.** One or two attacks a year among three or more towns near you.
+  A town can lose people, soldiers and food, but it is never destroyed. A letter warns you when it concerns a town you care about.
+- **Go there and help.** Against maddened animals a caravan can join the defence of a friendly or neutral town, on its own map.
+  Help enough and the town thanks you. [How it works](docs/guide/wars.md#joining-the-defence).
+- **The world reads clearer.** The news tells the cause before the effect, and a full world map no longer holds back what comes to your colony.
+- A slider makes the attacks rarer or more frequent, a switch turns them off. The idea came from Chris_::;[NOR] on Steam. Thank you!
+- **The Reeve, a storyteller of our own.** The dangers are Cassandra's. Traders and visitors come more often the better
+  your colony is tied to the towns around it. A letter tells you when a road, a trade pact or your good name brought them.
+  The Region page of the Chronicle shows how well you are tied and what would help. Choose it for a new colony or in a
+  running game. [How it works](docs/guide/trade.md#the-reeve).
+- **Roads bring neighbours.** With any storyteller, a road to a faction's nearest town makes its people a little likelier
+  to be the ones that come.
+
+There was no release 0.20: The Reeve and the roads were planned for it and come with 0.21.
+
+## What came with 0.19
 
 **0.19.1** repairs texts: how strong a band is now stands there in words, from "one or two people" to "an army",
 instead of a number that looked like a number of people.
@@ -56,14 +73,18 @@ some new parts start on in a running save. The full list is in the [changelog](C
 
 ## Screenshots
 
-These screenshots show Living World 0.19 in a test world with Development mode off. Seven are still from v0.5,
-because the picture tour of 0.19 has no new shot of them: the towns of a faction, the radio call, Recent dealings, Order
-from town and the three pages of world legends. Some events and offers were staged for the tour. Select an image for full size.
+These screenshots come from test worlds with Development mode off. Eleven show Living World 0.21, most others 0.19. Seven
+are still from v0.5, because no later picture tour has a new shot of them: the towns of a faction, the radio call, Recent
+dealings, Order from town and the three pages of world legends. Some older pictures give a strength as a number or say
+"Would defend with"; the game now uses words and says "You would face". Some events and offers were staged for the tour.
+Select an image for full size.
 
 | | |
 |---|---|
 | ![Chronicle: News](docs/screenshots/chronicle-news.png) | ![Chronicle: Region](docs/screenshots/chronicle-region.png) |
 | World news ranked by significance | Open matters and local news |
+| ![The Reeve on the storyteller page](docs/screenshots/reeve-choose.png) | ![Maddened wargs gather at a town, marked on the world map](docs/screenshots/threat-mark.png) |
+| The Reeve, a storyteller of the mod's own | Mad wargs gather at a town: the claw mark and the time left |
 | ![Chronicle: Factions](docs/screenshots/chronicle-factions.png) | ![Chronicle: Markets](docs/screenshots/chronicle-markets.png) |
 | Faction profiles | Town shortages by commodity |
 | ![A breakaway faction's settlement preference](docs/screenshots/split-factions.png) | ![Parent and breakaway settlements on the world map](docs/screenshots/split-world-icons.png) |
@@ -242,7 +263,8 @@ from town and the three pages of world legends. Some events and offers were stag
   can add 0.4 goodwill apiece while below 40. Pilgrims may spread faith with Ideology. Visitors head home even
   if you switch these effects off.
 - **Parties on the map at most** counts all Living World parties. At the default cap of 40, peaceful launches
-  stop at 24 and new merchant deliveries then resolve immediately. New colony trips require a free slot.
+  stop at 24 and new merchant deliveries then resolve immediately. What comes to your colony or leaves it does
+  not wait for a free slot, up to five times the limit.
   The slider reaches 300. You can type up to 5,000, though values above 300 are experimental and outside
   automated coverage. Path searches have a time budget. Travel limits cover planned movement. Merchants may
   stop for eight hours each time they meet one of your caravans.
@@ -250,7 +272,8 @@ from town and the three pages of world legends. Some events and offers were stag
   - *News:* the world's history, with dates, jump-to and three counted filters: Everything, Notable and
     Involving you.
   - *Region:* first the state of the world (hungry towns, the longest war by its name, peoples in a dark age),
-    then open matters by due time, the landing anniversary recap and followed or nearby news.
+    then open matters by due time, the landing anniversary recap and followed or nearby news. Under the storyteller
+    The Reeve also how well the colony is tied to its neighbours and what would help.
   - *Factions:* traits, leader, strength, treasury, enemies and the latest notable news. *Profile* (also in the header of *Diplomacy* and on a war's
     names) opens the faction's card: its origin, its rulers, its foremost enemy, its wars and the people you know from it, each fact with its date,
     and "not recorded" where the chronicle has lost it. Its lines link the factions, towns and wars they name. Wars on record are the active ones
@@ -329,7 +352,7 @@ from town and the three pages of world legends. Some events and offers were stag
   They check hourly and go home if the way is still blocked at the deadline. Hospitality handles its own guests.
 - **Requests and demands:**
   - A friendly faction at +40 goodwill or above may offer silver and goodwill for destroying or holding a hostile
-    town within 30 days. Letting a valid request expire costs five goodwill.
+    town within 30 days. Letting an ordinary request expire costs nothing; only a broken promise costs goodwill.
   - A strong, warlike neighbour gives you five days to pay tribute for a season’s truce. If you refuse, a
     reprisal may follow after at least five days. If they can no longer send one, the demand lapses.
   - With Royalty, refugees from a nearby disaster may seek lodging through a vanilla quest that names their town.
@@ -358,7 +381,7 @@ from town and the three pages of world legends. Some events and offers were stag
   free and that town remembers it kindly, let them die in your cells and it holds a grudge. Their next visitors
   say so to your colonists, and a captive you freed may come back one day with a gift, looking for the colonists
   who were kind to them.
-- **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction.
+- **Hostages:** a warlord, a ruler or a ruler's close kin in your cells is a hostage, one per faction. Nobody under 18 is.
   For walking raids on your colony, their faction prefers another source town when one exists. Rescue and feud
   missions are exceptions. While at war with you, the faction may renew ransom offers and propose peace.
   Once the ransom reaches its cap they wait 30 days between offers. Up to two rescue attempts can follow at
@@ -500,6 +523,13 @@ and camps. Rulers, basic prisoner tracking, demands and aid have no individual s
 - **Danger from the world.** *Standard* or *as vanilla*. As vanilla, the world adds nothing to the storyteller's raids: no
   raids of revenge or rescue, no tribute demands, no better weapons for raiders whose people learned new ages, no extra
   fighters for a dread warlord. Raids still come from real towns, and war bands can still meet your caravans.
+- **Animals, insects and mechanoids attack towns.** On by default. A letter tells you of friends near your homes, of towns you
+  follow, of free towns under your colony and of all towns of a faction you follow, once a day at most. It says what the town can
+  lose and what you can do: against animals a caravan can [join the defence](docs/guide/wars.md#joining-the-defence). A line at the end tells the losses. You hear nothing about towns of your
+  enemies, followed or not. A kind that your difficulty or scenario rules out never comes, and none start in the
+  first 15 days. Turned off, an attack under way ends without a result. The slider *How often towns are attacked* right below
+  runs from 0.5× to 4× in 0.5× steps, 1× by default. Its tooltip names the attacks a year to expect near a colony with three towns
+  around it. At 4× a town gets 15 days of rest after an attack instead of 60. A change counts from the next day on.
 - **Bandit camps.** The *Bandit camp frequency* slider runs from 0× to 3× in 0.25× steps. The default 1×
   allows two bands near colonies and six worldwide. The first overdue nearby camp can use a slot beyond the peaceful traffic limit, up to the overall party cap.
   At 0× there are no camps, and those standing go home.
@@ -543,6 +573,9 @@ with its groups. In the mod settings, press *Prepare this save for removing the 
 “Living World is off” message, save under a new name, then switch the mod off. If you already switched
 it off, turn it back on and load your last save from before removal.
 
+If your people are on the map of a town they help against animals, bring them out first: the mod does not prepare
+the save until then. Switched off with such a map open, the game takes the town for one you have destroyed.
+
 Make a separate backup first. The button below the compatibility information settles envoy balances,
 returns travelling colonists to a home, caravan or world custody and stops the simulation for this save.
 If preparation stops, keep the mod enabled. Completed transfers are final. You may need to make room
@@ -569,6 +602,9 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
   by shuttle depending on how Spaceports handles the visit. Upstream Spaceports has no 1.7 build yet.
   `tools/compat/build-spaceports-1.7.sh` builds one from its source.
   See [docs/compat-hospitality-spaceports.md](docs/compat-hospitality-spaceports.md).
+- **They Remember** (`reziro.theyremember`): use both; it remembers persons, Living World remembers towns. A town hears who
+  let its people go and in what mood, and prisoners who go home by ransom or by peace are known to They Remember.
+  Its 0.1.9 logs red errors, "Could not find player faction", while a new world is made; they come from that mod.
 - **World Map in Motion** (untested together): for Living World's travelling groups, turn off *Caravan encounters* and
   *Colony arrivals and departures* in World Map in Motion; turn off *Caravans between settlements* too if you want to see
   only Living World's inter-town traffic. Its weather, wildlife and settlement effects can stay on.
@@ -591,6 +627,8 @@ all map components, Spaceports and Hospitality). Send that file along with a lag
 - **Combat Extended** (1.6 build on 1.7): upgraded raiders carry loaded guns and the spare magazines CE would give them, as far as their
   packs hold them, never single-use launchers; CE's faction strength applies to every raid once, when it arrives; a faction CE has broken
   sends no war band and is not picked for raids.
+- **Smarter Combat AI** (`smartercombatai.core`): leads the raiders as usual, but leaves an avenger to Living World for as long as they
+  hunt the colonist they swore to kill.
 - **World Tech Level:** factions don't learn past the world's level; raiders' gear, new peoples, town xenotypes, tribute, orders and
   commissions stay within it.
 - **Rim War, World Domination 2.0 (formerly Experimental), The News: World Affairs, RimPacts:** not compatible; Living World names them in a letter, once per list of conflicting mods, and in its settings.
@@ -702,7 +740,7 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `oath` | colonists sworn to a ruling house by a title, friends of a house, what they feel when it falls |
 | `ward` | the heir of a house living with the colony: the offer, the road, the season, the way home, and every way it can end |
 | `taken` | a kidnapped colonist held in the town the raid came from: who gets a record, what is shown, the price, the ransom and what it moves, the last word and the term, the game's own dice kept off, a town that falls to an enemy or a friend, peace, the captors' last town, the colony's own attack, a colony with a second home or none, home or in a caravan by another mod's way, save/load and removal |
-| `leavers` | colonists who go home when they leave the colony, and who does not |
+| `leavers` | colonists who go home when they leave the colony, and who does not; one whom the game picks as a slave for merchants on the road lives on with their family, over a load too |
 | `credits` | the world's lines under the credits of an ending |
 | `diplomacy` | the colony's envoys: peace, tribute, call to arms (forced answers), and one envoy walking there and back; ruling houses; hiring a war band |
 | `life` | a month on Peaceful with nothing forced (colonists kept fed): what visits, orders and pleas happen on their own |
@@ -710,11 +748,20 @@ saves and reloads halfway, checks invariants and prints `[LivingWorld:test] PASS
 | `agency` | holding conquered towns: the hold or raze choice, handover, tribute payments, rates and goods requests, gifts, unrest, revolt, release, save/load |
 | `agencycore` | the same with Core only, no expansions |
 | `agencyremoval` | saves with a held town prepared for removal (used by `tools/removal-check.sh`) |
+| `reeve` | 30 days on Peaceful under the storyteller `LIVINGWORLD_STORYTELLER` names (`LW_Reeve`; Cassandra when it is not set): the def beside Cassandra's, who owns the traders and visitors, the save that never names the def, reload, another storyteller and back, the Region page, a hook gone silent; the log counts traders and visitors for the comparison |
+| `reeve-odds` | what The Reeve gives at 300 landings, computed and nothing changed: just landed, one friendly faction, well connected and in a war, beside Cassandra alone and Cassandra with the neighbours' own visits |
+| `reeve-census` | `tools/reeve-census.sh <save data> <save> [days]`: a colony of your own with big threats on, played under Cassandra and under The Reeve at three start offsets each, nothing forced: who sent the traders, visitors and raids, what walked, what arrived, how the colony stands; one line per storyteller |
+| `threats-world` | animals, insects and mechanoids at towns: what a fight costs, who waits for its end, what keeps a threat away, the game's random numbers untouched, save and load, what a day costs (at most 0.1 ms without a hit); then the rates of 3,000 years at 110 and 900 towns, each at 0.5×, 1×, 2× and 4×, and the share of lost fights. `LIVINGWORLD_THREATS_WORLD=big` plays it on a full planet of about 920 towns |
+| `threats-ping` | what the colony is told of those attacks: whom they concern, the letter with the stake and a former colonist, the one line, how it ended with the losses and a smaller tribute, attackers that leave when the player attacks, the falling defence, at most one letter and four alerts a day, a second home, the offer to help against animals with who can be there in time, and the same words in letter, line, Region page and town tab |
+| `threats-map` | the colony beside a threatened town on its own map: every refusal, a failed generation, a fight that is not the planned one, a map of somebody else on the tile, an entry that breaks off, entry in the warning and at 10, 50 and 90 % of the fight, each hook against the ruin missing in turn and both at once, save and load in the fight and after it, damaged IDs in the save, a gravship taking off, driven off, a rescue with one animal left on its feet, fallen, fallen and then won, left and then won by the town, betrayed and harms the game charges without a place, the setting turned off, the ways of the animals through a door, the largest town, five days with a downed colonist and no raid, what an idle tick allocates, animals left behind (they join a caravan, walk home or wait), preparing for removal. `-livingworld-threats-map=partial,harm` plays only these scenes, `=baseline` only prepares and saves, for the comparison, and `=last-town` lets both sides fall at the last town of a faction and prepares |
+| `threats-join` | the help itself: the colony's share of the damage at 19 and 21 %, the button with every reason why not, thanks with the number of the letter equal to the goodwill (0 for the third in 120 days), a visit without a shot, leaving early, a second caravan that takes the fight up again, a lost town, thanks for whoever wins alone, stray shots and a shell let go (also when one kills, or does its harm in a way of its own as in other mods) and an aimed shot, a stab and a capture charged at the game's price, nothing of the town's dead on the ground or in the caravan's list, an owner that changed or turned hostile, a second caravan that attacks, the setting turned off with the map open, former colonists among the defenders with their own gear, a town of KCSG. `-livingworld-threats-join=thanked,stray` plays only these scenes |
+| `threats-census` | `tools/threats-census.sh [days] [both\|normal\|big]`: ten live years in three worlds of both sizes, the colony spared: attacks a year near it and far away by kind, how they end, the people each faction loses, letters a year, the most on one day, and how many a caravan could have answered in time; the last two also for every threat near the colony, as if each town there were a friend's |
+| `reeveremoval` | saves under The Reeve, prepared for removal or not, and one under Cassandra (used by `tools/removal-check.sh`) |
 | `faith-spread` | people who carry the colony's ideoligion home: who counts and the ways home, the faith they came with, pace in a village and a city, a former faith beside the present one, the messages, bans and glad rulers, the yearly goodwill limit, no minor faith for the faction, save/load and removal; with the switch off, in classic mode and without Ideology nothing may happen |
 | `faithsremoval` | saves with a faction holding a minor faith the mod added, prepared for removal or not, and the same world before the adoption (used by `tools/removal-check.sh`; Ideology) |
 | `ambush` | a vanilla caravan ambush still makes its map |
 | `load` | continues the last autotest save in a fresh process |
-| `upgrade` | `tools/upgrade-check.sh [--days N] <old package>`: a save an earlier release made, and every long-played golden save under `.work/golden-saves/` (not committed), loads from the main menu (`-livingworld-loadsave=name`) and plays N days (default 15) in this build, with the checks of an upgrade |
+| `upgrade` | `tools/upgrade-check.sh [--days N] <old package>`: a save an earlier release made, and every long-played golden save under `.work/golden-saves/` (not committed), loads from the main menu (`-livingworld-loadsave=name`) and plays N days (default 15) in this build, with the checks of an upgrade; with 20 days also two reloads and the first town threat after the 15 free days |
 | `stress` | full planet (about 900 settlements): performance per in-game day |
 | `uitour` | `tools/uitour.sh`: windowed run with a screenshot of every page |
 
@@ -730,7 +777,7 @@ Run `LIVINGWORLD_TOUR_CAPTURE=1 tools/uitour.sh` to switch Development mode off 
 `tools/regression.sh` runs the main plans in parallel on the native Linux build. Every game takes one of five
 machine-wide slots (`tools/rw-slot.sh`) and waits for free memory, so runs from several repositories share the machine.
 It also runs the removal check (`tools/removal-check.sh`): saves with and without a held town, prepared for removal,
-are loaded in a game without Living World.
+saves of a town the colony has helped against animals and saves under The Reeve are loaded in a game without Living World.
 
 `tools/history-golden.sh determinism|record|compare <suffix> [off,list] [plan]` checks that history is deterministic: the same seed and
 build must give the same daily history lines and state checksums. `determinism` runs twice and compares the runs,
@@ -781,6 +828,18 @@ Inspiration (ideas only; their code was not used):
   diplomacy. They were studied from their public descriptions and player feedback to decide what to do differently
   (for example, routing the storyteller's own incidents through the world instead of adding a second stream of
   events).
+
+Players whose feedback changed the mod. Thank you!
+
+- **Chris_::;[NOR]** (Steam) asked whether animals, insects and mechanoids could attack other factions too, with a mark
+  on the world map and a way to join the fight. Now they attack towns, and your caravan can help against animals (0.21).
+- **DK 47423** (Steam) was warned of a war band of "100 something" and met three people. Letters and the world map now
+  tell the strength of a band in words (0.19.1).
+- **schraider** (Steam) asked for ways to wear a town down with waste or drugs, or to start a revolt. Pollution and hard
+  drugs can now harm a town, and your silver can back a rising (0.11). schraider then asked for tainted food that
+  brings shamblers or metalhorrors. Infected meals can now bring an outbreak, and the dead can walk in a silent town (0.17).
+- **CordialVillain** (Steam) wanted to stop factions from advancing in technology, or to set them back. There is a setting for the
+  one and a button for the other (0.1.0).
 
 ## License
 

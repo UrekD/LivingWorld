@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -448,9 +449,10 @@ namespace LivingWorld.Testing
                 .Union(Find.Archive.ArchivablesListForReading.OfType<Letter>());
         }
 
-        private static Pawn Capture(Faction f, Map map)
+        private static Pawn Capture(Faction f, Map map, Action<Pawn> before = null)
         {
-            Pawn p = TestPeople.New(f.RandomPawnKind(), f);
+            Pawn p = TestPeople.New(f.RandomPawnKind(), f, 40f); // nobody asks for a minor
+            before?.Invoke(p);
             if (!CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 cell)) cell = map.Center;
             GenSpawn.Spawn(p, cell, map);
             p.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
@@ -531,6 +533,182 @@ namespace LivingWorld.Testing
             AbroadChecks(comp, map);
             BountyChecks(comp, map);
             WarDeadChecks(comp, map);
+            EdgeReleaseChecks(comp, map, f);
+        }
+
+        private static Faction sideAtEdge;
+
+        private static void ChangeSideAtEdge(Pawn __instance)
+        {
+            if (sideAtEdge != null && __instance.IsWorldPawn()) __instance.SetFaction(sideAtEdge);
+        }
+
+        /// <summary>A released prisoner who walks off is the colony's release, also when another mod (They Remember) gives them a new people
+        /// at the map's edge, before the daily step looks.</summary>
+        private static void EdgeReleaseChecks(LivingWorldComponent comp, Map map, Faction f)
+        {
+            Faction other = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x != f && FactionState.IsSimulated(x));
+            if (other == null)
+            {
+                FixtureSkip("edge release:", "no second people");
+                return;
+            }
+            var standIn = new Harmony("urekd.livingworld.test.edge-release");
+            var standing = new CommissionChecks.Standing(f);
+            List<Figure> figures = comp.figures;
+            try
+            {
+                standIn.Patch(AccessTools.Method(typeof(Pawn), nameof(Pawn.ExitMap)), postfix: new HarmonyMethod(typeof(PrisonerChecks), nameof(ChangeSideAtEdge)));
+                foreach ((Faction side, int? farewell) in new (Faction, int?)[] { (null, null), (other, null), (null, 1), (other, 0), (null, -1) })
+                {
+                    // The roster's cap must not decide who is remembered.
+                    comp.figures = new List<Figure>();
+                    Figures.ResetCache();
+                    EdgeRelease(comp, map, f, side, farewell);
+                }
+                foreach (Faction side in new[] { null, other })
+                {
+                    comp.figures = new List<Figure>();
+                    Figures.ResetCache();
+                    EdgeReleaseOfWarlord(comp, map, f, side);
+                }
+            }
+            catch (System.Exception e)
+            {
+                problems.Add("edge release: " + e);
+            }
+            finally
+            {
+                sideAtEdge = null;
+                standIn.UnpatchAll(standIn.Id);
+                comp.figures = figures;
+                Figures.ResetCache();
+                standing.Restore();
+            }
+        }
+
+        private static void EdgeRelease(LivingWorldComponent comp, Map map, Faction f, Faction side, int? farewell)
+        {
+            string name = $"edge release ({(side == null ? "home" : "changed sides")}{(farewell == null ? "" : ", seen off " + farewell)})";
+            void Expect(bool ok, string what) { if (!ok) problems.Add($"{name}: {what}"); }
+            int Releases() => comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_PrisonerReleased);
+            FactionState fs = comp.StateFor(f);
+            Pawn p = Capture(f, map);
+            if (Prisoners.RecordOf(p) is not { } r || Commissions.IssuerTown(r.homeId, f)?.GetComponent<CompSettlementLife>() is not { } home)
+            {
+                comp.prisoners.RemoveAll(x => x.pawn == p);
+                p.Destroy();
+                FixtureSkip(name + ":", "the captive has no town");
+                return;
+            }
+            (CaptiveNews news, int tick, float fame) before = (home.captiveNews, home.captiveNewsTick, home.fame);
+            try
+            {
+                (home.captiveNews, home.fame) = (CaptiveNews.None, 0f);
+                Diplomacy.AddGrudge(fs, Faction.OfPlayer, 20f, "test");
+                float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
+                int releases = Releases();
+                p.guest.Released = true;
+                string warden = map.mapPawns.FreeColonistsSpawned.First().LabelShort;
+                if (farewell is int tone)
+                {
+                    // What They Remember tells, in its order.
+                    TheyRememberCompat.Remembered(p, map.mapPawns.FreeColonistsSpawned.First(), tone > 0 ? "liberated" : "walkedout", 0);
+                    TheyRememberCompat.SeenOff(p, tone, null);
+                }
+                sideAtEdge = side;
+                p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                sideAtEdge = null;
+                Expect(p.Faction == (side ?? f), $"the fixture left them with {p.Faction?.Name}");
+                Prisoners.DailyCheck(comp);
+                float eased = grudge - Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
+                Log.Message($"[LivingWorld:test] {name}: chronicle +{Releases() - releases}, fame {home.fame:F2}, grudge -{eased:F0}, news {home.captiveNews}, figure {Figures.Of(p)?.role.ToString() ?? "none"}");
+                Expect(Releases() == releases + 1, $"{Releases() - releases} releases in the Chronicle");
+                string told = comp.chronicle.entries.LastOrDefault(e => e.def == LWChronicleDefOf.LW_PrisonerReleased)?.text ?? "";
+                string how = farewell switch { null => "free.", > 0 => $"{warden} saw {p.LabelShort} off as a friend.", 0 => $"{warden} let {p.LabelShort} go.", _ => $"{warden} saw {p.LabelShort} off, but they left with a grudge." };
+                Expect(told.EndsWith(how), $"the release reads '{told}'");
+                Expect(System.Math.Abs(home.fame - 0.2f) < 0.01f, $"fame {home.fame:F2}, expected 0.20");
+                Expect(System.Math.Abs(eased - 10f) < 0.01f, $"the grudge eased by {eased:F1}, expected 10");
+                Expect(home.captiveNews == CaptiveNews.Released, $"the town heard {home.captiveNews}");
+                Expect(Prisoners.RecordOf(p) == null, "the record stayed");
+                if (LivingWorldMod.Settings.figures)
+                    Expect((Figures.Of(p)?.role == FigureRole.Freed) == (side == null), $"remembered as {Figures.Of(p)?.role.ToString() ?? "nobody"}");
+            }
+            finally
+            {
+                (home.captiveNews, home.captiveNewsTick, home.fame) = before;
+                comp.prisoners.RemoveAll(x => x.pawn == p);
+                if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+            }
+        }
+
+        /// <summary>The captive is the town's warlord and was converted to the colony's faith. At home they are its warlord still and preach there. With a new people they
+        /// are neither: no preacher in the town they never came back to, and its next war party crowns a new warlord.</summary>
+        private static void EdgeReleaseOfWarlord(LivingWorldComponent comp, Map map, Faction f, Faction side)
+        {
+            string name = $"edge release of a warlord ({(side == null ? "home" : "changed sides")})";
+            void Expect(bool ok, string what) { if (!ok) problems.Add($"{name}: {what}"); }
+            int Releases() => comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_PrisonerReleased);
+            CompSettlementLife home = comp.activeSettlements.FirstOrDefault(s => s.Active && s.Settlement.Faction == f && Commissions.IssuerTown(s.Settlement.ID, f) != null);
+            Ideo ours = Dlc.FaithSpread ? Faction.OfPlayer.ideos?.PrimaryIdeo : null, another = ours == null ? null : Find.IdeoManager.IdeosListForReading.FirstOrDefault(i => i != ours);
+            if (home == null || !LivingWorldMod.Settings.figures || ours != null && another == null)
+            {
+                FixtureSkip(name + ":", home == null ? "no town" : "notable people are disabled, or there is one faith only");
+                return;
+            }
+            Settlement town = home.Settlement;
+            Figure warlord = null;
+            (CaptiveNews news, int tick, float fame) before = (home.captiveNews, home.captiveNewsTick, home.fame);
+            List<PreacherRecord> preachers = comp.lw_preachers;
+            Pawn p = null;
+            try
+            {
+                comp.lw_preachers = null;
+                FaithSpread.ResetStatics();
+                p = Capture(f, map, x =>
+                {
+                    if (another != null && x.Ideo == ours) x.ideo.SetIdeo(another);
+                    warlord = Figures.Register(x, FigureRole.Warlord, town);
+                });
+                if (warlord == null || Prisoners.RecordOf(p)?.homeId != town.ID)
+                {
+                    Expect(false, "the fixture has no captive warlord of the town");
+                    return;
+                }
+                if (ours != null) p.ideo.SetIdeo(ours);
+                home.fame = 0f;
+                FactionState fs = comp.StateFor(f);
+                Diplomacy.AddGrudge(fs, Faction.OfPlayer, 20f, "test");
+                float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
+                int releases = Releases();
+                p.guest.Released = true;
+                sideAtEdge = side;
+                p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                sideAtEdge = null;
+                Prisoners.DailyCheck(comp);
+                float eased = grudge - Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
+                string preaches = comp.lw_preachers == null ? "nowhere" : string.Join(", ", comp.lw_preachers.Select(r => LivingWorldComponent.WorldObjectById(r.townId)?.Label));
+                Log.Message($"[LivingWorld:test] {name}: {warlord.name} is {warlord.status} with {p.Faction?.Name}, preaches {preaches}, chronicle +{Releases() - releases}, fame {home.fame:F2}, grudge -{eased:F0}");
+                Expect(p is { Dead: false, Discarded: false } && p.Faction == (side ?? f), $"they are with {p.Faction?.Name}");
+                Expect(Releases() == releases + 1, $"{Releases() - releases} releases in the Chronicle");
+                Expect(System.Math.Abs(home.fame - 0.2f) < 0.01f && System.Math.Abs(eased - 10f) < 0.01f, $"fame {home.fame:F2} and a grudge eased by {eased:F1}, expected 0.20 and 10");
+                Expect((warlord.status == FigureStatus.Gone) == (side != null), $"the warlord is {warlord.status}");
+                if (ours != null)
+                    Expect(side == null ? comp.lw_preachers?.Count == 1 && comp.lw_preachers[0].pawnId == p.thingIDNumber && comp.lw_preachers[0].townId == town.ID : comp.lw_preachers == null, $"they preach {preaches}");
+                if (side == null) return;
+                int crowns = WarbandChecks.SendBand(comp, town, Tuning.T.warlordMinFighters, Tuning.T.warlordMinPoints, 4118, out _, out string failed);
+                Expect(failed == null && crowns == 1, failed ?? $"the next war party of {town.Label} crowned {crowns} warlords, expected 1");
+            }
+            finally
+            {
+                sideAtEdge = null;
+                (home.captiveNews, home.captiveNewsTick, home.fame) = before;
+                comp.lw_preachers = preachers;
+                FaithSpread.ResetStatics();
+                comp.prisoners.RemoveAll(x => x.pawn == p);
+                if (p is { Spawned: true }) p.Destroy();
+                else if (p != null && Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+            }
         }
 
         /// <summary>The colony's raid on a town map is a story its visitors tell for a fortnight; not for a town held as a
@@ -737,7 +915,7 @@ namespace LivingWorld.Testing
                     FixtureSkip(check, $"no room to register a warlord at {camp.Label}");
                     return;
                 }
-                Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Pawn pawn = TestPeople.New(f.RandomPawnKind(), f, 40f);
                 Find.WorldPawns.PassToWorld(pawn);
                 dread = Figures.Register(pawn, FigureRole.Warlord, camp);
                 if (dread == null || !dread.Available)
@@ -1373,7 +1551,7 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A fresh warlord of the town, slain by the colonist; returns the avenger (or null).</summary>
-        private static Figure Swear(Settlement home, Pawn slayer, float age, out Pawn fallen)
+        internal static Figure Swear(Settlement home, Pawn slayer, float age, out Pawn fallen)
         {
             Figures.FindFor(home.ID, FigureRole.Warlord)?.pawn?.Kill(null);
             var request = new PawnGenerationRequest(home.Faction.RandomPawnKind(), home.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, fixedBiologicalAge: age, fixedChronologicalAge: age);

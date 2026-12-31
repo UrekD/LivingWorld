@@ -3,9 +3,149 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.21.0] - 2026-12-31
+
+Saves from 0.5.2 on load as they are, and the history in them stays the same.
+There was no release 0.20: The Reeve was meant for it and comes with this one.
+
+### The Reeve, a storyteller of our own
+- The dangers are Cassandra's. Traders and visitors come more often the better your colony is tied to the towns around it, and
+  never less often than with Cassandra. Choose The Reeve for a new colony or in a running game.
+- With any storyteller, a road between your colony and the nearest town of a faction makes its people a little likelier to come.
+- The section 0.20.0 of the changelog tells all of it.
+
+### The world makes sense to a reader
+- Rulers no longer all go for the same weakest people. A ruler counts who is already after it and may pick another one.
+  New worlds get a somewhat different past because of this.
+- The news tells the cause right before what came of it.
+- Wars without a battle end spread out. A people that let one fade waits ten days before the next.
+- A town that raided you in the last fifteen days is less likely to send the next raid, if its people have another town in reach.
+- Raids, caravans and visitors to your colony come even when the world map is full. Only the peoples' own groups wait.
+- The living world says plague, as its history does. It said sickness before.
+
+### Animals, insects and mechanoids attack towns
+- Maddened animals, insects from under the hills and mechanoids attack other towns, as they attack your colony.
+  With three or more towns near you, expect one or two such attacks a year among them at normal world pace, and fewer
+  with one or two towns. Far away there are more the bigger the world is, up to a limit.
+- There is a warning first, of one or two days. Then the town fights for one to three days. Most towns with a full
+  garrison win. A town whose soldiers are away or fell in a war is in real danger.
+- A town that loses gives up people, soldiers, food and some of its wealth, and shows the damage for a while.
+  It is never destroyed and never changes hands.
+- You get a letter at the first sign when it is the town of a friend near one of your homes, a town you follow,
+  any town of a faction you follow or a free town under your colony. That is one such letter a day at most, and it counts among the
+  day's four siege alerts. Any further threat that day is one line. You hear nothing about towns of your enemies.
+- The letter says what the town can lose and what you can do: join the defence against animals, or bring food to sell there after
+  a lost fight. It names your former colonists who live there.
+- One more line tells how it ended: how many people the town lost, and which share of its soldiers and its food. After a victory it
+  gives losses only when more than 15% of the soldiers fell. It also says when you get a better price for food there, and
+  when the next tribute from a free town under your colony will be smaller.
+- When you attack such a town yourself, its attackers leave at once, and a line says so.
+- A claw mark on the world map and a row on the Region page show every attack near you, and at towns you follow or
+  that are under your colony: who attacks, the time left, how full the garrison is before the fight, and how much of the defence is left
+  during it. The town's own tab and its pane on the world map show the same at the top.
+- War bands wait before the walls until the fight is over, or go home after five days.
+- These attacks keep to your game. A kind that your difficulty or scenario rules out never comes, and with major
+  threats off there are none.
+- The first 15 days are free of them. They count once in each save: from the start of a new game, or from the first day
+  you play an old save with this version.
+- The setting "Animals, insects and mechanoids attack towns" turns it off. An attack under way then ends without a result. If your
+  people are in the town at that moment, they play the fight to its end first.
+- The slider "How often towns are attacked" right below it goes from 0.5× to 4×. 1× is the number above; at 4× there are about four
+  times as many near you. Its tooltip says how many a year to expect. You can move it in a running game: it counts from the next day on.
+- Idea: Chris_::;[NOR] (Steam)
+
+### Go there and join the defence
+- When maddened animals attack a friendly or neutral town, a caravan that stands there before the fight ends has the button "Join the
+  defence". The fight goes on where it stands, on the town's own map, and your people come in on the far side of the animals. Against
+  insects and mechanoids you cannot join in yet.
+- The letter says how long a caravan from home takes and when the fight ends, and tells you when only one that is already on the road
+  can make it. If the button is grey, its tooltip says why. Going in never makes the town hostile.
+- If the town holds and your people did at least 20% of the damage to the animals, it thanks you: up to 12 goodwill, a better name
+  in the town and a line in the chronicle. It also thanks you when all its soldiers fell and your people beat the rest: the letter then
+  says so, the goodwill is the same. A faction pays goodwill for this at most twice in 120 days. Leaving early earns nothing and
+  costs nothing: the town fights on alone. If a second caravan of yours is still there and strikes at the animals, the help goes on and counts.
+- Animals that reach nobody for four hours give up, also when only your people are left standing or a caravan has come to fetch a downed colonist.
+  Shots at animals that are leaving no longer count as help. A rescue alone earns no thanks.
+- The town's tab and the Region page say the town is safe as soon as the animals are beaten or driven off, even when your people or the town's
+  soldiers had to finish the fight alone.
+- Stray shots and explosions that hit the town's people or walls close to one of the animals are forgiven, up to 30 goodwill in each
+  fight. Everything else costs what the game says.
+- What the fight cost the town on its map is what it has lost afterwards. The town's dead leave no weapons and no clothes, and there is
+  nothing to loot. Even if all its soldiers fall, the town stays and keeps its owner.
+- You can help one town at a time and go in once in each attack. A second caravan can follow your people while they are there, to fight or to bring home
+  whoever cannot walk. A colonist who lies there keeps the town's map open until somebody fetches them.
+- Animals and mechs you leave behind in the town are not lost, and neither is what they carry. They join a caravan of yours at the town, or walk home, or wait
+  outside the town as a caravan. A message says which.
+- A colonist who grew up in a town of friends may ask to go and defend it, against insects and mechanoids too. Former colonists who live there stand
+  among its defenders on the map, and keep their own weapon and belongings when they fall.
+- Before you prepare a save for removing the mod, bring your people out of such a town. The mod refuses to prepare it until then.
+  Switched off without that, the game takes the town for one you have destroyed.
+
+### Avengers
+- An avenger who comes with a raid now shoots at the colonist they swore to kill whenever that colonist is in range and in sight. Until now they
+  walked towards them, but mostly fired at whoever stood nearest. They hit no better than before, and still hold back when their own people are in the way.
+- With Smarter Combat AI, an avenger goes for that colonist too. The rest of the raid fights as that mod decides.
+- An avenger cannot see an invisible colonist either. They fight the others until that colonist can be seen again.
+
+### Repairs
+- A prisoner you let go counts as released the moment they leave the map. If another mod gave them a new people right there, their
+  town took them for lost: no thanks, no line in the Chronicle.
+- A warlord or an avenger whom another mod puts into a raid is announced like any other who comes back.
+- A warlord who rides with a raid no longer takes the place of a raider who has family or a history with somebody. That person could be gone for good.
+- A former colonist can no longer vanish when you open trade with merchants on the road. The game could pick them as a slave for the merchants, who
+  carry none, and they were gone for good, with their family ties.
+- The letter about a trader names their town again when another mod adds something to such letters.
+- A pickup agreed with a merchant who has only just arrived and still stands on the map's edge holds. They left at once with their whole
+  group, and the pickup was called off.
+- A merchant whose pickup is called off in the moment you agree on it no longer keeps the job.
+- Nobody under 18 becomes a warlord, counts as a hostage or is asked for with a ransom offer. A raid's best grown fighter becomes the warlord. A
+  minor you capture still has a home town, and it still hears when you let them go. Warlords and hostages in old saves stay who they are.
+- The offers for a band for hire and for military aid tell its strength in words, like every other text about a band.
+- A camp whose time is up says that it storms at any moment, not "in 0 seconds".
+- Smaller texts: the warning about a camp on the way reads better, long lists of neighbours and long names of goods are no longer cut off,
+  and the line that folds the movement legend looks like a button.
+
+### Other mods
+- They Remember: use both. It remembers persons, Living World remembers towns. When you let a prisoner go, their town hears who saw them off
+  and whether they left as a friend, and visitors from there retell it. A prisoner who goes home by ransom or by peace is known to They Remember,
+  as somebody let go by the colonist they liked best.
+
+## [0.20.0]
+
+Not released on its own: it came with 0.21.0.
+
+### A storyteller of our own: The Reeve
+- Choose The Reeve on the storyteller page, for a new colony or in a running game. The dangers are Cassandra's.
+- Traders and visitors come more often the better your colony is tied to its neighbours: friendly towns in reach,
+  their goodwill and your name there, roads, trade pacts and their own trade. With nobody in reach they come as often
+  as with Cassandra. With ties, expect about as many as with Cassandra and your neighbours' own visits together, or more,
+  up to about twelve caravans and eight groups of visitors a year. A war between two neighbours who both
+  have a town in reach is felt: up to half of the caravans their towns would add stay away. It never brings the number below
+  Cassandra's own. The Region page names a war that costs you at least half a caravan a year, and about how many it costs.
+- What your ties add beyond Cassandra's own dates comes from the town with the best ties to you: a road, a trade pact or
+  a good name there. The letter says so and names the reason, such as "Stonebridge sent them because of the road between
+  you." While no town has one of the three, the sender is drawn as with every storyteller. After you load a game, the line
+  is missing for groups that were already on their way. With Hospitality only the caravans have it.
+- A relative you invited comes with The Reeve too, in place of one of the groups of visitors.
+- New people come more readily until you have about 20. That fades out at about 30.
+- Chronicle → Region says how well tied the colony is now and what would help. While you have no friend yet, it names
+  one first step, such as a gift to a certain town, and how many more visits that brings. Other storytellers do not show this.
+- A save never depends on The Reeve. Without Living World it opens with Cassandra. With the mod back, The Reeve is
+  still chosen, unless you prepared the save for removal or saved it without the mod. Still prepare a save before you remove
+  Living World, or you lose people, bodies and silver travelling with its groups.
+- With other storytellers only the sender of a group is chosen a little differently, as below.
+
+### A road brings your neighbours
+- With any storyteller, a road between your colony and the nearest town of a faction now improves the odds that its people
+  come, as much as a trade pact does. An example: five factions, and one of them has a town halfway in reach. Of 100
+  groups that faction sends about 25. With a road or a pact it is 27, with both 29. All alike it would be 20.
+- The bounds are the old ones: each faction keeps between half and one and a half times its even chance. Without a road
+  nothing changes.
+- Under The Reeve each road to a town in reach also counts for more: one alone leads two fifths of the way to the best trade.
+
 ## [0.19.1] - 2026-12-30
 
-A small repair of texts. Thanks to the player on Steam who asked why a war band of "100 something" came as three people.
+A small repair of texts. Thanks to DK 47423 on Steam, who asked why a war band of "100 something" came as three people.
 
 - The strength of a band was a number of raid points, which read like a number of people. Letters, messages and the world map now say it
   in words, from "one or two people" to "an army". The raids themselves are as strong as before.
@@ -118,6 +258,7 @@ A save from 0.16 starts with no infected meals counted against you.
   8 tiles, or 15 if your meals caused the fall.
 - **Anomaly in towns** starts on with Anomaly and needs **Sickness in towns**. Turning it off clears
   the risk in towns and cancels pending swarms. Ordinary plague continues.
+- Idea: schraider (Steam), who asked for tainted food that brings shamblers or metalhorrors. Thank you!
 
 ## [0.16.0]
 
@@ -328,6 +469,7 @@ Saves from 0.11 load as they are.
 
 Living World 0.11 ties the colony to the world's ruling houses and lets you harm or free a town.
 Saves from 0.10 load as they are.
+Thanks to schraider on Steam, who asked for ways to wear a town down with waste or drugs, or to start a revolt.
 
 ### Oaths to a ruling house
 - A colonist who holds a title of a people is now sworn to the house that rules it, and a colonist who knows its
@@ -829,6 +971,7 @@ First Workshop release (proof of concept, work in progress).
   shortages, plague, blight and fairs; settlements grow, starve and fall.
 - Factions with temperaments, treasuries, grudges, wars, peace, splits and technology ages (switchable and
   resettable in the settings); new peoples arrive when others are wiped out.
+  Thanks to CordialVillain on Steam, who asked for a way to stop or reset the technology.
 - Rulers with goals and ruling houses that last for generations.
 - Raids, caravans and visitors that travel from real towns and bring news.
 - Notable people who come back: merchants, warlords, freed captives, colonists' families.

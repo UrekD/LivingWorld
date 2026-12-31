@@ -1629,7 +1629,7 @@ namespace LivingWorld
             var cargo = new float[Commodities.Count];
             if (goods != null) cargo[goods.index] = units;
             LivingWorldSettings settings = LivingWorldMod.Settings;
-            if (reachable && PartyBudget.CanMake(LWPartyDefOf.LW_Tribute) && settings.worldParties && !TestNoParty && WorldParty.All.Count < settings.maxParties)
+            if (reachable && PartyBudget.CanMake(LWPartyDefOf.LW_Tribute) && settings.worldParties && !TestNoParty && PartyBudget.RoomForPlayer)
             {
                 WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Tribute, client, town, map.Parent);
                 p.silver = silver;

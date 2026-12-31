@@ -86,6 +86,10 @@ with its groups. In the mod settings, press **Prepare this save for removing the
 “Living World is off” message, save under a new name, then switch the mod off. If you already switched
 it off, turn it back on and load your last save from before removal.
 
+If your people are on the map of a town they help against animals, bring them out before you prepare. The mod
+refuses until then. Switched off with such a map open, the game takes the town for one you have destroyed: it
+becomes a ruin, and if it was its faction's last, the faction is gone.
+
 ### What if preparation stops?
 
 Keep the mod enabled. Completed transfers are final. Follow the message before trying again. You may
@@ -155,7 +159,8 @@ The cost is the world simulation itself and the number of groups on the map. The
 settings help a running game most, in rough order; we have not measured each one alone:
 
 - **Parties on the map at most** — a lower cap means fewer groups to move and simulate (default 40; at 40, peaceful
-  merchant and traveller launches stop at 24 while war bands, settlers and envoys keep reserved slots).
+  merchant and traveller launches stop at 24 while war bands, settlers and envoys keep reserved slots). Raids,
+  caravans and visitors to your colony come even when the map is full, up to five times the limit.
 - **World traffic** — *quiet* and *normal* send fewer merchants and travellers between towns than the default
   *busy*.
 - **Bandit camp frequency** — 0× means no camps; those standing go home.
@@ -182,7 +187,7 @@ almost nothing and stays on until you switch it off and restart.
 
 ### Why has a town stopped trading most goods?
 
-Check its **Town** tab. With *Sickness in towns* on, the gates shut three days into a plague.
+Check its **Town** tab. With *Plague in towns* on, the gates shut three days into a plague.
 You can still deliver food and medicine. A plea for other goods waits for the gates to reopen.
 
 With Anomaly, a town can refuse to trade food for 60 days after an [outbreak from meals](guide/trade.md#infected-meals).

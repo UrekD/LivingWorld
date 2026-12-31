@@ -66,6 +66,10 @@ namespace LivingWorld
         /// <summary>Bandits from a pirate town camp on a tile near a colony or a road, stop a travelling merchant party that enters it, and can be attacked by a caravan (Parties/Camps.cs).
         /// Multiplier for new camp launches and admission limits; at zero there are no camps, and those standing go home.</summary>
         public float banditCampFrequency = 1f;
+        /// <summary>Manhunting animals, insects and mechanoids attack towns: some hours of warning, some of fight, and a lost fight costs people, garrison and goods (Systems/TownThreats.cs).</summary>
+        public bool townThreats = true;
+        /// <summary>How often they come: 0.5 to 4 times as often, 1 = the numbers of the tuning (<see cref="TownThreatFrequency"/>).</summary>
+        public float townThreatFrequency = 1f;
         /// <summary>A faction that lost towns it founded has a claim on them: relations with the holder sour, rulers vow to take them back, wars are declared for their return, and war bands prefer those towns (Factions/Claims.cs).</summary>
         public bool reclaimWars = true;
         public bool worldParties = true;
@@ -270,6 +274,13 @@ namespace LivingWorld
             return System.MathF.Round(clamped * 4f, System.MidpointRounding.ToEven) / 4f;
         }
 
+        internal const float TownThreatFrequencyMin = 0.5f, TownThreatFrequencyMax = 4f;
+        internal float TownThreatFrequency => NormalizeTownThreatFrequency(townThreatFrequency);
+
+        /// <summary>In steps of a half.</summary>
+        internal static float NormalizeTownThreatFrequency(float value) =>
+            float.IsFinite(value) ? System.MathF.Round(Mathf.Clamp(value, TownThreatFrequencyMin, TownThreatFrequencyMax) * 2f, System.MidpointRounding.ToEven) / 2f : 1f;
+
         internal void ChooseFrontier(bool on)
         {
             if (on == frontierExpeditions) return;
@@ -295,6 +306,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref anomalyTowns, "anomalyTowns", true);
             Scribe_Values.Look(ref townPatients, "townPatients", true);
             Scribe_Values.Look(ref sieges, "sieges", true);
+            Scribe_Values.Look(ref townThreats, "townThreats", true);
+            Scribe_Values.Look(ref townThreatFrequency, "townThreatFrequency", 1f);
             Scribe_Values.Look(ref reclaimWars, "reclaimWars", true);
             Scribe_Values.Look(ref worldParties, "worldParties", true);
             Scribe_Values.Look(ref raidsAsWarBands, "raidsAsWarBands", true);
@@ -371,6 +384,7 @@ namespace LivingWorld
                 bool camps = true;
                 Scribe_Values.Look(ref camps, "banditCamps", true);
                 banditCampFrequency = camps ? NormalizeBanditCampFrequency(banditCampFrequency) : 0f;
+                townThreatFrequency = NormalizeTownThreatFrequency(townThreatFrequency);
             }
         }
     }
@@ -382,7 +396,7 @@ namespace LivingWorld
         /// <summary>Everything switched off: what a save prepared for removing the mod runs with.</summary>
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
-            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, frontierExpeditions = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, anomalyTowns = false, townPatients = false, sieges = false, banditCampFrequency = 0f, reclaimWars = false,
+            simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, frontierExpeditions = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, anomalyTowns = false, townPatients = false, sieges = false, banditCampFrequency = 0f, townThreats = false, reclaimWars = false,
             worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, faithSpread = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             showVisitorRecalls = false, worldDanger = WorldDanger.AsVanilla,
             overlayModeRaw = (int)WorldOverlayMode.Off,
@@ -534,6 +548,12 @@ namespace LivingWorld
                 MessageLines.Send("LW_Taken_RemovalPending".Translate(waiting.Named("PAWN"), OpenMatters.Left(ticksLeft).Named("TIME")).Resolve(), MessageTypeDefOf.RejectInput, historical: false);
                 return;
             }
+            if (HelpMaps.OpenTown(LivingWorldComponent.Instance) is Settlement helped)
+            {
+                MessageLines.Send("LW_Help_RemovalPending".Translate(helped.Label.Named("TOWN")).Resolve(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
+            HelpMaps.CloseUpAll(LivingWorldComponent.Instance);
             if (!Couriers.CanPrepareForRemoval(out _))
             {
                 MessageLines.Send("LW_Courier_RemovalPending".Translate(), MessageTypeDefOf.RejectInput, historical: false);
@@ -613,8 +633,11 @@ namespace LivingWorld
             DrugTrade.Notify_PreparedForRemoval();
             Sickness.Reset();
             Camps.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            TownThreats.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            HelpMaps.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
             Bounties.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open bounties end and refund their escrow
             WarDead.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // open requests for a body end silently
+            Reeve.Notify_PreparedForRemoval(LivingWorldComponent.Instance); // Cassandra tells the story from here
             RemoveOwnThoughts();
             RemoveOwnInteractions();
             LivingWorldComponent.Instance.followed.Clear(); // no follow letters while a prepared save still runs
@@ -770,6 +793,26 @@ namespace LivingWorld
             if (edited != shown) s.banditCampFrequency = LivingWorldSettings.NormalizeBanditCampFrequency(edited);
         }
 
+        /// <summary>Grey and without the mouse while the switch above it is off: the slider keeps its place.</summary>
+        private static void DrawTownThreatFrequency(Listing_Standard list, LivingWorldSettings s)
+        {
+            float shown = s.TownThreatFrequency;
+            string tip = Tuning.T == null ? string.Empty : "LW_Settings_TownThreatsFrequencyDesc".Translate(
+                shown.ToString("0.#"), TownThreats.NearAYear(3, shown).ToString("0.#"), TownThreats.RestDays(shown));
+            Color color = GUI.color;
+            if (!s.townThreats) GUI.color = Color.gray;
+            list.Label("LW_Settings_TownThreatsFrequency".Translate(shown.ToString("0.#")), tooltip: tip);
+            GUI.color = color;
+            Rect rail = list.GetRect(22f);
+            if (s.townThreats || Event.current.type == EventType.Repaint)
+            {
+                float edited = Widgets.HorizontalSlider(rail, shown, LivingWorldSettings.TownThreatFrequencyMin, LivingWorldSettings.TownThreatFrequencyMax);
+                if (!s.townThreats) Widgets.DrawBoxSolid(rail, Widgets.WindowBGFillColor.ToTransparent(0.6f)); // the slider sets its own colours
+                else if (edited != shown) s.townThreatFrequency = LivingWorldSettings.NormalizeTownThreatFrequency(edited);
+            }
+            list.Gap(list.verticalSpacing);
+        }
+
         /// <summary>Called when the mod settings dialog closes: drop the transient history numeric buffer so a reopen starts clean (the stored value is already saved).</summary>
         public override void WriteSettings()
         {
@@ -777,6 +820,7 @@ namespace LivingWorld
             {
                 if (!Sickness.On) Sickness.Reset();
                 else if (!TaintedFood.On) TaintedFood.Reset();
+                TownThreats.DropIfOff(LivingWorldComponent.Instance);
             }
             try { base.WriteSettings(); }
             finally { historyBuffer = null; lapseYearsBuffer = null; historyDevMode = null; settingsSearch = null; }
@@ -906,6 +950,9 @@ namespace LivingWorld
                 Add("LW_Settings_TownPatients", text => list.CheckboxLabeled(text, ref s.townPatients, "LW_Settings_TownPatientsDesc".Translate()));
             Add("LW_Settings_Sieges", text => list.CheckboxLabeled(text, ref s.sieges, "LW_Settings_SiegesDesc".Translate()));
             Add("LW_Settings_BanditCampFrequency", _ => DrawBanditCampFrequency(list, s));
+            Add("LW_Settings_TownThreats", text => list.CheckboxLabeled(text, ref s.townThreats, "LW_Settings_TownThreatsDesc".Translate()));
+            // Sorted by the switch's own text, and by the longer key after it: always directly below the switch.
+            rows.Add(new SettingsRow("LW_Settings_TownThreatsFrequency", "LW_Settings_TownThreats".Translate(), _ => DrawTownThreatFrequency(list, s)));
             Add("LW_Settings_ReclaimWars", text => list.CheckboxLabeled(text, ref s.reclaimWars, "LW_Settings_ReclaimWarsDesc".Translate()));
             Add("LW_Settings_Expansion", text => list.CheckboxLabeled(text, ref s.allowExpansion, "LW_Settings_ExpansionDesc".Translate()));
             Add("LW_Settings_Frontier", text =>

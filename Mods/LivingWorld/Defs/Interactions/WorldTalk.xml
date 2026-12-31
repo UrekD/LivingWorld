@@ -43,7 +43,7 @@
     <logRulesInitiator>
       <rulesStrings>
         <li>r_logentry->[INITIATOR_nameDef] and [RECIPIENT_nameDef] worried about the hungry towns out there.</li>
-        <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] about the sickness spreading in a town nearby.</li>
+        <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] about the plague spreading in a town nearby.</li>
         <li>r_logentry->[INITIATOR_nameDef] and [RECIPIENT_nameDef] counted themselves lucky compared to the starving towns.</li>
       </rulesStrings>
     </logRulesInitiator>

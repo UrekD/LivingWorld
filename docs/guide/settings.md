@@ -19,7 +19,7 @@ These switches start on in a fresh installation. You can turn off individual par
 
 - **Settlement economies** — Towns grow, produce and consume goods, and starve or prosper. Turning this off
   also hides the trade, prosperity and shortage overlays.
-- **Sickness in towns** — Needs *Settlement economies*. Plague usually lasts 18 days. Outbreaks are twice
+- **Plague in towns** — Needs *Settlement economies*. Plague usually lasts 18 days. Outbreaks are twice
   as likely near your colonies after landing. Hunger doubles the daily toll. Without medicine it doubles again.
   Turning this off ends outbreaks in towns and restores instant plagues there.
   The **Town** tab counts the dead, those still at risk and the days left.
@@ -36,7 +36,7 @@ These switches start on in a fresh installation. You can turn off individual par
   - **With Contact Tracing**, travellers can still arrive with plague. Contact Tracing handles the spread, so Living World skips its checks at 12 and 24 hours. Colonists can catch plague and pass it on to each other. Treating sick people in a room of their own helps, though carers are still at risk.
   - **Without either mod**, only people who meet a sick traveller risk catching plague from the group. Talking, tending, operating, feeding, carrying and arresting count. Once an hour, anyone sharing a fully roofed, enclosed room of up to 60 cells with a sick traveller also counts. Passing close by outdoors is safe.
     If a sick traveller is still here after 12 hours, the first cases can appear. A second check at 24 hours covers later contacts. The two checks together can affect up to one in five susceptible colonists, rounded to the nearest person. Even a small colony can have one case. Your colonists cannot pass it to each other.
-- **Anomaly in towns** — Shown only with Anomaly. Starts on and needs *Sickness in towns* and Anomaly
+- **Anomaly in towns** — Shown only with Anomaly. Starts on and needs *Plague in towns* and Anomaly
   content in the storyteller settings. [Infected meals](trade.md#infected-meals) can cause an outbreak.
   Travellers can bring the infection back. With major threats on, [the dead can walk](history.md#when-the-dead-walk)
   in silent towns and reach your colony. These risks end when the monolith story ends.
@@ -68,6 +68,12 @@ These switches start on in a fresh installation. You can turn off individual par
   before it storms, and the town eats into its food meanwhile. A caravan of yours can attack the camp and break
   the band. You are told when an enemy marches on a friend's town near you, or on a town or faction you follow.
   Off: bands storm when they arrive, as before.
+- **Animals, insects and mechanoids attack towns** — Maddened animals, insects and mechanoids attack other towns too.
+  You are told when it concerns a town you care about, and against animals a caravan can
+  [join the defence](wars.md#joining-the-defence). The first 15 days are free of them. Off: no new attack starts, and one under way ends
+  without a result; if your people are in the town, once they have left it.
+- **How often towns are attacked** (slider, 0.5–4×) — 1× means one or two attacks a year among three or more towns near you. The tip names
+  the number for the chosen step. A change counts from the next day on.
 - **Bandit camp frequency** (slider, 0–3×) — Bandits from a pirate town camp on a tile near a colony or a road, stop
   a travelling merchant that enters it, and can be attacked by a caravan. With major threats on, they can
   ask your caravans for a [toll](wars.md#bandit-camps) after the first 15 days. The slider sets how often camps
@@ -134,7 +140,8 @@ These switches start on in a fresh installation. You can turn off individual par
   Rescue raids need *standard* danger and major threats on.
   One hostage per faction counts. This switch has no effect on [kidnapped colonists](wars.md#kidnapped-colonists).
 - **Colonists abroad** — Send a colonist to teach at a friendly town that knows less (goodwill and fame) or to
-  learn at one that knows more (skill). A colonist whose home town is attacked may ask to go and defend it.
+  learn at one that knows more (skill). A colonist whose home town is attacked, by a war band or by animals, insects or
+  mechanoids, may ask to go and defend it.
   Needs *Faction diplomacy* and *Parties on the world map*.
 - **Bounties** — A faction at war may put a price on a named warlord of its enemy who threatens you: kill them,
   or take them alive and hand them over, and it pays. A town's warlord rides out with one of its war bands at a
@@ -224,7 +231,8 @@ How dangerous, big, fast and populated the world is.
 - **Parties on the map at most** (default 40) — The limit on groups Living World sends out. The slider goes
   from 0 to 300 in steps of 5 above 60. You can type up to 5,000. Values above 300 are experimental and may
   slow the game. At 0 nothing sets out and raids arrive the vanilla way. During play the label also shows
-  how many are out now. Some places are kept for your colony, war bands, settlers and envoys.
+  how many are out now. Some places are kept for war bands, settlers and envoys. What comes to your colony or
+  leaves it does not wait for a free place, up to five times the limit.
 - **World traffic** — How often towns send merchants and travellers to one another. Choose *quiet* (½×),
   *normal* (1×), *busy* (2×, the default) or *bustling* (3×). War bands, envoys, settlers and history
   generation are unaffected.
@@ -276,6 +284,7 @@ Buttons at the bottom of the window, shown while a game is running.
 
 - **Prepare this save for removing the mod** — Disbands Living World's parties, ends open deals and removes
   its letters, memories and social log entries. Wait for confirmation that Living World is off, then save.
+  If your people are helping a town against animals, bring them out of it first: until then the save cannot be prepared.
   If preparation stops, [keep the mod enabled](../FAQ.md#what-if-preparation-stops).
 - **Switch Living World back on for this save** — Restarts the simulation in a prepared save. It cannot
   bring back lost memories or cancelled deals.

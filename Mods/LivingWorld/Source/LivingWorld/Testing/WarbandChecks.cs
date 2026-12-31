@@ -18,6 +18,7 @@ namespace LivingWorld.Testing
         {
             AutoTest.Checks.Add(TinyRaidNoCrown);
             AutoTest.Checks.Add(RealWarPartyCrowns);
+            AutoTest.Checks.Add(MinorsAreNotCrowned);
             AutoTest.Checks.Add(SmallBandNoWarlordRide);
             AutoTest.Checks.Add(WarPartyIconSets);
             AutoTest.Checks.Add(WarPartyIconRoles);
@@ -25,6 +26,8 @@ namespace LivingWorld.Testing
             AutoTest.Checks.Add(AvengerLeadsBeforeTheTownsWarlord);
             AutoTest.Checks.Add(ZeroPointRaidsMeasureGroupPower);
             AutoTest.Checks.Add(PartyBandBelowBarReleasesRider);
+            AutoTest.Checks.Add(WarlordAlreadyInTheBandHasArrived);
+            AutoTest.Checks.Add(SwapSparesWhoSomebodyKnows);
             AutoTest.Checks.Add(SmallRaidIsNotAWarBand);
             AutoTest.Checks.Add(ArrivalReadsRealFightersNotEstimate);
             AutoTest.Checks.Add(InterceptedRaidingPartyNoCrown);
@@ -111,8 +114,8 @@ namespace LivingWorld.Testing
 
         /// <summary>Sends a band of exactly the given fighters (all humanlike) worth the given points from the given town;
         /// returns crowns, the warlord that rode and the failure reason, then undoes everything.</summary>
-        private static int SendBand(LivingWorldComponent comp, Settlement home, int fighters, float points, int seed,
-            out Figure led, out string failed, PawnKindDef kind = null, bool marched = true)
+        internal static int SendBand(LivingWorldComponent comp, Settlement home, int fighters, float points, int seed,
+            out Figure led, out string failed, PawnKindDef kind = null, bool marched = true, Func<int, float> age = null, List<float> crownedAges = null)
         {
             led = null;
             failed = null;
@@ -124,7 +127,7 @@ namespace LivingWorld.Testing
             var pawns = new List<Pawn>();
             for (int i = 0; i < fighters; i++)
             {
-                Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Pawn pawn = TestPeople.New(kind, f, age?.Invoke(i));
                 if (pawn == null) break;
                 GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
                 pawns.Add(pawn);
@@ -148,7 +151,9 @@ namespace LivingWorld.Testing
             {
                 Figures.Notify_GroupArrived(lord, ctx);
                 // Count the crowns now, before the cleanup removes them, so the check sees what arrived.
-                crowns = comp.figures.Count(x => x.role == FigureRole.Warlord && x.homeId == home.ID && !before.Contains(x.id));
+                List<Figure> crowned = comp.figures.Where(x => x.role == FigureRole.Warlord && x.homeId == home.ID && !before.Contains(x.id)).ToList();
+                crowns = crowned.Count;
+                crownedAges?.AddRange(crowned.Select(x => x.pawn.ageTracker.AgeBiologicalYearsFloat));
                 led = comp.figures.FirstOrDefault(x => x.role == FigureRole.Warlord && x.homeId == home.ID && x.Alive && lord.ownedPawns.Contains(x.pawn));
             }
             finally
@@ -195,13 +200,49 @@ namespace LivingWorld.Testing
             else
                 Log.Message($"[LivingWorld:test] war-party: a real war party from {life.Settlement.Label} crowned its warlord (good)");
         }
+
+        /// <summary>A band crowns only who is grown (the game's own raiders are thirteen and up): another of the band when the first fighter is a minor, nobody in a band of minors.</summary>
+        private static IEnumerable<string> MinorsAreNotCrowned()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (comp == null || !LivingWorldMod.Settings.figures) yield break;
+            using HostileTown fixture = HostileTown.Take("minor-warlord", comp, reachable: false);
+            if (fixture == null) yield break;
+            Settlement home = fixture.life.Settlement;
+            foreach ((string band, Func<int, float> age, int expected) in new (string, Func<int, float>, int)[]
+                     { ("whose first fighter is fifteen", i => i == 0 ? 15f : 40f, 1), ("of fifteen-year-olds", _ => 15f, 0) })
+            {
+                var ages = new List<float>();
+                int crowns = SendBand(comp, home, Tuning.T.warlordMinFighters, Tuning.T.warlordMinPoints, 4110, out _, out string failed, age: age, crownedAges: ages);
+                if (failed != null) { yield return $"minor-warlord: {failed}"; yield break; }
+                if (crowns != expected || ages.Any(a => a < 18f))
+                    yield return $"minor-warlord: a band {band} from {home.Label} crowned {crowns} warlords (expected {expected}), aged {string.Join(", ", ages.Select(a => a.ToString("F0")))}";
+                else
+                    Log.Message($"[LivingWorld:test] minor-warlord: a band {band} from {home.Label} crowned {crowns} (good)");
+            }
+            // Avengers and successors are registered without a band: a minor, and one of twenty whose race is still a child then.
+            PawnKindDef kind = home.Faction.def.basicMemberKind ?? home.Faction.RandomPawnKind();
+            foreach ((string who, float age, bool late) in new[] { ("fifteen", 15f, false), ("twenty, a child of their race,", 20f, true) })
+            {
+                Pawn p = TestPeople.New(kind, home.Faction, age);
+                if (late) AccessTools.Field(typeof(Pawn_AgeTracker), "cachedLifeStageIndex").SetValue(p.ageTracker, p.RaceProps.lifeStageAges.FindIndex(s => s.def.developmentalStage.Child()));
+                bool staged = !late || p.DevelopmentalStage.Child();
+                Figure f = Figures.Register(p, FigureRole.Warlord, home);
+                if (f != null) comp.figures.Remove(f);
+                Figures.ResetCache();
+                p.Destroy();
+                if (!staged) yield return "minor-warlord: the test's grown child is no child";
+                if (f != null) yield return $"minor-warlord: somebody of {who} became the warlord of {home.Label}";
+            }
+        }
+
         /// <summary>A free warlord of <paramref name="home"/>, as a town that already has one (of <paramref name="people"/>, its owner by
         /// default); null when none could be made.</summary>
         internal static Figure FixtureWarlord(Settlement home, Faction people = null)
         {
             people ??= home.Faction;
             Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(people.RandomPawnKind(), people,
-                PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false, fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
             Find.WorldPawns.PassToWorld(pawn);
             Figure f = Figures.Register(pawn, FigureRole.Warlord, home);
             if (f == null) Find.WorldPawns.RemoveAndDiscardPawnViaGC(pawn);
@@ -536,6 +577,107 @@ namespace LivingWorld.Testing
             {
                 DropWarlord(comp, warlord);
             }
+        }
+
+        /// <summary>A warlord another mod (They Remember) put into the band himself has come back like one of our swaps: as the band's rider, with a
+        /// band that carries nobody, and as the sworn avenger the raid is for.</summary>
+        private static IEnumerable<string> WarlordAlreadyInTheBandHasArrived()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            if (comp == null || map == null || !LivingWorldMod.Settings.figures) yield break;
+            using HostileTown fixture = HostileTown.Take("warband-here", comp, reachable: false);
+            if (fixture == null) yield break;
+            Settlement home = fixture.life.Settlement;
+            Pawn slayer = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
+            foreach (string how in new[] { "rider", "riderless", "avenger" })
+            {
+                if (how == "avenger" && slayer == null) { Log.Message("[LivingWorld:test] warband-here: no colonist to avenge; skipped"); continue; }
+                Figure warlord = FixtureWarlord(home);
+                WorldParty party = null;
+                Lord lord = null;
+                var pawns = new List<Pawn>();
+                using var random = Rand.Block(4121);
+                try
+                {
+                    if (warlord == null || !warlord.Available)
+                    {
+                        yield return $"warband-here: no free warlord could be made for {home.Label}";
+                        yield break;
+                    }
+                    if (how == "avenger") (warlord.nemesis, warlord.nemesisName, warlord.avenges) = (slayer, slayer.LabelShort, "the fallen");
+                    party = WorldParty.Launch(LWPartyDefOf.LW_WarBand, home.Faction, home, map.Parent);
+                    party.strength = Tuning.T.warlordMinPoints;
+                    party.lw_figureId = how == "rider" ? warlord.id : -1;
+                    Find.WorldPawns.RemovePawn(warlord.pawn);
+                    pawns.Add(warlord.pawn);
+                    while (pawns.Count < Tuning.T.warlordMinFighters && GenerateFighter(home.Faction) is { } fighter) pawns.Add(fighter);
+                    foreach (Pawn p in pawns) GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                    lord = LordMaker.MakeNewLord(home.Faction, new LordJob_DefendPoint(map.Center), map, pawns);
+                    int visits = warlord.visits;
+                    Figures.Notify_GroupArrived(lord, new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, originId = home.ID,
+                        originName = home.Label, factionId = home.Faction.loadID, partyId = party.ID, lw_figureId = party.lw_figureId,
+                        avengerId = how == "avenger" ? warlord.id : -1, points = party.strength });
+                    if (warlord.visits != visits + 1)
+                        yield return $"warband-here ({how}): {warlord.name} stood in the band of {home.Label}, visits {visits} -> {warlord.visits}";
+                    else if (!pawns.All(p => p.Spawned && lord.ownedPawns.Contains(p)))
+                        yield return $"warband-here ({how}): somebody of the band was swapped for a warlord who was there already";
+                    else
+                        Log.Message($"[LivingWorld:test] warband-here ({how}): {warlord.name} was in the band already and counts as arrived (good)");
+                }
+                finally
+                {
+                    if (warlord?.pawn != null) Feuds.Hunters.Remove(warlord.pawn);
+                    foreach (Pawn p in pawns)
+                    {
+                        if (lord?.ownedPawns.Contains(p) == true) lord.Notify_PawnLost(p, PawnLostCondition.Vanished);
+                        if (!p.Destroyed) p.Destroy();
+                    }
+                    if (lord != null && map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+                    if (party is { Destroyed: false }) party.Disband();
+                    DropWarlord(comp, warlord);
+                }
+            }
+        }
+
+        /// <summary>A swap destroys a stand-in made for the visit, but nobody a living person is tied to: they go back to the world.</summary>
+        private static IEnumerable<string> SwapSparesWhoSomebodyKnows()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            if (comp == null || map == null) yield break;
+            using HostileTown fixture = HostileTown.Take("swap-known", comp, reachable: false);
+            if (fixture == null) yield break;
+            Faction f = fixture.life.Settlement.Faction;
+            using var random = Rand.Block(4127);
+            Pawn friend = GenerateFighter(f);
+            Find.WorldPawns.PassToWorld(friend);
+            foreach (bool known in new[] { true, false })
+            {
+                Pawn placeholder = GenerateFighter(f), figure = GenerateFighter(f);
+                Find.WorldPawns.PassToWorld(figure);
+                if (known) placeholder.relations.AddDirectRelation(PawnRelationDefOf.ExLover, friend);
+                GenSpawn.Spawn(placeholder, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                Lord lord = LordMaker.MakeNewLord(f, new LordJob_DefendPoint(map.Center), map, new List<Pawn> { placeholder });
+                try
+                {
+                    if (!Figures.Swap(lord, placeholder, figure, asTrader: false)) yield return "swap-known: the swap was refused";
+                    else if (known && (placeholder.Destroyed || !Find.WorldPawns.Contains(placeholder))) yield return $"swap-known: {placeholder.LabelShort}, whom {friend.LabelShort} knows, was destroyed";
+                    else if (!known && !placeholder.Destroyed) yield return "swap-known: a stand-in nobody knows was kept";
+                    else Log.Message($"[LivingWorld:test] swap-known: known={known}, destroyed={placeholder.Destroyed} (good)");
+                }
+                finally
+                {
+                    foreach (Pawn p in new[] { figure, placeholder })
+                    {
+                        if (lord.ownedPawns.Contains(p)) lord.Notify_PawnLost(p, PawnLostCondition.Vanished);
+                        if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+                        else if (!p.Destroyed) p.Destroy();
+                    }
+                    if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+                }
+            }
+            if (Find.WorldPawns.Contains(friend)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(friend);
         }
 
         /// <summary>The raiders' morale message repeats what the faction card already shows: at most once per faction and day. Two raids
@@ -898,8 +1040,11 @@ namespace LivingWorld.Testing
             Pawn riderPawn = GenerateFighter(f);
             Figure rider = null;
             WorldParty party = null;
+            // The bonus is one of the standard danger; the settings file of a player may say "as vanilla".
+            WorldDanger danger = LivingWorldMod.Stored.worldDanger;
             try
             {
+                LivingWorldMod.Stored.worldDanger = WorldDanger.Standard;
                 if (riderPawn == null) { yield return "bonus-boundary: could not generate a fighter for the town's warlord"; yield break; }
                 Find.WorldPawns.PassToWorld(riderPawn);
                 rider = Figures.Register(riderPawn, FigureRole.Warlord, life.Settlement);
@@ -932,6 +1077,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                LivingWorldMod.Stored.worldDanger = danger;
                 if (party != null) BridgeChecks.RetireBand(map, party);
                 if (rider != null) { comp.figures.Remove(rider); Riders.Release(rider); }
                 if (riderPawn != null && !riderPawn.Destroyed) riderPawn.Discard(silentlyRemoveReferences: true);
@@ -1082,7 +1228,7 @@ namespace LivingWorld.Testing
         private static Pawn GenerateFighter(Faction f)
         {
             PawnKindDef kind = f.def.basicMemberKind ?? f.RandomPawnKind();
-            return kind == null ? null : PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            return kind == null ? null : TestPeople.New(kind, f, 40f); // no minor becomes a warlord
         }
 
         /// <summary>Send a raid of <paramref name="points"/> points from <paramref name="home"/> the way a storyteller raid

@@ -7,7 +7,8 @@ namespace LivingWorld.Testing
     /// a test that cleans up after itself then destroys real people. tools/lint-mod.py (rule new-person) keeps the short form out of the tests.</summary>
     internal static class TestPeople
     {
-        internal static Pawn New(PawnKindDef kind, Faction faction) =>
-            PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, faction, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+        internal static Pawn New(PawnKindDef kind, Faction faction, float? age = null) =>
+            PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, faction, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                fixedBiologicalAge: age, fixedChronologicalAge: age));
     }
 }

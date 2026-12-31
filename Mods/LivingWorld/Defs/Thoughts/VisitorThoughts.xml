@@ -209,7 +209,7 @@
   <ThoughtDef ParentName="LW_VisitorHomeBase">
     <defName>LW_Visitor_HomeSick</defName>
     <stages><li>
-      <label>sickness at home</label>
+      <label>plague at home</label>
       <description>People are sick back home. I don't know who's still alive.</description>
       <baseMoodEffect>-6</baseMoodEffect>
     </li></stages>

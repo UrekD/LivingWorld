@@ -72,6 +72,7 @@ namespace LivingWorld
             string Fallback() => !openMatters ? "LW_Dipl_EnvoyAlreadyThere".Translate().Resolve()
                 : LivingWorldComponent.Instance?.FactionById(p.targetFactionId) is Faction to ? "LW_Dipl_EnvoyStillOnTheWay".Translate(to.Name.Named("FACTION")).Resolve()
                 : "LW_Dipl_EnvoyOnTheWay".Translate().Resolve();
+            if (AnimalsHome.Is(p)) return AnimalsHome.Status(p);
             if (p.AwaitingPayment) return "LW_Audit_Held".Translate(p.ID.Named("PARTY"), p.silver.Named("SILVER"));
             bool returning = p.phase == PartyPhase.Returning;
             var missionKind = (EnvoyMission)p.mission;
@@ -386,7 +387,7 @@ namespace LivingWorld
             Diplomacy.AddGrudge(e, Faction.OfPlayer, 20f, "LW_Grudge_CalledAllies".Translate(ally.Name).Resolve());
             Record(comp, LWChronicleDefOf.LW_PlayerCallToArms, ally, 0, enemy);
             // A battle can itself write history. Complete the envoy's deed before sending the band.
-            bool march = comp.CanAllocate && WorldParty.Owned(target?.Settlement, enemy) && Military.CanLaunchBand(ally, from, target);
+            bool march = comp.CanAllocate && WorldParty.Owned(target?.Settlement, enemy) && Military.CanLaunchBand(ally, from, target) && !Military.HeldByThreat(target);
             if (march) Military.Attack(comp, a, from, target, from.garrison * 0.6f);
             Letter(p, "LW_Dipl_CallYesLabel", march ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
                 target?.Settlement.Label);

@@ -20,7 +20,7 @@ namespace LivingWorld
         internal static readonly Conflict[] Known =
         {
             new Conflict { key = "rimwar", name = "Rim War", reasonKey = "LW_Conflict_RimWar", packageIds = new[] { "myszsoda.rimwar", "torann.rimwar" } },
-            new Conflict { key = "wdx", name = "World Domination Experimental", reasonKey = "LW_Conflict_WorldDomination", packageIds = new[] { "tsa.worlddominationexperimental" } },
+            new Conflict { key = "wdx", name = "World Domination 2.0", reasonKey = "LW_Conflict_WorldDomination", packageIds = new[] { "tsa.worlddominationexperimental" } },
             new Conflict { key = "thenews", name = "The News: World Affairs", reasonKey = "LW_Conflict_TheNews", packageIds = new[] { "xwe1ss.thenews" } },
             new Conflict { key = "rimpacts", name = "RimPacts", reasonKey = "LW_Conflict_RimPacts", packageIds = new[] { "wowgag.rimpacts" } },
         };

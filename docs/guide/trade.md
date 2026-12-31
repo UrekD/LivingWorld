@@ -75,8 +75,17 @@ When your storyteller sends visitors or a trade caravan, look for familiar names
 with a town in reach usually gets a better chance. Two near neighbours compete with each other. Even a neutral faction qualifies at zero goodwill. Look
 within 20 tiles of your colony, or up to 40 if towns are sparse.
 
-The nearest town the faction can send people from counts. A good name there and a trade pact with
-its faction both help. A town with shut gates cannot send anyone.
+The nearest town the faction can send people from counts. A good name there, a trade pact with its faction and
+a road from there to your colony all help. A town with shut gates cannot send anyone.
+
+An example with five factions, one of them with a town halfway in reach where nobody knows your name yet:
+
+| That faction | Sends, of 100 groups |
+|---|---|
+| All factions alike | 20 |
+| Has the only town in reach | 25 |
+| And a road or a trade pact | 27 |
+| And both | 29 |
 
 The arrival letter names the town the caravan actually left. It may be another town of the same faction,
 especially if a merchant has an order to deliver. When you request a caravan from a particular town,
@@ -85,6 +94,50 @@ your choice still stands. Invitations and deals keep their town too. Hospitality
 This works with every storyteller while **Parties on the world map** is on. The storyteller still decides
 when groups come. Distant factions keep at least half their usual chance, and no faction gets more than
 one and a half times its usual chance. If there are no friendly towns in reach, the odds stay the same.
+
+## The Reeve
+
+The Reeve is a storyteller that comes with Living World. Choose it on the storyteller page, for a new colony
+or in a running game. The dangers are Cassandra's. Two things differ.
+
+**Trade follows your ties.** With nobody in reach, about five trade caravans and four groups of visitors come in a
+year, as with Cassandra. A first village that is merely neutral adds nearly one caravan, a first friend about two.
+With the best ties it is about twelve and eight. As with every storyteller, fewer come while most factions are your
+enemies. These are averages. Cassandra's own groups keep her dates, and your ties add others in between. So when
+your ties change, no visit is cancelled or repeated. Peace or war with a faction is different: it changes how many
+factions are friendly, and that can move one of her dates, as it does under Cassandra herself.
+
+| What counts | What it does |
+|---|---|
+| Friendly towns in reach | Each one adds. Goodwill, your name there, a larger or closer town and a fair add more |
+| A trade pact with their faction | Their towns count half as much again |
+| A road from the town to your colony | The town counts more, and the road alone leads two fifths of the way to the best ties |
+| A faction in reach that trades with others | Adds a little |
+| A war between two factions that both have a town in reach | Their towns send up to half as many of the caravans they would add, and count half for closer ties. Peaceful neighbours are not touched, and a war with somebody farther away does not count |
+
+A town counts when its faction has goodwill of 0 or more, can send people and lives in
+[reach](#neighbours-come-first). Open the Chronicle and choose **Region** to see how well tied the colony is and
+what would help. While you have no friend yet, it names one first step that brings the most soon: a gift, visitors
+to look after, a road to a town next door, or a cold faction to win over. When a war near you keeps at least half a caravan a year away, the page names both sides and about how many it costs. The page counts your ties as they are now. The Reeve takes them up once a day and when you load a game, so the number holds from the next day on. With several colonies the page tells of the first one, but each
+colony has its own ties.
+
+The visits that friendly neighbours otherwise add to your storyteller's own stop under The Reeve: they are part of
+the number. So with the same ties you see about as much of your neighbours as with Cassandra or more, up to about twelve
+caravans and eight groups of visitors. Only a war between two of them can bring fewer caravans than that, and never below Cassandra's own.
+
+A visit that your ties add comes from the town in reach with the best ties: a road to your colony, a trade pact or a
+good name there. The last line of its letter names the town and the reason, and only a reason that decided it.
+Cassandra's own dates draw their sender [as with every storyteller](#neighbours-come-first), and so do the added ones
+while no town has such a tie. The line is missing for groups that were on their way when you loaded the game. With Hospitality only the caravans have it.
+
+A relative you invited sets out in place of one of the groups of visitors on their way to the home they visit.
+
+**Growth is encouraged for longer.** Cassandra stops looking for new people at about 11. The Reeve goes on until
+about 20, and that fades out at about 30.
+
+You can change the storyteller at any time. The Reeve alone never keeps a save from opening without Living World:
+Cassandra takes over there. The rest of the mod is another matter. People, bodies and silver travelling with its groups are lost
+unless you [back up and prepare the save](../../README.md#upgrading-or-removing-the-mod) first. Preparing it puts Cassandra in charge at once.
 
 ## Merchants on the road
 

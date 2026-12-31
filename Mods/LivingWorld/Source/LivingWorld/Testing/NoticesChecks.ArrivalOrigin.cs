@@ -51,6 +51,14 @@ namespace LivingWorld.Testing
 
         private static bool RefuseNoticeRendezvous(Predicate<IntVec3> extraValidator) => arrivalCase != "rendezvous" || extraValidator == null;
 
+        private const string ForeignLine = "One of them was here before.";
+
+        private static void WriteIntoNotice(ref TaggedString baseLetterText)
+        {
+            if (arrivalCase == "added") baseLetterText += "\n\n" + ForeignLine;
+            if (arrivalCase == "rewritten") baseLetterText = "Somebody comes. " + baseLetterText;
+        }
+
         internal static void CheckArrivalNotices(List<string> problems)
         {
             problems.Clear();
@@ -64,6 +72,9 @@ namespace LivingWorld.Testing
                 new[] { typeof(IntVec3), typeof(Map), typeof(Pawn), typeof(IntVec3).MakeByRefType(), typeof(Predicate<IntVec3>) }),
                 nameof(RefuseNoticeRendezvous), prefix: true);
             foreach (string kind in new[] { "delayed", "rendezvous", "nested", "snapshot", "unknown" }) Check(kind);
+            // Another mod's own patch on the letter (They Remember adds a line): the town is still named, unless it rewrote the first sentence.
+            hooks.Patch(AccessTools.DeclaredMethod(typeof(IncidentWorker), nameof(IncidentWorker.SendIncidentLetter)), nameof(WriteIntoNotice), prefix: true);
+            foreach (string kind in new[] { "added", "rewritten" }) Check(kind);
 
             void Check(string kind)
             {
@@ -89,7 +100,7 @@ namespace LivingWorld.Testing
                     var receipt = nativeReceipt ?? throw new InvalidOperationException("native letter was not observed");
                     Expect(kind == "delayed" ? shown == null : ReferenceEquals(shown, receipt), "the stack did not keep the native receipt");
                     Expect(receipt.lookTargets == originalArrivalTargets, "the native targets changed");
-                    if (kind is "delayed" or "rendezvous" or "unknown")
+                    if (kind is "delayed" or "rendezvous" or "unknown" or "rewritten")
                     {
                         Expect(receipt.Text.RawText == originalArrivalText, "fallback changed the native wording");
                         return;
@@ -99,6 +110,7 @@ namespace LivingWorld.Testing
                     Expect(receipt.Text.RawText.StartsWith(lead, StringComparison.Ordinal), "missing exact dispatch town " + town.Label);
                     Expect(suffix >= 0 && receipt.Text.RawText.EndsWith(originalArrivalText[suffix..], StringComparison.Ordinal), "native warning or relations changed");
                     Expect(Find.TickManager.Paused && Find.Archive.Contains(receipt), "native pause or archive entry was lost");
+                    if (kind == "added") Expect(receipt.Text.RawText.EndsWith(ForeignLine, StringComparison.Ordinal), "the other mod's line was lost");
                     if (kind == "nested")
                     {
                         Expect(lookalike?.Text.RawText == originalArrivalText && lookalike.lookTargets == originalArrivalTargets, "foreign letter was edited");

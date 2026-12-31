@@ -17,7 +17,7 @@ namespace LivingWorld.Testing
         private const string Tag = "[LivingWorld:test] news: ";
         private const string Mark = "NEWSTEST";
         /// <summary>Cases that run in a full plan: 23 hourly, 1 before the save, 3 after the reload, 4 at the end.</summary>
-        private const int Expected = 31;
+        private const int Expected = 32;
         /// <summary>A vanished town key for the isolated Region page case.</summary>
         private const int GhostTownId = 2000000011;
         private const string GhostLabel = Mark + " vanished town";
@@ -215,6 +215,7 @@ namespace LivingWorld.Testing
                 return;
             }
             Isolated("1 digest relevance", DigestRelevance);
+            Isolated("1b cause first", CauseFirst);
             Isolated("2 touch", Touch);
             Isolated("3 no home", NoHome);
             Isolated("3b proximity", Proximity);
@@ -333,6 +334,29 @@ namespace LivingWorld.Testing
             NewsRelevance.Sort(backward, NewsRelevance.Build());
             Expect(forward.SequenceEqual(backward), "sorting twice gave two orders");
             Expect(forward.Count > 0 && forward[0] == notable, "the near Notable entry is not the most relevant of the 21");
+        }
+
+        /// <summary>What caused a thing is told directly before it, though it weighs less; the rest keeps its order, and a ring of causes ends.</summary>
+        private static void CauseFirst()
+        {
+            Settlement near = towns[0], far = towns[towns.Count - 1];
+            ChronicleEntry cause = Rec(LWChronicleDefOf.LW_LeaderChanged, "cause", far.Faction, far);
+            ChronicleEntry other = Rec(LWChronicleDefOf.LW_LeaderChanged, "other", near.Faction, near);
+            ChronicleEntry effect = Rec(LWChronicleDefOf.LW_WarDeclared, "effect", near.Faction, near);
+            NewsRelevance.Context c = NewsRelevance.Build();
+            List<ChronicleEntry> Sorted()
+            {
+                var list = new List<ChronicleEntry> { effect, other, cause };
+                NewsRelevance.Sort(list, c);
+                return list;
+            }
+            List<ChronicleEntry> plain = Sorted();
+            Expect(plain[0] == effect && plain[2] == cause, "the fixture's effect is not the first and its cause not the last without a link");
+            effect.causeId = cause.id;
+            List<ChronicleEntry> told = Sorted();
+            Expect(told.Count == 3 && told[0] == cause && told[1] == effect && told[2] == other, $"told in the order {string.Join(", ", told.Select(e => e.text))}, expected the cause, its effect and the other");
+            cause.causeId = effect.id;
+            Expect(Sorted().Distinct().Count() == 3, "two entries that cause each other are lost or doubled");
         }
 
         /// <summary>The same entry on the same far tile: the one on a colonist's home town outranks the untouched one even recorded

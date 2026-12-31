@@ -118,6 +118,9 @@ namespace LivingWorld
         public AbroadBattle lw_abroadBattle;
         // Actual battle participants for the outcome text; deliberately unsaved.
         [Unsaved] internal Faction lw_battleAttacker, lw_battleOwner;
+        [Unsaved] internal string lw_battleThreat;
+        /// <summary>The town threat (Systems/TownThreats.cs) a colonist went home for, in place of a war band; -1 for none.</summary>
+        public int lw_threatId = -1;
         public bool lw_calledHome;
         /// <summary>A visit between two towns (Parties/NpcVisits.cs): travellers or pilgrims, never an invitation or an incident's visitors.</summary>
         public bool lw_npcVisit;
@@ -307,6 +310,7 @@ namespace LivingWorld
                 if (courier != null && courier.stage != TripStage.Homeward) return Couriers.Label(this);
                 if (kind == null) return base.Label;
                 if (Camps.IsCamp(this)) return Camps.LabelOf(this);
+                if (AnimalsHome.Is(this)) return "LW_HelpAnimals_Label".Translate(AnimalsHome.Who(Passengers));
                 if (kind == LWPartyDefOf.LW_Settlers)
                 {
                     if (mission == Frontier.ScoutMission) return "LW_FrontierScouts".Translate();
@@ -1148,7 +1152,9 @@ namespace LivingWorld
             if (passenger != null && !transfer.StrandingAnnounced)
             {
                 transfer.StrandingAnnounced = true;
-                Attempt(() => Find.LetterStack.ReceiveLetter("LW_PartyStrandedLabel".Translate(), "LW_PartyStrandedText".Translate(passenger.Named("PAWN")), LetterDefOf.NeutralEvent, stage), ref transfer.Failure);
+                bool animals = AnimalsHome.Is(this);
+                Attempt(() => Find.LetterStack.ReceiveLetter(animals ? "LW_HelpAnimals_StrandedLabel".Translate(AnimalsHome.Who(stage.PawnsListForReading, capital: true)) : "LW_PartyStrandedLabel".Translate(),
+                    animals ? "LW_HelpAnimals_StrandedText".Translate(AnimalsHome.Who(stage.PawnsListForReading)) : "LW_PartyStrandedText".Translate(passenger.Named("PAWN")), LetterDefOf.NeutralEvent, stage), ref transfer.Failure);
             }
         }
 
@@ -1442,7 +1448,7 @@ namespace LivingWorld
             var parms = new ThingSetMakerParams { traderDef = TraderKind, tile = Tile, makingFaction = Faction };
             foreach (Thing t in ThingSetMakerDefOf.TraderStock.root.Generate(parms))
             {
-                if (t is Pawn pawn) Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard); // no slaves or animals on the road
+                if (t is Pawn pawn) Find.WorldPawns.PassToWorld(pawn, Interception.Unused(pawn)); // no slaves or animals on the road
                 else stock.TryAdd(t);
             }
             CompSettlementLife home = OwnedOrigin?.GetComponent<CompSettlementLife>();
@@ -2019,6 +2025,7 @@ namespace LivingWorld
             Scribe_Defs.Look(ref lw_abroadSkill, "lw_abroadSkill");
             Scribe_Values.Look(ref lw_abroadBattle, "lw_abroadBattle");
             Scribe_Values.Look(ref lw_calledHome, "lw_calledHome");
+            Scribe_Values.Look(ref lw_threatId, "lw_threatId", -1);
             Scribe_Values.Look(ref lw_npcVisit, "lw_npcVisit");
             Scribe_Values.Look(ref lw_stopsLeft, "lw_stopsLeft", 0);
             Scribe_Values.Look(ref lw_figureId, "lw_figure", -1);

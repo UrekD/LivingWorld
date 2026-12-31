@@ -135,7 +135,9 @@ namespace LivingWorld
         public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength) => PickSource(faction, target, needStrength, float.MaxValue, null);
 
         /// <summary>As above, from towns within <paramref name="maxTiles"/> that pass <paramref name="ok"/>: both cut the candidates before the 5 nearest are kept.</summary>
-        public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength, float maxTiles, System.Predicate<CompSettlementLife> ok = null)
+        /// <param name="raids">Towns that raided lately and how often: each time makes the next one less likely.</param>
+        public static Settlement PickSource(Faction faction, PlanetTile target, bool needStrength, float maxTiles, System.Predicate<CompSettlementLife> ok = null,
+            Dictionary<int, int> raids = null)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             FactionState fs = comp.StateFor(faction);
@@ -157,24 +159,42 @@ namespace LivingWorld
             if (near.Count == 0) return null;
             near.SortBy(x => x.d);
             if (near.Count > 5) near.RemoveRange(5, near.Count - 5);
-            (CompSettlementLife s, float d) pick = near.RandomElementByWeight(x => (needStrength ? x.s.garrison + 50f : 100f) / Mathf.Pow(x.d + 5f, 2f));
+            (CompSettlementLife s, float d) pick = near.RandomElementByWeight(x => (needStrength ? x.s.garrison + 50f : 100f) / Mathf.Pow(x.d + 5f, 2f)
+                * (raids != null && raids.TryGetValue(x.s.Settlement.ID, out int n) ? Mathf.Pow(Tuning.T.raidSourceRepeatFactor, n) : 1f));
             return pick.s.Settlement;
         }
 
-        /// <summary>The town a war band at the colony sets out from: <see cref="PickSource"/>, but not the town of a hostage the colony holds (Story/Hostages.cs) while another can send it.</summary>
+        /// <summary>The towns whose raids set out for the colony within the last <c>raidSourceMemoryDays</c>, and how many: read from the chronicle, nothing of it is saved.</summary>
+        internal static Dictionary<int, int> RecentRaidSources()
+        {
+            var towns = new Dictionary<int, int>();
+            List<ChronicleEntry> entries = LivingWorldComponent.Instance.chronicle.entries;
+            long since = SimClock.TicksAbs - (long)Tuning.T.raidSourceMemoryDays * GenDate.TicksPerDay;
+            for (int i = entries.Count - 1; i >= 0 && entries[i].ticksAbs >= since; i--)
+            {
+                ChronicleEntry e = entries[i];
+                if (e.worldObjectId < 0 || !e.involvesPlayer || (e.def != LWChronicleDefOf.LW_WarBandMarches && e.def != LWChronicleDefOf.LW_RaidingPartyMarches)) continue;
+                towns[e.worldObjectId] = towns.TryGetValue(e.worldObjectId, out int n) ? n + 1 : 1;
+            }
+            return towns;
+        }
+
+        /// <summary>The town a war band at the colony sets out from: <see cref="PickSource"/>, but not the town of a hostage the colony holds (Story/Hostages.cs) while another can send it, and rather not the town that sent the last ones.</summary>
         internal static Settlement RaidSource(Faction f, PlanetTile target)
         {
             int shield = Hostages.ShieldedHome(f);
-            if (shield < 0) return PickSource(f, target, true);
+            Dictionary<int, int> raids = RecentRaidSources();
+            if (shield < 0) return PickSource(f, target, true, float.MaxValue, null, raids);
             Hostages.StatShieldedRaids++;
             // The second pick runs only when no other town qualifies: at most one draw.
-            return PickSource(f, target, true, float.MaxValue, s => s.Settlement.ID != shield) ?? PickSource(f, target, true);
+            return PickSource(f, target, true, float.MaxValue, s => s.Settlement.ID != shield, raids) ?? PickSource(f, target, true, float.MaxValue, null, raids);
         }
 
+        /// <summary>A party of this people can set out to the colony or home from it: a full map does not refuse it (<see cref="PartyBudget.PlayerCap"/>).</summary>
         public static bool PartiesAllowed(Faction faction)
         {
             LivingWorldSettings s = LivingWorldMod.Settings;
-            return s.worldParties && WorldParty.All.Count < s.maxParties && faction != null && FactionState.IsSimulated(faction);
+            return s.worldParties && PartyBudget.RoomForPlayer && faction != null && FactionState.IsSimulated(faction);
         }
 
         /// <summary>Points per fighter the dispatch-time estimate assumes: the 300-points / 3-fighters gate ratio.</summary>
@@ -528,6 +548,7 @@ namespace LivingWorld
             if (map == null || !PartyBudget.CanMake(LWPartyDefOf.LW_Visitors)) return false;
             // The group's faction may not be chosen yet: pick a friendly simulated faction with a settlement in reach.
             Faction faction = parms.faction;
+            Settlement tied = null;
             if (faction == null)
             {
                 var candidates = VisitorCandidates();
@@ -535,7 +556,13 @@ namespace LivingWorld
                 if (def == IncidentDefOf.VisitorGroup && !HospitalityCompat.Active && def?.workerClass == typeof(IncidentWorker_VisitorGroup_LW)
                     && Locality.OpenChoice(parms, LWPartyDefOf.LW_Visitors))
                 {
-                    if (!Locality.TryPick(candidates, map, parms, ContextKind.Visit, out faction, f => WorkerAccepts(def, f, parms))) return false;
+                    tied = Reeve.TiedTown(parms, map, traders: false, s => candidates.Contains(s.Faction) && WorkerAccepts(def, s.Faction, parms));
+                    if (tied != null)
+                    {
+                        if (Testing.ReeveCensus.Enabled) Testing.ReeveCensus.Choosing(candidates.Count, null);
+                        faction = tied.Faction;
+                    }
+                    else if (!Locality.TryPick(candidates, map, parms, ContextKind.Visit, out faction, f => WorkerAccepts(def, f, parms))) return false;
                 }
                 else if (!candidates.TryRandomElement(out faction)) return false;
             }
@@ -543,7 +570,7 @@ namespace LivingWorld
             if (!CanSendVisitors(faction)) return Refused("visitors", "no peaceful group makers");
             // Spaceports flies Hospitality guests in by shuttle (only those): leave them to it.
             if (!PartiesAllowed(faction) || faction.HostileTo(Faction.OfPlayer) || (HospitalityCompat.Active && SpaceportsCompat.WouldFly(map, faction))) return false;
-            Settlement source = TakePreferred(PreferredVisitSource, faction, map, def, parms) ?? PickSource(faction, map.Tile, needStrength: false);
+            Settlement source = tied ?? TakePreferred(PreferredVisitSource, faction, map, def, parms) ?? PickSource(faction, map.Tile, needStrength: false);
             if (!WorldParty.Owned(source, faction)) return false;
             WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Visitors, faction, source, map.Parent);
             parms.faction = faction;
@@ -665,6 +692,7 @@ namespace LivingWorld
                 if (ok && kind == ContextKind.Trade) StatTradesArrived++;
                 if (ok && kind == ContextKind.Visit) StatVisitsArrived++;
                 if (ok && kind != ContextKind.Raid && Testing.StorytellerACensus.Enabled) Testing.StorytellerACensus.Arrived(p);
+                if (ok && Testing.ReeveCensus.Enabled) Testing.ReeveCensus.Arrived(p, parms.points);
                 if (Testing.AutoTest.Active) LWLog.Message($"[bridge] {p.Label} arrived: {kind} executed={ok} ({outcome})");
                 if (ok) NameArrival(arrivalNotice, p, context);
                 return ok;
@@ -1711,9 +1739,9 @@ namespace LivingWorld
                 || !Invitations.GoodHome(r.home) || !Invitations.GoodHome(r.ordinaryHome) || r.home.Parent != r.homeParent
                 || r.ordinaryHome.Parent != r.ordinaryParent || Sickness.Shut(r.town) || !r.town.Active || r.source != r.town.Settlement
                 || r.source.Faction != r.faction || Invitations.LiveTown(r.booking.townId) != r.town) return false;
-            if (stage == null) return WorldParty.All.Count < LivingWorldMod.Settings.maxParties;
+            if (stage == null) return PartyBudget.RoomForPlayer;
             return stage == r.stage && stage.Spawned && !stage.Destroyed && Find.WorldObjects.Contains(stage)
-                && WorldParty.All.Count <= LivingWorldMod.Settings.maxParties && WorldParty.All.Count(p => p == stage) == 1
+                && WorldParty.All.Count <= PartyBudget.PlayerCap(LivingWorldMod.Settings.maxParties) && WorldParty.All.Count(p => p == stage) == 1
                 && stage.kind == LWPartyDefOf.LW_Visitors && stage.originId == r.source.ID && stage.Faction == r.faction
                 && ReferenceEquals(stage.deferredParms, r.parms) && stage.deferredDef == r.def && stage.HasOutboundPathTo(r.homeParent)
                 && Invitations.TrySurfaceTile(r.source.Tile, out _) && stage.Tile == r.source.Tile;
@@ -2216,6 +2244,7 @@ namespace LivingWorld
             visit.counted = true;
             StatVisitsArrived++;
             if (visit.context != null) StatVisitLords++;
+            if (Testing.ReeveCensus.Enabled) Testing.ReeveCensus.Arrived(visit.party, 0f);
         }
 
         internal static void TryInviteIntoRoster(VisitExecution visit, List<Pawn> pawns)

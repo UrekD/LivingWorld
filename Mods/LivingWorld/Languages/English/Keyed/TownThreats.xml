@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Threats to towns (specs/town-threats.md). -->
+  <LW_Settings_TownThreats>Animals, insects and mechanoids attack towns</LW_Settings_TownThreats>
+  <LW_Settings_TownThreatsDesc>Maddened animals, insects from under the hills and mechanoids attack other towns, as they attack your colony. With three or more towns near you, expect one or two such attacks a year among them at normal world pace and 1× frequency, and fewer with one or two towns. Far away there are more the bigger the world is, up to a limit. A town that loses the fight loses people, soldiers, food and some of its wealth, and shows the damage for a while; it is never destroyed. Against mad animals a caravan of yours can go there and join the defence. War bands wait until the fight at a town is over. You are told when it concerns a friend's town near you, a town you follow, any town of a faction you follow or a free town under your colony, but never of a town of your enemies: at most one letter a day, otherwise a single line. Threatened towns near you carry a claw mark on the world map. These attacks keep to your game: a kind that your difficulty or scenario rules out never comes, and with major threats off there are none. The first 15 days are free of them; they count once in each save, from the start of a new game or from the first day you play an old save with this. Raids on your own colony stay as they are. Off: no new attack starts, and one under way ends without a result; if your people are fighting in the town, only once they have left it.</LW_Settings_TownThreatsDesc>
+  <!-- The slider right below the switch. {0} is the step, from 0.5 to 4; {1} the attacks a year (0.9 to 6.5); {2} days (60 to 15). -->
+  <LW_Settings_TownThreatsFrequency>How often towns are attacked ({0}×)</LW_Settings_TownThreatsFrequency>
+  <LW_Settings_TownThreatsFrequencyDesc>1× is the usual number. At {0}×, with three towns near you, expect about {1} attacks a year among them at normal world pace, and fewer with one or two towns. A town that was attacked is left alone for {2} days, counted from the start of the attack. Attacks far away become more or fewer as well, but only two of them go on at the same time, so in a big world their number changes little. A change counts from the next day on: attacks under way go on as they are, and nothing is made up for.</LW_Settings_TownThreatsFrequencyDesc>
+
+  <!-- Who attacks. {ANIMALS} is the plural of the animal. They stand in the middle of a sentence; at its start the first letter is made a capital. -->
+  <LW_Threat_Manhunters>mad {ANIMALS}</LW_Threat_Manhunters>
+  <LW_Threat_ManhuntersAny>mad animals</LW_Threat_ManhuntersAny>
+  <LW_Threat_Insects>insects</LW_Threat_Insects>
+  <LW_Threat_Mechanoids>mechanoids</LW_Threat_Mechanoids>
+  <!-- The same words in the letter's title, the message, the Region page, the town's tab and the tooltip on the world map: "Mad wargs near Oakford: attack in 20 hours · garrison at 90% of full strength". -->
+  <LW_Threat_Near>{ATTACKERS} near {TOWN}</LW_Threat_Near>
+  <LW_Threat_Attack>{ATTACKERS} attack {TOWN}</LW_Threat_Attack>
+  <LW_Threat_AttackIn>attack in {LEFT}</LW_Threat_AttackIn>
+  <LW_Threat_EndsIn>fight ends in {LEFT}</LW_Threat_EndsIn>
+  <LW_Threat_Garrison>garrison at {SHARE} of full strength</LW_Threat_Garrison>
+  <!-- In the fight, in place of the garrison: it falls from 100%. -->
+  <LW_Threat_Defence>{SHARE} of its defence left</LW_Threat_Defence>
+  <!-- While the colony's people are in the town. The first one is the whole headline, the others stand where the time left stood. -->
+  <LW_Threat_Safe>{TOWN} is safe</LW_Threat_Safe>
+  <LW_Threat_HelpFighting>your people are fighting there</LW_Threat_HelpFighting>
+  <LW_Threat_HelpStill>your people are still there</LW_Threat_HelpStill>
+  <!-- The letter. {REASON} is LW_Threat_Held, LW_Threat_FollowedFaction, LW_SiegeAlert_Friend or LW_SiegeAlert_Followed. -->
+  <LW_Threat_Held>, a free town under your colony</LW_Threat_Held>
+  <LW_Threat_FollowedFaction>, a town of {DEFENDER}, whom you follow</LW_Threat_FollowedFaction>
+  <LW_Threat_Sign_Manhunters>{ATTACKERS} gather near {TOWN}{REASON}.</LW_Threat_Sign_Manhunters>
+  <LW_Threat_Sign_Insects>The ground shakes under {TOWN}{REASON}. Insects are digging their way up.</LW_Threat_Sign_Insects>
+  <LW_Threat_Sign_Mechanoids>{ATTACKERS} walk towards {TOWN}{REASON}.</LW_Threat_Sign_Mechanoids>
+  <!-- Behind the first sentence, when people who once were of the colony live there. -->
+  <LW_Threat_Former>Your former colonists {NAMES} live there.</LW_Threat_Former>
+  <LW_Threat_Former_One>Your former colonist {NAMES} lives there.</LW_Threat_Former_One>
+  <LW_Threat_Times>They reach the town in about {WARNING}, and the fight will last about {FIGHT}. Its own soldiers defend it.</LW_Threat_Times>
+  <LW_Threat_Stake>If it loses the fight, it loses people, soldiers, food and some of its wealth, but it is not destroyed. War bands on their way there wait until the fight is over.</LW_Threat_Stake>
+  <!-- Whether the colony can go there and join in: one of these, only for towns it can help (not against insects and mechanoids). -->
+  <LW_Threat_Offer>You can help. Send a caravan there and join the defence. From {COLONY} it takes about {CARAVAN}, and the fight ends in about {LEFT}.</LW_Threat_Offer>
+  <LW_Threat_Offer_Late>A caravan that comes before the fight ends in about {LEFT} can join the defence. One from {COLONY} needs about {CARAVAN}, so only one that is already on the road is likely to make it.</LW_Threat_Offer_Late>
+  <LW_Threat_Offer_NoWay>Whoever is there before the fight ends can join the defence, but no caravan of yours can reach it over land from home.</LW_Threat_Offer_NoWay>
+  <LW_Threat_Offer_NoHome>A caravan of yours that comes before the fight ends in about {LEFT} can join the defence.</LW_Threat_Offer_NoHome>
+  <LW_Threat_Offer_Slot>You can help {TOWN} once your people are back from {OTHER}.</LW_Threat_Offer_Slot>
+  <!-- Only with market prices on. -->
+  <LW_Threat_SellFood>After a lost fight you can bring food to sell there: the town has less of it then and may pay you more.</LW_Threat_SellFood>
+  <LW_Threat_Where>Until it is over, a claw mark stands over {TOWN} on the world map, and the Region page of the Chronicle shows the time left and how well the town holds.</LW_Threat_Where>
+  <!-- How it ended. {LOSSES} is a list like "7 people, 52% of its soldiers and 31% of its food"; after a victory it is told only when more than 15% of the soldiers were lost. -->
+  <LW_Threat_Won>{TOWN} drove the {ATTACKERS} back.</LW_Threat_Won>
+  <LW_Threat_Won_Cost>{TOWN} drove the {ATTACKERS} back, but it lost {LOSSES}.</LW_Threat_Won_Cost>
+  <LW_Threat_Lost>{TOWN} lost the fight against the {ATTACKERS}.</LW_Threat_Lost>
+  <LW_Threat_Lost_Cost>{TOWN} lost the fight against the {ATTACKERS}, and with it {LOSSES}.</LW_Threat_Lost_Cost>
+  <LW_Threat_Soldiers>{SHARE} of its soldiers</LW_Threat_Soldiers>
+  <LW_Threat_Food>{SHARE} of its food</LW_Threat_Food>
+  <LW_Threat_FoodPrice>You get ×{FACTOR} the usual price for food there now.</LW_Threat_FoodPrice>
+  <LW_Threat_Tribute>The next tribute from there will be smaller.</LW_Threat_Tribute>
+  <!-- The player attacks the town: the threat is over at once. -->
+  <LW_Threat_Gone>The {ATTACKERS} near {TOWN} are gone. Only the town's own people defend it.</LW_Threat_Gone>
+
+  <!-- The colony fights beside the town on its map: what has to wait meanwhile. -->
+  <LW_Help_RemovalPending>Bring your people out of {TOWN} first, then prepare this save.</LW_Help_RemovalPending>
+  <LW_Siege_HelpMap>Your people are fighting in {TOWN}. Bring them out before you attack this camp.</LW_Siege_HelpMap>
+  <!-- The button of a caravan at the town, and why it cannot be used. -->
+  <LW_Help_Gizmo>Join the defence of {TOWN}</LW_Help_Gizmo>
+  <LW_Help_GizmoDesc>Lead this caravan into {TOWN} and fight beside its people. The fight goes on where it stands now, on the town's own map, and your people come in on the far side of the attackers. {TOWN} stays a friend. Only what you do to its people there can change that, and stray shots close to an attacker are forgiven up to a point.
+
+If the town holds and your people did at least {SHARE} of the damage to the attackers, it will thank you. If you leave earlier, it fights on alone. You can go in once in each attack.</LW_Help_GizmoDesc>
+  <LW_Help_Gizmo_Open>Join your people in {TOWN}</LW_Help_Gizmo_Open>
+  <LW_Help_GizmoDesc_Open>Lead this caravan to your people in {TOWN}, to fight beside them or to bring home whoever cannot walk.</LW_Help_GizmoDesc_Open>
+  <LW_Help_NoOneFit>No one in the caravan can lead it in.</LW_Help_NoOneFit>
+  <LW_Help_No>Your people cannot join the fight at {TOWN}.</LW_Help_No>
+  <LW_Help_No_Visited>Your people have already fought for {TOWN} in this attack.</LW_Help_No_Visited>
+  <LW_Help_No_Slot>Your people are still in {OTHER}. Only one town can be helped at a time.</LW_Help_No_Slot>
+  <LW_Help_No_Hostile>{DEFENDER} are your enemies. {TOWN} does not let you in.</LW_Help_No_Hostile>
+  <LW_Help_No_NoGoodwill>{DEFENDER} trust no strangers inside their walls.</LW_Help_No_NoGoodwill>
+  <LW_Help_No_Map>Something else is going on at {TOWN} right now.</LW_Help_No_Map>
+  <LW_Help_No_Cooldown>Your people left {TOWN} only a short while ago. They cannot go back in yet.</LW_Help_No_Cooldown>
+  <LW_Help_No_Siege>A war band besieges {TOWN}. Nobody gets in.</LW_Help_No_Siege>
+  <LW_Help_No_FewDefenders>Too few soldiers are left in {TOWN} to fight beside.</LW_Help_No_FewDefenders>
+  <LW_Help_No_FewAttackers>Too few attackers are left at {TOWN}. Its soldiers will finish them.</LW_Help_No_FewAttackers>
+  <LW_Help_No_Over>The fight at {TOWN} is over.</LW_Help_No_Over>
+  <LW_Help_Failed>Your people could not get into {TOWN}. The caravan stands outside as before.</LW_Help_Failed>
+  <!-- How the fight on the town's map came out, told while the colony's people are still on it. -->
+  <LW_Help_Held>{TOWN} is safe. The {ATTACKERS} are beaten. Your people can leave when they are ready.</LW_Help_Held>
+  <LW_Help_Fallen>The soldiers of {TOWN} have fallen. Your people stand alone against the {ATTACKERS} now.</LW_Help_Fallen>
+  <LW_Help_Fallen_Both>The {ATTACKERS} are beaten, but the last soldiers of {TOWN} fell with them.</LW_Help_Fallen_Both>
+  <LW_Help_Left>None of your people in {TOWN} can fight any more. The town fights on alone.</LW_Help_Left>
+  <!-- After they left, and did too little of the damage for thanks. {LOSSES} as above. -->
+  <LW_Help_Fallen_Won>The soldiers of {TOWN} fell, but your people finished the {ATTACKERS}. The town lost {LOSSES}.</LW_Help_Fallen_Won>
+  <LW_Help_NoThanks>Your people helped to save {TOWN} from the {ATTACKERS}, but it belongs to {DEFENDER} now. Nobody thanks you for it.</LW_Help_NoThanks>
+  <LW_Help_NoThanks_Hostile>Your people helped to save {TOWN} from the {ATTACKERS}, but {DEFENDER} are your enemies now. Nobody thanks you for it.</LW_Help_NoThanks_Hostile>
+  <!-- The letter of thanks: the text, LW_Threat_Won or LW_Threat_Won_Cost, and one of the last three. {GOODWILL} is like "+12". The _Fallen text is for whoever stayed when the town's soldiers were dead (with them or after them, the attackers were beaten too); LW_Help_Thanks_Cost comes after it. -->
+  <LW_Help_Thanks_Label>{TOWN} is saved</LW_Help_Thanks_Label>
+  <LW_Help_Thanks_Text>Your people fought beside {TOWN} against the {ATTACKERS} and did {SHARE} of the damage to them. The town thanks you.</LW_Help_Thanks_Text>
+  <LW_Help_Thanks_Text_Fallen>The soldiers of {TOWN} fell, but your people stayed until the last of the {ATTACKERS} was beaten. {SHARE} of the damage to them was theirs. Without them the town would have been overrun. The people of {TOWN} will not forget it.</LW_Help_Thanks_Text_Fallen>
+  <LW_Help_Thanks_Cost>The fight cost the town {LOSSES}.</LW_Help_Thanks_Cost>
+  <LW_Help_Thanks_Goodwill>Goodwill with {DEFENDER}: {GOODWILL}. Your name is better known in the town.</LW_Help_Thanks_Goodwill>
+  <LW_Help_Thanks_Full>Your goodwill with {DEFENDER} cannot rise any further. Your name is better known in the town.</LW_Help_Thanks_Full>
+  <LW_Help_Thanks_Enough>{DEFENDER} have already thanked you {COUNT} times for such help in the last {DAYS} days, so goodwill does not change.</LW_Help_Thanks_Enough>
+  <!-- The colony's animals (and mechs) that were left on the town's map when it closed. {ANIMALS} is one of the two counts or both, {ETA} like "9 hours", {WHO} one of the three names below; it can begin a sentence. -->
+  <LW_HelpAnimals_Who>your animals</LW_HelpAnimals_Who>
+  <LW_HelpAnimals_WhoMechs>your mechs</LW_HelpAnimals_WhoMechs>
+  <LW_HelpAnimals_WhoBoth>your animals and mechs</LW_HelpAnimals_WhoBoth>
+  <LW_HelpAnimals_Count>{0} of your animals</LW_HelpAnimals_Count>
+  <LW_HelpAnimals_Count_One>one of your animals</LW_HelpAnimals_Count_One>
+  <LW_HelpAnimals_CountMechs>{0} of your mechs</LW_HelpAnimals_CountMechs>
+  <LW_HelpAnimals_CountMechs_One>one of your mechs</LW_HelpAnimals_CountMechs_One>
+  <LW_HelpAnimals_Joined>Left behind in {TOWN}: {ANIMALS}. Your caravan nearby has taken them in, with all they carry.</LW_HelpAnimals_Joined>
+  <LW_HelpAnimals_Walking>Left behind in {TOWN}: {ANIMALS}. They are on their way home, with all they carry.</LW_HelpAnimals_Walking>
+  <LW_HelpAnimals_Waiting>Left behind in {TOWN}: {ANIMALS}. They wait outside the town as a caravan, with all they carry. Someone has to fetch them.</LW_HelpAnimals_Waiting>
+  <LW_HelpAnimals_Home>Back from {TOWN}: {ANIMALS}, with all they carry.</LW_HelpAnimals_Home>
+  <LW_HelpAnimals_Label>{WHO} on their way home</LW_HelpAnimals_Label>
+  <LW_HelpAnimals_Status>{WHO} are on their way home from {TOWN}.</LW_HelpAnimals_Status>
+  <LW_HelpAnimals_Status_ETA>{WHO} are on their way home from {TOWN}, back in {ETA}.</LW_HelpAnimals_Status_ETA>
+  <LW_HelpAnimals_StrandedLabel>{WHO} stranded abroad</LW_HelpAnimals_StrandedLabel>
+  <LW_HelpAnimals_StrandedText>Some of {WHO} were on their way home, but the colony they were walking to is gone. They wait as a caravan where they stand. Someone has to fetch them.</LW_HelpAnimals_StrandedText>
+  <LW_Envoy_Mission_PlayerAnimals>{WHO} walking home from {TOWN}.</LW_Envoy_Mission_PlayerAnimals>
+</LanguageData>

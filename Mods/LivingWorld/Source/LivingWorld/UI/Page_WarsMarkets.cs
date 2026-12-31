@@ -392,8 +392,11 @@ namespace LivingWorld
                 CommodityDef c = Commodities.All[i];
                 var h = new Rect(rect.x + nameW + distW + i * colW, y0, colW, 24f);
                 GUI.color = c.color;
-                Widgets.Label(h, c.LabelCap.Truncate(colW));
-                TooltipHandler.TipRegion(h, c.description);
+                string head = c.LabelCap.Resolve();
+                if (Text.CalcSize(head).x > colW) Text.Font = GameFont.Tiny;
+                Widgets.Label(h, head.Truncate(colW));
+                Text.Font = GameFont.Small;
+                TooltipHandler.TipRegion(h, head + "\n\n" + c.description);
             }
             GUI.color = Color.white;
             Text.Anchor = TextAnchor.UpperLeft;

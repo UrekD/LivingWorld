@@ -38,7 +38,7 @@ namespace LivingWorld
             if (VisitorStories.ReturnMention(comp, p, SimClock.TicksAbs) is string mention) sb.AppendLine().Append(mention);
             if (Figures.Of(p) is Figure f)
             {
-                sb.AppendLine().Append("LW_Inspect_Figure".Translate(f.RoleLabel, f.visits));
+                sb.AppendLine().Append(f.visits > 0 ? "LW_Inspect_Figure".Translate(f.RoleLabel, f.visits).Resolve() : f.RoleLabel);
                 if (f.tradedSilver >= 1f) sb.Append(" · ").Append("LW_Inspect_Traded".Translate(Mathf.RoundToInt(f.tradedSilver)));
                 if (f.FeudOpen) sb.AppendLine().Append("LW_Inspect_Sworn".Translate(f.nemesisName, f.avenges ?? "?"));
                 string knows = KnownColonists(p.Map, f.friends);

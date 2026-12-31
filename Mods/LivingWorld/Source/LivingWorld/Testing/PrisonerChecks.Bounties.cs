@@ -389,7 +389,8 @@ namespace LivingWorld.Testing
 
         private static Pawn BFresh(BX x, Faction fac)
         {
-            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fac.RandomPawnKind(), fac, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fac.RandomPawnKind(), fac, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
             x.pawns.Add(p);
             return p;
         }

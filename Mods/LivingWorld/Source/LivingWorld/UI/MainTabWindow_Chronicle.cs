@@ -38,6 +38,39 @@ namespace LivingWorld
                 : ("LW_Faction_Settlements".Translate(CountLabel.Of("LW_Count_Settlements", towns), CountLabel.Of("LW_Count_People", Mathf.RoundToInt(population))).Resolve(),
                     "LW_Faction_Strength".Translate(Mathf.RoundToInt(strength)).Resolve());
         }
+
+        /// <summary>How many lines <see cref="MeasuredBorders"/> has measured (for the tests).</summary>
+        internal static int bordersMeasured;
+
+        private static readonly Dictionary<(string names, float width), string> borders = new Dictionary<(string names, float width), string>();
+        private static LoadedLanguage bordersLanguage;
+
+        /// <summary>The neighbours of a faction in one line: as many whole names as fit and how many more there are, or only their number.
+        /// Every card asks on every frame, so a line is measured once.</summary>
+        internal static string BordersLine(List<string> names, float width)
+        {
+            if (!ReferenceEquals(bordersLanguage, LanguageDatabase.activeLanguage) || borders.Count > 200)
+            {
+                bordersLanguage = LanguageDatabase.activeLanguage;
+                borders.Clear();
+            }
+            var key = (string.Join("\n", names), width);
+            if (!borders.TryGetValue(key, out string line)) borders[key] = line = MeasuredBorders(names, width);
+            return line;
+        }
+
+        private static string MeasuredBorders(List<string> names, float width)
+        {
+            for (int shown = names.Count; shown > 0; shown--)
+            {
+                string list = string.Join(", ", names.GetRange(0, shown));
+                if (shown < names.Count) list = "LW_Inspect_KnowsMore".Translate(list, names.Count - shown).Resolve();
+                string line = "LW_Faction_Borders".Translate(list).Resolve();
+                bordersMeasured++;
+                if (Text.CalcSize(line).x <= width) return line;
+            }
+            return CountLabel.Of("LW_Faction_BordersCount", names.Count);
+        }
     }
 
     /// <summary>The "Chronicle" main tab: the living world at a glance (news, factions, settlements).</summary>
@@ -563,9 +596,9 @@ namespace LivingWorld
                         names.Add(o.Name);
                         detail.Add($"{o.Name}: {Territory.SharedBorder(f, o)}");
                     }
-                    string line = names.Count == 0 ? "LW_Faction_BordersNone".Translate().Resolve() : "LW_Faction_Borders".Translate(string.Join(", ", names)).Resolve();
+                    string line = names.Count == 0 ? "LW_Faction_BordersNone".Translate().Resolve() : BordersLine(names, statsW);
                     var borderRect = new Rect(cx, inner.y + 60f, statsW, 22f);
-                    Widgets.Label(borderRect, line.Truncate(statsW));
+                    Widgets.Label(borderRect, line);
                     if (names.Count > 0) TooltipHandler.TipRegion(borderRect, string.Join("\n", detail));
                 }
                 // The live rows can open before the simulation's settlement lists are available.

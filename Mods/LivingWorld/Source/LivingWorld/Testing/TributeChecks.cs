@@ -862,7 +862,7 @@ namespace LivingWorld.Testing
                 TributaryRecord r = x.record;
                 Map colony = ColonyOf(x);
                 Life(x).stock[LWDefOf.LW_Food.index] = 1.2f * Life(x).TargetStock(LWDefOf.LW_Food) + 400f;
-                stored.maxParties = WorldParty.All.Count;
+                stored.maxParties = 0;
                 int pods = Pods(colony), silver = Count(colony, ThingDefOf.Silver);
                 Days(x, Tuning.T.tributeIntervalDays);
                 Expect(c, Convoy(r) == null, "a convoy was made with no room for a party");

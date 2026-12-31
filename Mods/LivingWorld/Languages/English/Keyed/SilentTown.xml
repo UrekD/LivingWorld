@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
-  <LW_Settings_SilentTowns>Sickness in towns</LW_Settings_SilentTowns>
+  <LW_Settings_SilentTowns>Plague in towns</LW_Settings_SilentTowns>
   <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days the gates shut. You can still trade food and medicine. Travellers can bring plague to the next town or to your door. {SPREAD} If more than half the town dies, the rest leave and the town falls silent. Capitals and the last town of a people always recover. Turning this off ends outbreaks in towns. Future plagues there take their toll at once.</LW_Settings_SilentTownsDesc>
   <LW_Sick_Spread>Only colonists who meet a sick traveller can catch it. Disabling plague in your scenario protects your colony.</LW_Sick_Spread>
   <LW_Sick_SpreadContagion>Contagion decides how plague spreads in your colony. Travellers can spread it before they look sick.</LW_Sick_SpreadContagion>
   <LW_Sick_SpreadTracing>With Contact Tracing, colonists can pass plague on to each other. Treating sick people in a room of their own helps.</LW_Sick_SpreadTracing>
   <LW_Settings_AnomalyTowns>Anomaly in towns</LW_Settings_AnomalyTowns>
-  <LW_Settings_AnomalyTownsDesc>Infected meals you sell or give away can cause an outbreak. Travellers can bring it back. The dead of a silent town can walk again and reach your colony. Turning this off clears the risk in towns and stops new arrivals of the dead. Needs Sickness in towns and Anomaly content in your storyteller settings.</LW_Settings_AnomalyTownsDesc>
+  <LW_Settings_AnomalyTownsDesc>Infected meals you sell or give away can cause an outbreak. Travellers can bring it back. The dead of a silent town can walk again and reach your colony. Turning this off clears the risk in towns and stops new arrivals of the dead. Needs Plague in towns and Anomaly content in your storyteller settings.</LW_Settings_AnomalyTownsDesc>
   <LW_Settings_TownPatients>Patients from sick towns</LW_Settings_TownPatients>
   <LW_Settings_TownPatientsDesc>Nearby friendly and neutral towns can send plague patients to your hospital. Patients are the only people allowed out once the gates shut. Your hospital must be open, have a free bed and accept plague. Anyone who tends a patient risks catching it.</LW_Settings_TownPatientsDesc>
-  <LW_SicknessPollution>Sickness broke out in {SETTLEMENT} of {FACTION}, whose land has been polluted.</LW_SicknessPollution>
-  <LW_Sick_Tab>Sickness · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}.</LW_Sick_Tab>
-  <LW_Sick_Inspect>Gates shut against sickness</LW_Sick_Inspect>
+  <LW_SicknessPollution>Plague broke out in {SETTLEMENT} of {FACTION}, whose land has been polluted.</LW_SicknessPollution>
+  <LW_Sick_Tab>Plague · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}.</LW_Sick_Tab>
+  <LW_Sick_Inspect>Gates shut against plague</LW_Sick_Inspect>
   <LW_Sick_InspectOpen>Plague in the town, gates still open</LW_Sick_InspectOpen>
   <LW_Sick_ShutTab>Gates shut · Dead {DEAD}, about {TOLL} more at risk. Days left {DAYS}. Trade is limited to food and medicine.</LW_Sick_ShutTab>
   <LW_Sick_ShutLabel>{TOWN} has shut its gates</LW_Sick_ShutLabel>
   <LW_Sick_ShutText>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade food and medicine at the gate. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutText>
   <LW_Sick_ShutBanned>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade medicine. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutBanned>
   <LW_Sick_TipCure>Plague in {TOWN}. Medicine worth {SILVER} silver at market can save one life. This deal may save about {N}.</LW_Sick_TipCure>
-  <LW_Sick_OverMsg>The sickness in {TOWN} is over. The death toll was {COUNT}.</LW_Sick_OverMsg>
+  <LW_Sick_OverMsg>The plague in {TOWN} is over. The death toll was {COUNT}.</LW_Sick_OverMsg>
   <LW_Sick_OverThanks>Your medicine saved about {SAVED}. {FACTION} will remember it.</LW_Sick_OverThanks>
   <LW_Sick_OverGoodwill>Goodwill with {FACTION} rises by {GOODWILL}.</LW_Sick_OverGoodwill>
   <LW_PatientArrives>{NAME} from {TOWN} has arrived at your hospital with plague.</LW_PatientArrives>
@@ -31,12 +31,12 @@
   <LW_Sick_Admit>Let them in</LW_Sick_Admit>
   <LW_Sick_Decide>Answer the travellers</LW_Sick_Decide>
   <LW_Sick_Brought>{N} of your people caught plague after meeting sick travellers from {TOWN}.</LW_Sick_Brought>
-  <LW_Inspect_Story_Sick>sickness at home</LW_Inspect_Story_Sick>
+  <LW_Inspect_Story_Sick>plague at home</LW_Inspect_Story_Sick>
   <LW_KnownVoices_StorySick>People are sick back home.</LW_KnownVoices_StorySick>
   <LW_Inspect_Story_SilentNeighbour>the next town fell silent</LW_Inspect_Story_SilentNeighbour>
   <LW_KnownVoices_StorySilentNeighbour>The next town fell silent.</LW_KnownVoices_StorySilentNeighbour>
   <LW_Silent_Label>{TOWN} has fallen silent</LW_Silent_Label>
-  <LW_Silent_Text>Nobody answers at {TOWN} of {FACTION}. More than half the town died of sickness. The rest left. A caravan can explore the ruins once.</LW_Silent_Text>
+  <LW_Silent_Text>Nobody answers at {TOWN} of {FACTION}. More than half the town died of plague. The rest left. A caravan can explore the ruins once.</LW_Silent_Text>
   <LW_Ruin_FallSilent>It fell silent in {YEAR}. The dead still lie in the houses.</LW_Ruin_FallSilent>
   <LW_Ruin_Walkers>Something moves in the houses. You can leave at the edge of the map.</LW_Ruin_Walkers>
   <LW_Silent_Swarm>They wear the clothes of {TOWN}.</LW_Silent_Swarm>

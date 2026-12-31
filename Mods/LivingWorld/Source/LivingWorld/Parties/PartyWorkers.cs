@@ -64,7 +64,7 @@ namespace LivingWorld
                 CallOff(p);
                 return false;
             }
-            if (!hired && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first
+            if ((!hired || TownThreats.HoldsBattle(ts)) && Sieges.TryBegin(p, ts, life)) return false; // camps before the walls first; while a threat fights there a hired band waits too
             PlagueTravel.Reach(p, life);
             BattleResult r;
             try { r = Battle.Resolve(p.Faction, p.OwnedOrigin, life, p.strength, p.ID); }

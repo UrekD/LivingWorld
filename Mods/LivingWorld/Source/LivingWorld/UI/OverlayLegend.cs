@@ -1218,7 +1218,11 @@ namespace LivingWorld
                 if (collapseButton)
                 {
                     collapseRect = rect;
-                    Widgets.Label(rect, collapsed ? Label("ExpandLegend") : Label("CollapseLegend"));
+                    var box = new Rect(rect.x, rect.y + 2f, rect.width, Line - 4f);
+                    Widgets.DrawBoxSolid(box, new Color(.3f, .4f, .48f, collapseRect.Contains(Event.current.mousePosition) ? .7f : .35f));
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    Widgets.Label(box, collapsed ? Label("ExpandLegend") : Label("CollapseLegend"));
+                    Text.Anchor = TextAnchor.MiddleLeft;
                     rect.y += Line;
                 }
                 float start = rect.y;

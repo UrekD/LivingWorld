@@ -1408,7 +1408,7 @@ namespace LivingWorld.Testing
             {
                 VanillaArrivalOnce("O15a", () => s.worldParties = false);
                 s.worldParties = parties;
-                VanillaArrivalOnce("O15b", () => s.maxParties = WorldParty.All.Count);
+                VanillaArrivalOnce("O15b", () => s.maxParties = 0);
             }
             finally
             {

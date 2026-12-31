@@ -127,8 +127,8 @@ public static partial class UiTour
         var (camp, caravan, demand) = TollParty(p, false);
         InspectWorld(p, caravan);
         NoticePage(p, () => TollWarnings.Ordered(caravan, new List<PlanetTile> { camp.Tile }));
-        p.Need("LW_Toll_Warn".Translate(caravan.Label.Named("CARAVAN"), Camps.Place(camp.Tile).Named("PLACE")).Resolve(),
-            "LW_Toll_Quote".Translate(caravan.Label.Named("CARAVAN"), demand.Cost.Named("TOLL")).Resolve());
+        p.Need("LW_Toll_Warn".Translate(caravan.Label.Named("CARAVAN"), Camps.Place(camp.Tile).Named("PLACE")).Resolve().CapitalizeFirst(),
+            "LW_Toll_Quote".Translate("LW_Toll_It".Translate().Named("CARAVAN"), demand.Cost.Named("TOLL")).Resolve());
     }
 
     private static void TollPackingPage(TourPage p)
@@ -157,6 +157,6 @@ public static partial class UiTour
         if (question == null || !stops.Contains(camp)) throw new InvalidOperationException("No warning for the packed route");
         var box = Dialog_MessageBox.CreateConfirmation(question, () => { });
         p.Open(box);
-        p.Need(question, "LW_Toll_Packing".Translate().Resolve(), "CaravanAreYouSure".Translate().Resolve(), box.buttonAText, box.buttonBText);
+        p.Need(question, "LW_Toll_Warn".Translate("LW_Toll_Packing".Translate().Resolve().Named("CARAVAN"), Camps.Place(stops[0].Tile).Named("PLACE")).Resolve().CapitalizeFirst(), "CaravanAreYouSure".Translate().Resolve(), box.buttonAText, box.buttonBText);
     }
 }

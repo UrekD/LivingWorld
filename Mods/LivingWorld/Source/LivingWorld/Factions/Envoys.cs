@@ -6,7 +6,7 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>NPC missions, then the colony's own (<see cref="PlayerDiplomacy"/>).</summary>
-    public enum EnvoyMission : byte { Peace, Alliance, PlayerPeace, PlayerCallToArms, PlayerTribute, PlayerMercenary, PlayerWeregild, PlayerHireBand, PlayerTeach, PlayerLearn, PlayerHomeguard, PlayerBackRising }
+    public enum EnvoyMission : byte { Peace, Alliance, PlayerPeace, PlayerCallToArms, PlayerTribute, PlayerMercenary, PlayerWeregild, PlayerHireBand, PlayerTeach, PlayerLearn, PlayerHomeguard, PlayerBackRising, PlayerAnimals }
 
     /// <summary>Diplomacy travels: an envoy party carries a peace offer or alliance; it takes effect on arrival.</summary>
     public static class Envoys
@@ -54,6 +54,11 @@ namespace LivingWorld
     {
         public override bool ArrivedAtDestination(WorldParty p)
         {
+            if (AnimalsHome.Is(p))
+            {
+                p.TurnBack(); // they only ever walk home
+                return p.Destroyed;
+            }
             if (Abroad.Is(p)) return Abroad.Arrived(p);
             if (PlayerDiplomacy.IsPlayerMission((EnvoyMission)p.mission))
             {
@@ -79,6 +84,11 @@ namespace LivingWorld
 
         public override void ArrivedHome(WorldParty p)
         {
+            if (AnimalsHome.Is(p))
+            {
+                AnimalsHome.Home(p);
+                return;
+            }
             if (Abroad.Is(p))
             {
                 Abroad.Home(p);
@@ -90,6 +100,7 @@ namespace LivingWorld
 
         public override string InspectExtra(WorldParty p)
         {
+            if (AnimalsHome.Is(p)) return "LW_Envoy_Mission_PlayerAnimals".Translate(AnimalsHome.Who(p.Passengers, capital: true), AnimalsHome.Town(p).Named("TOWN")).Resolve();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             Faction target = comp.FactionById(p.targetFactionId);
             if (target == null) return null;

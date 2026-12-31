@@ -125,6 +125,8 @@ namespace LivingWorld
             float summaryY = y;
             SummaryLine(ref y, outer, headW, garrisonSummary);
             TooltipHandler.TipRegion(new Rect(outer.x, outer.y + summaryY, headW, y - summaryY), glossTipUnrest);
+            // Above the list, which can be scrolled away.
+            if (ThreatNews.TownLine(s) is string threat) SummaryLine(ref y, outer, headW, threat);
             var view = new Rect(0f, 0f, headW, lastHeight);
             Widgets.BeginScrollView(new Rect(outer.x, outer.y + y, outer.width, Mathf.Max(0f, outer.height - y)), ref scroll, view);
             y = 0f;

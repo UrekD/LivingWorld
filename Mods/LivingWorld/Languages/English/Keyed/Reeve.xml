@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <LW_Reeve_SaveAgain>This save names The Reeve, so it cannot be loaded without Living World. Save again before you remove the mod.</LW_Reeve_SaveAgain>
+  <LW_Reeve_Leaves>The Reeve leaves together with Living World. {0} tells the story from here.</LW_Reeve_Leaves>
+
+  <!-- The last line of the letter when the ties brought a visit. REASONS is a list of those that decided which town sends it. -->
+  <LW_Reeve_Sent>{TOWN} sent them because of {REASONS}.</LW_Reeve_Sent>
+  <LW_Reeve_Sent_Road>the road between you</LW_Reeve_Sent_Road>
+  <LW_Reeve_Sent_Pact>your trade pact</LW_Reeve_Sent_Pact>
+  <LW_Reeve_Sent_Name>your good name there</LW_Reeve_Sent_Name>
+
+  <!-- The Region page, only under The Reeve. {0} colony, {1} one of the levels. The page counts the ties now, the storyteller once a day: hence "From tomorrow" -->
+  <LW_Reeve_Page>The Reeve: {0} is {1}. From tomorrow, expect about {2} trade caravans and {3} groups of visitors a year.</LW_Reeve_Page>
+  <LW_Reeve_Level_None>not tied to its neighbours</LW_Reeve_Level_None>
+  <LW_Reeve_Level_Loose>loosely tied to its neighbours</LW_Reeve_Level_Loose>
+  <LW_Reeve_Level_Fair>fairly well tied to its neighbours</LW_Reeve_Level_Fair>
+  <LW_Reeve_Level_Well>well tied to its neighbours</LW_Reeve_Level_Well>
+  <LW_Reeve_Level_Full>as closely tied to its neighbours as it can be</LW_Reeve_Level_Full>
+  <LW_Reeve_Off>The Reeve: Living World is not running, so traders and visitors come as often as with {0}.</LW_Reeve_Off>
+  <LW_Reeve_Ties>Your ties bring them. Friendly towns in reach: {0} · joined to you by road: {1} · factions with a trade pact with you: {2}</LW_Reeve_Ties>
+  <!-- {0} caravans, {1} the wars, each as LW_Reeve_War_Between -->
+  <LW_Reeve_War>War near you keeps about {0} trade caravans a year away: {1}.</LW_Reeve_War>
+  <LW_Reeve_War_Between>{0} against {1}</LW_Reeve_War_Between>
+  <LW_Reeve_NoTowns>No friendly town is in reach. A faction needs goodwill of 0 or more to count.</LW_Reeve_NoTowns>
+  <LW_Reeve_TooMany>There are too many towns in reach for The Reeve to count, so traders and visitors come as often as with {0}.</LW_Reeve_TooMany>
+  <!-- With towns in reach but no friend yet: one of these. {0} town, {1} its faction (often named after the town, so it is not in the texts), {2} more visits a year, {3} goodwill of the gift, {4} goodwill now -->
+  <LW_Reeve_First_Gift>A first step: a gift worth {3} goodwill to {0}, by caravan or by transport pod. It brings about {2} more visits a year.</LW_Reeve_First_Gift>
+  <LW_Reeve_First_Guests>A first step: look after the visitors from {0} while they are here. If they go home happy, it brings about {2} more visits a year.</LW_Reeve_First_Guests>
+  <LW_Reeve_First_Road>A first step: a road to {0}, which is close. Select a caravan and use Build road. It brings about {2} more visits a year.</LW_Reeve_First_Road>
+  <LW_Reeve_First_Thaw>A first step: gifts to {0}. Its faction has a goodwill of {4} with you. From 0 on its towns count, which brings about {2} more visits a year.</LW_Reeve_First_Thaw>
+  <LW_Reeve_Helps>What would help: {0}.</LW_Reeve_Helps>
+  <LW_Reeve_Help_Relations>better relations with {0}</LW_Reeve_Help_Relations>
+  <LW_Reeve_Help_Road>a road to {0}</LW_Reeve_Help_Road>
+  <LW_Reeve_Help_Pact>the trade pact the ruler of {0} may offer on a visit</LW_Reeve_Help_Pact>
+</LanguageData>

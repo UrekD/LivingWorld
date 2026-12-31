@@ -2,7 +2,7 @@
 """lint-mod.py [checkout] | --selftest: mistakes that happened once, found in the text of the mod before anything is compiled. No build, no game, a second at most.
 Every rule tells how to repair the cause. A line that is right although a rule names it: end it with "// lint-ok <rule>: <why>" (in XML <!-- lint-ok <rule>: <why> -->).
 A new rule: add it to RULES with a bad and a good example; --selftest proves that it finds the one and leaves the other."""
-import pathlib, re, sys, xml.etree.ElementTree
+import os, pathlib, re, sys, xml.etree.ElementTree, xml.parsers.expat
 
 SRC, KEYED = 'Mods/LivingWorld/Source/LivingWorld', 'Mods/LivingWorld/Languages/English/Keyed'
 COMPONENT = SRC + '/Core/LivingWorldComponent.cs'
@@ -119,6 +119,60 @@ def event_order(texts):
     for i, name in enumerate(RELEASED_EVENTS):
         if names[i:i+1] != [name]: return f'place {i + 1} must be {name}, it is {names[i] if i < len(names) else "empty"}'
 
+# A def with a ParentName that writes a list which its parent has too. The game copies the parent and appends the list items of the def (Verse.XmlInheritance).
+INHERIT = 'the game APPENDS these items to the list of the parent, it does not replace it: a curve then holds the points of the parent first and reads wrong between them. ' \
+  'Write Inherit="False" on the list or on the element round it. Is more of the same meant, as with the comps of a storyteller: <!-- lint-ok inherited-list: why --> on the line.'
+INHERIT_PARENT = '<Defs><A Name="Base"><curve><points><li>0, 8</li><li>11, 0</li></points></curve></A><A Name="Mid" ParentName="Base"/></Defs>'
+INHERIT_BAD = '<Defs><A ParentName="Mid"><curve><points><li>0, 8</li><li>30, 0</li></points></curve></A></Defs>'
+INHERIT_GOOD = INHERIT_BAD.replace('<curve>', '<curve Inherit="False">')
+
+def defs(text):
+    """The defs of a file as (tag, attributes, line, children)."""
+    root = ('', {}, 0, []); open_, p = [root], xml.parsers.expat.ParserCreate()
+    def start(tag, attributes): node = (tag, attributes, p.CurrentLineNumber, []); open_[-1][3].append(node); open_.append(node)
+    p.StartElementHandler, p.EndElementHandler = start, lambda tag: open_.pop()
+    p.Parse(text.encode(), True)
+    return [d for top in root[3] if top[0] == 'Defs' for d in top[3]]
+
+def names(text, key): return set(re.findall(rf'\b{key}="([^"]+)"', text))
+
+def appended(text, parents):
+    """The lists of a file that the game appends to the list of a parent, as (line, path); parents: the named defs by name."""
+    def fresh(node): return node[1].get('Inherit', '').lower() == 'false'
+    def has_items(node): return any(c[0] == 'li' for c in node[3])
+    def walk(node, above, path):
+        for child in node[3]:
+            if child[0] == 'li' or fresh(child): continue
+            same = []
+            for a in above:                                  # the nearest parent first; what replaces its own parent's hides that one
+                if found := [c for c in a[3] if c[0] == child[0]]:
+                    same.append(found[0])
+                    if fresh(found[0]): break
+            if has_items(child) and any(map(has_items, same)): yield child[2], f'{path}<{child[0]}>'
+            yield from walk(child, same, f'{path}<{child[0]}>')
+    lines = text.splitlines()
+    for d in defs(text):
+        above, name = [], d[1].get('ParentName')
+        while name in parents and parents[name] not in above: above.append(parents[name]); name = parents[name][1].get('ParentName')
+        for n, path in walk(d, above, ''):
+            if 'lint-ok inherited-list' not in lines[n - 1]: yield n, path
+
+def parent_defs(root, texts):
+    """The named defs that the files need, from the mod and from the game beside it (as tools/rimworld-dir.sh finds it), and the names found in neither."""
+    parents = {d[1]['Name']: d for t in texts if 'Name="' in t for d in defs(t) if 'Name' in d[1]}
+    wanted = {n for t in texts for n in names(t, 'ParentName')} - set(parents)
+    places = [pathlib.Path(os.environ['RIMWORLD_DIR'])] if os.environ.get('RIMWORLD_DIR') else [q for d in [root.resolve(), *root.resolve().parents] for q in (d, d/'RimWorld')]
+    game = next((q for q in places if (q/'Data/Core/Defs').is_dir()), None)
+    while wanted and game:
+        more = {}
+        for path in sorted(game.glob('Data/*/Defs/**/*.xml'), key=lambda q: ('/Core/' not in q.as_posix(), q)):
+            text = path.read_text(encoding='utf-8-sig')
+            if names(text, 'Name') & wanted: more |= {d[1]['Name']: d for d in defs(text) if d[1].get('Name') in wanted - set(more)}
+            if wanted <= set(more): break
+        if not more: break
+        parents |= more; wanted = (wanted | {d[1]['ParentName'] for d in more.values() if 'ParentName' in d[1]}) - set(parents)
+    return parents, wanted
+
 # What the tick and the daily step may call without a guard: vanilla's own numbers, their clocks, and the lines of a slow day.
 UNGUARDED = {'ReportIdFailure', 'Mark', 'MarkRest', 'Stopwatch.StartNew', 'Faiths.TakeEffectMs', 'Peoples.TakeEffectMs', 'LWLog.Message'}
 
@@ -164,10 +218,15 @@ def selftest():
     event = '<HistoryEventDef><defName>{}</defName></HistoryEventDef>'.format
     if event_order([''.join(map(event, RELEASED_EVENTS + ['LW_New']))]): wrong.append('event-order: also names a new event at the end')
     if not event_order([''.join(map(event, RELEASED_EVENTS[:6] + ['LW_New'] + RELEASED_EVENTS[6:]))]): wrong.append('event-order: does not find a new event in the middle')
+    parents = {d[1]['Name']: d for d in defs(INHERIT_PARENT)}
+    if [path for _, path in appended(INHERIT_BAD, parents)] != ['<curve><points>']: wrong.append('inherited-list: does not find its bad example')
+    if [*appended(INHERIT_GOOD, parents)]: wrong.append('inherited-list: also names its good example')
+    if [*appended(INHERIT_BAD.replace('</A>', '</A><!-- lint-ok inherited-list: more of the same -->'), parents)]: wrong.append('inherited-list: does not read lint-ok')
+    if 'APPENDS' not in INHERIT: wrong.append('inherited-list: the message must say that the game appends')
     tick = 'public override void WorldComponentTick()\n{{\n{}\n}}\npublic void DailyStep()\n{{\nRun("a", () => A.DailyStep(this));\n}}'.format
     if list(unguarded(tick('Guard("b", static (c, _) => { if (B.Due()) B.Tick(c); }, ticks);\nif (ticks % 250 == 0) C.TickSafe(this);'))): wrong.append('unguarded: also names calls that go through the guard')
     if not list(unguarded(tick('Guard("b", static (c, _) => B.Tick(c), ticks);\nif (ticks % 250 == 0) C.Tick(this);'))): wrong.append('unguarded: does not find a call without the guard')
-    print('\n'.join(wrong) or f'lint-mod selftest: {len(RULES)} rules ok'); return bool(wrong)
+    print('\n'.join(wrong) or f'lint-mod selftest: {len(RULES) + 3} rules ok'); return bool(wrong)
 
 def main():
     if sys.argv[1:] == ['--selftest']: return selftest()
@@ -178,12 +237,20 @@ def main():
         files += 1
         for n, rule, repair, line in check(str(path), path.read_text(encoding='utf-8-sig')):
             found += 1; print(f'{path.relative_to(root)}:{n}: [{rule}] {line[:140]}\n    repair: {repair}')
+    defs_of = {}
     for path in sorted((root/'Mods/LivingWorld').rglob('*.xml')):
         if path.is_relative_to(root/KEYED): continue
         text = path.read_text(encoding='utf-8-sig')
-        try: xml.etree.ElementTree.fromstring(text.encode()); continue
+        try:
+            xml.etree.ElementTree.fromstring(text.encode())
+            if '<Defs' in text: defs_of[path] = text
+            continue
         except xml.etree.ElementTree.ParseError as e: why = e
         found += 1; print(f'{path.relative_to(root)}: [broken-xml] {why}\n    repair: the game drops the whole file. After a merge look for the marks <<<<<<< and >>>>>>>, keep the right side and delete the marks.')
+    parents, missing = parent_defs(root, defs_of.values())
+    for path, text in defs_of.items():
+        for n, where in appended(text, parents): found += 1; print(f'{path.relative_to(root)}:{n}: [inherited-list] {where}\n    repair: {INHERIT}')
+    if missing: print(f'lint-mod: not looked at for inherited lists, no game found beside the checkout (RIMWORLD_DIR): {", ".join(sorted(missing))}')
     if order := event_order([p.read_text(encoding='utf-8-sig') for p in sorted((root/EVENTS).rglob('*.xml'))]):
         found += 1; print(f'{EVENTS}: [event-order] {order}\n    repair: the game saves these events by position, so an old save would show wrong reasons for goodwill. Put a new HistoryEventDef behind the last one, never remove or move one.')
     for what in unguarded((root/COMPONENT).read_text(encoding='utf-8-sig')):

@@ -78,6 +78,7 @@ namespace LivingWorld.Testing
             AutoTest.Checks.Add(VisitorListFollows);
             AutoTest.Checks.Add(LostLeaderCounts);
             AutoTest.Checks.Add(LostLeader);
+            RegisterCoherence();
         }
 
         static partial void RegisterFactionNews();
@@ -752,6 +753,8 @@ namespace LivingWorld.Testing
             HExpect(c, o.source.Faction == h && o.target.Faction == hEnemy && o.target == hTarget, "the offer's towns do not belong to the hirer and the enemy");
             HExpect(c, source.garrison >= 120f && Mathf.Abs(o.strength - Tuning.T.hireShare * source.garrison) < 0.01f, $"strength {o.strength:F1} is not {Tuning.T.hireShare} of the source's garrison {source.garrison:F1}");
             HExpect(c, o.price % 50 == 0 && o.price >= Tuning.T.hireMinPrice, $"price {o.price}");
+            string told = HiredBands.Describe(o);
+            HExpect(c, told.Contains(BandSize.Word(o.strength)) && !told.Contains("strength"), $"the hire does not tell the band's strength ({o.strength:F0}) in words: '{told}'");
             HExpect(c, o.acceptChance >= 0.2f && o.acceptChance <= 0.95f && o.etaTicks > 0, $"acceptance {o.acceptChance:F2}, eta {o.etaTicks}");
             FactionState hs = hComp.StateFor(h);
             float att = o.strength * hs.TraitFactor(t => t.militarization) * KnowHow.BattleFactor(h);
@@ -955,7 +958,7 @@ namespace LivingWorld.Testing
             k = SendHire(c, h, hTarget, out envoy);
             if (k == null) return;
             LifeOf(hComp.StateFor(h).settlements.First(s => s.Settlement.ID == k.sourceId).Settlement).garrison = 300f;
-            LivingWorldMod.Stored.maxParties = WorldParty.All.Count;
+            LivingWorldMod.Stored.maxParties = 0;
             PlayerDiplomacy.Answer(envoy);
             LivingWorldMod.Stored.maxParties = hSet.maxParties;
             string back = "LW_Hire_YesPartial".Translate((k.quotedPrice - k.netFee).Named("BACK")).Resolve();
@@ -1272,7 +1275,7 @@ namespace LivingWorld.Testing
             if (instant)
             {
                 // No room on the map for a band: the fight is at once, inside the answer.
-                LivingWorldMod.Stored.maxParties = WorldParty.All.Count;
+                LivingWorldMod.Stored.maxParties = 0;
                 PlayerDiplomacy.Answer(envoy);
                 LivingWorldMod.Stored.maxParties = hSet.maxParties;
                 HExpect(c, k.bandId < 0 && WorldParty.All.All(p => p.recordId != k.id || p == envoy), "an instant fight left a band on the map");
@@ -2359,6 +2362,13 @@ namespace LivingWorld.Testing
                 if (!w.Active || !w.Involves(aB.loadID)) continue;
                 Faction e = hComp.FactionById(w.Other(aB.loadID));
                 if (e == null || !Diplomacy.Diplomatic(e) || !aB.HostileTo(e)) continue;
+                all.Add(e.Name);
+                if (!e.HostileTo(Faction.OfPlayer)) grudged.Add(e.Name);
+            }
+            // Enemies by birth fight without a war record and follow the wars.
+            foreach (Faction e in hComp.factionStates.Select(s => s.faction))
+            {
+                if (e == null || e == aB || !Diplomacy.Diplomatic(e) || !FactionState.IsSimulated(e) || !Diplomacy.BornEnemy(aB, e) || !aB.HostileTo(e) || Diplomacy.ActiveWar(hComp, aB, e) != null) continue;
                 all.Add(e.Name);
                 if (!e.HostileTo(Faction.OfPlayer)) grudged.Add(e.Name);
             }
@@ -4881,7 +4891,8 @@ namespace LivingWorld.Testing
             Figure rider = Figures.FindFor(origin.ID, FigureRole.Warlord);
             if (rider == null)
             {
-                Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(origin.Faction.RandomPawnKind(), origin.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(origin.Faction.RandomPawnKind(), origin.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                    fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
                 Find.WorldPawns.PassToWorld(p);
                 rider = Figures.Register(p, FigureRole.Warlord, origin);
                 rRiderTemp = rider != null;
@@ -5424,7 +5435,8 @@ namespace LivingWorld.Testing
                 return x != null && y != null && !x.defeated && !y.defeated && x.HostileTo(y);
             }
             // The pair's past ends go too: the redeclare window must only see the case's own war.
-            int wars = comp.wars.RemoveAll(w => w.Between(a.loadID, b.loadID) || (w.Active && !(reconciles && Fought(w))));
+            int wars = comp.wars.RemoveAll(w => w.Between(a.loadID, b.loadID) || (w.Active && !(reconciles && Fought(w)))
+                || (!w.Active && (w.Involves(a.loadID) || w.Involves(b.loadID)))); // nor a people's rest after a faded-out war
             int camps = 0, marches = 0;
             foreach (WorldParty p in WorldParty.All)
             {
@@ -5727,10 +5739,16 @@ namespace LivingWorld.Testing
             return box is int n ? n : 0;
         }
 
-        /// <summary>Sweep until the war ends or the attempts run out (one war ends per daily step).</summary>
+        /// <summary>Sweep until the war ends or the attempts run out (one war ends per daily step); a people's rest after an ended war (<c>warStalemateRestDays</c>) passes before each.</summary>
         private static void SweepUntil(LivingWorldComponent comp, War w, int attempts)
         {
-            for (int i = 0; i < attempts && w.Active; i++) Diplomacy.StalematePeace(comp);
+            long rested = SimClock.Now - (long)(TuningDays("warStalemateRestDays") + 1) * GenDate.TicksPerDay;
+            for (int i = 0; i < attempts && w.Active; i++)
+            {
+                foreach (War x in comp.wars)
+                    if (Diplomacy.FadedOut(x, TuningDays("warStalemateDays")) && x.endTicks > rested) x.endTicks = (int)rested;
+                Diplomacy.StalematePeace(comp);
+            }
         }
 
         /// <summary>A permanent-enemy war can never be peaced and must not block the wars behind it: the younger stalemate ends.

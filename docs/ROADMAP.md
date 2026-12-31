@@ -3,6 +3,16 @@
 Features and their order can change. Each one has to come up often enough to matter, run smoothly
 and keep old saves working. There are no dates.
 
+## In 0.21
+
+- **0.21 · [Attacks on towns](guide/wars.md#attacks-by-animals-insects-and-mechanoids).** Animals, insects or
+  mechanoids attack towns near you, once or twice a year. You can hurry there and help against animals. Such an attack
+  can hurt a town but never destroys it. You choose how often it happens, or turn it off.
+  Idea by Chris_::;[NOR]. Thank you!
+- **0.21 · [The Reeve](guide/trade.md#the-reeve).** A storyteller who watches your ties with the towns around you.
+  The better they are, the more traders and visitors come. A war between neighbours takes some of that away. The dangers
+  are Cassandra's. It was planned as 0.20, which was not released on its own.
+
 ## In 0.19
 
 - **0.19.1 · Strength in words.** Letters and the world map say how strong a band is in words, not in raid points.
@@ -56,12 +66,6 @@ See the [changelog](../CHANGELOG.md) for all versions.
 
 This is a draft of what comes next. Anything here can change, move or be dropped if it does not work well in play.
 
-- **0.20 · The Reeve.** A new storyteller who watches your ties with the towns around you. The better they are, the
-  more traders and visitors come. A war nearby takes some of that away. The dangers are Cassandra's.
-- **0.21 · Attacks on towns.** Animals, insects or mechanoids can attack towns near you, once or twice a year. You can
-  hurry there and help. Such an attack can hurt a town but never destroys it. You choose how often it happens, or turn
-  it off.
-  Idea by Chris_::;[NOR]. Thank you!
 - **0.22 · Why did that happen?** A "Why?" button on news, wars and fallen towns shows what led to them, and says so
   when the reason was not recorded. After the credits, read what became of the world in the years without you.
   When a people splits in two, choose a side.
@@ -86,7 +90,7 @@ None of these is scheduled.
 - **More ways to ask for help.** A besieged town could ask for food or a town that had a bad season
   could ask you to shelter its people.
 - **Treaties.** Peace terms you can read, ceasefires that expire or break, demands before a war.
-- **Storytellers.** More storyteller incidents that take account of the towns around your colony.
+- **Storyteller incidents.** More of them take account of the towns around your colony.
 - **Expansion stories.** More stories for Royalty title holders, Ideology schisms and the aftermath of an outbreak.
 - **Caravan robbery.** Let robberies on the road change how factions feel about each other.
 - **A crown for a colonist.** A friendly ruling house without an heir could ask one of your colonists to take the

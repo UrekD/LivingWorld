@@ -2788,7 +2788,7 @@ namespace LivingWorld.Testing
                     Find.LetterStack.RemoveLetter(ignored);
                     Expect(c, ignored.answered && Demands.ColonySilver(colony) == stores && Math.Abs(life.garrison - garrison) < 0.01f && r.protectedUntilTick == FactionState.Never, "a threat letter that left unanswered charged or changed something");
                 }
-                stored.maxParties = WorldParty.All.Count;
+                stored.maxParties = 0;
                 r.lastThreatLetterTick = FactionState.Never;
                 int open = ThreatLetters(r).Count;
                 Battle.TestNoFall = true;

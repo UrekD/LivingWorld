@@ -13,7 +13,7 @@ internal static partial class UpgradeChecks
 {
     private const int Never = -1073741824;
     private static Dictionary<string, string> input, beforeSave;
-    private static int expectedStarts, generated, stories, firstTicks, comparisons;
+    private static int expectedStarts, generated, stories, firstTicks, comparisons, saves;
     private static bool observeTick, loadedAgain, writePending, legacyNoLetterKey;
     private static int inputTick, resumeTick;
 
@@ -45,6 +45,7 @@ internal static partial class UpgradeChecks
         });
         AutoTest.BeforeSave.Add(() =>
         {
+            saves++;
             CheckStarts("before-save");
             beforeSave = HistorySnapshot();
             var c = LivingWorldComponent.Instance;
@@ -64,8 +65,9 @@ internal static partial class UpgradeChecks
         });
         AutoTest.Checks.Add(() =>
         {
-            Case("history-coverage", comparisons == 2 && firstTicks == 2 && loadedAgain && !observeTick,
-                $"comparisons={comparisons} first ticks={firstTicks} (2 and 2 expected).{(comparisons == 2 && firstTicks < 2 ? " No first-entry and first-exit line after the reload means the runtime lost this test's own hook on WorldComponentTick (it happens on the L40): the save is not at fault, run this case again. With both lines there the component really did not tick" : "")}");
+            int loads = saves + 1; // the input, and every save of the run again: with 20 days the upgrade plan saves twice
+            Case("history-coverage", comparisons == loads && firstTicks == loads && loadedAgain && !observeTick,
+                $"comparisons={comparisons} first ticks={firstTicks} ({loads} and {loads} expected).{(comparisons == loads && firstTicks < loads ? " No first-entry and first-exit line after the reload means the runtime lost this test's own hook on WorldComponentTick (it happens on the L40): the save is not at fault, run this case again. With both lines there the component really did not tick" : "")}");
             CheckStarts("end");
             // Assert the first-run letter only at the end of the run: generation can finish after the first tick.
             Case("first-run-letter-end", !legacyNoLetterKey || !LivingWorldComponent.Instance.firstRunLetterSent,

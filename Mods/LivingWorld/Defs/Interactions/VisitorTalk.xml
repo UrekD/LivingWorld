@@ -126,9 +126,9 @@
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">
     <defName>LW_VisitorNewsSick</defName>
-    <label>news of sickness</label>
+    <label>news of plague</label>
     <logRulesInitiator><rulesStrings>
-      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] about the sickness back home.</li>
+      <li>r_logentry->[INITIATOR_nameDef] told [RECIPIENT_nameDef] about the plague back home.</li>
     </rulesStrings></logRulesInitiator>
   </InteractionDef>
   <InteractionDef ParentName="LW_VisitorNewsBase">

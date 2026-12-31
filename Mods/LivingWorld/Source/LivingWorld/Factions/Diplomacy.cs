@@ -142,16 +142,24 @@ namespace LivingWorld
             comp.warsSeeded = true;
         }
 
-        /// <summary>A war that never fought ends in peace after <c>warStalemateDays</c> bloodless days, oldest first.</summary>
+        /// <summary>A war that never fought ends in peace after <c>warStalemateDays</c> bloodless days, oldest first. A people that ended one this way lets
+        /// <c>warStalemateRestDays</c> pass before the next, so a feud-ridden people does not make peace day after day.</summary>
         internal static void StalematePeace(LivingWorldComponent comp)
         {
             if (SimClock.InHistory || Tuning.Inert || Tuning.T == null || !LivingWorldMod.Settings.simulateDiplomacy) return;
             int days = Tuning.T.warStalemateDays;
             if (days <= 0) return;
             List<War> stale = new List<War>();
+            var rested = new HashSet<int>();
+            foreach (War w in comp.wars)
+                if (FadedOut(w, days) && (long)SimClock.Now - w.endTicks < (long)Tuning.T.warStalemateRestDays * GenDate.TicksPerDay)
+                {
+                    rested.Add(w.factionA);
+                    rested.Add(w.factionB);
+                }
             foreach (War w in comp.wars)
             {
-                if (!w.Active || w.battles != 0) continue;
+                if (!w.Active || w.battles != 0 || rested.Contains(w.factionA) || rested.Contains(w.factionB)) continue;
                 if ((long)SimClock.Now - w.startTicks < (long)days * GenDate.TicksPerDay) continue;
                 Faction a = comp.FactionById(w.factionA), b = comp.FactionById(w.factionB);
                 if (a == null || b == null || a.IsPlayer || b.IsPlayer) continue;
@@ -173,6 +181,9 @@ namespace LivingWorld
                 if (!w.Active) return;
             }
         }
+
+        /// <summary>The war is over, and nobody had fought in it for as long as a bloodless war lasts.</summary>
+        internal static bool FadedOut(War w, int days) => w.ended && w.battles == 0 && (long)w.endTicks - w.startTicks >= (long)days * GenDate.TicksPerDay;
 
         /// <summary>The colony has a paid band or an open bounty that rests on this war.</summary>
         private static bool ColonyDeal(LivingWorldComponent comp, War w) =>

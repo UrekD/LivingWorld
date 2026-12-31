@@ -53,7 +53,7 @@
   <LW_Settings_FaithSpread>Your ideoligion spreads</LW_Settings_FaithSpread>
   <LW_Settings_FaithSpreadDesc>Anyone you convert to your main ideoligion and send home wins a few people over there for a season. So does a colonist who settles in a town. A village turns more easily than a city, and people listen more to someone they know. Rulers of another faith may forbid it and like you a little less. The town's tab shows how far it has come. Needs Ideology (and not classic mode) and "Faiths spread between towns". The data stays when this is switched off.</LW_Settings_FaithSpreadDesc>
   <LW_Settings_Xenotypes>Peoples of the towns</LW_Settings_Xenotypes>
-  <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Waste brought to a town's land costs it food and makes sickness more likely. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
+  <LW_Settings_XenotypesDesc>Every town has a mix of xenotypes, seeded from what its faction's people are and its neighbours. Neighbours, trade, conquest and settlers move it. Raiders, guards, traders and visitors from a town are its people, at the same raid strength. Waste brought to a town's land costs it food and makes plague more likely. Needs Biotech; the data stays when this is switched off.</LW_Settings_XenotypesDesc>
   <LW_Settings_Roads>Roads</LW_Settings_Roads>
   <LW_Settings_RoadsDesc>Towns that trade a lot build roads between them (neglected roads can decay if builders or endpoints disappear or turn hostile), and your caravans can build roads. A road joins your colony to the towns along it: their merchants and visitors come more often and think better of you. Built roads stay when this is switched off.</LW_Settings_RoadsDesc>
   <LW_Settings_RoadContracts>Road contracts</LW_Settings_RoadContracts>
@@ -173,6 +173,9 @@
   <LW_Faction_Treasury>Treasury: {0} silver</LW_Faction_Treasury>
   <LW_Faction_CourtSpend>The court spends what it does not need.</LW_Faction_CourtSpend>
   <LW_Faction_Borders>Borders: {0}</LW_Faction_Borders>
+  <!-- When not even the first name fits; the tooltip names them all -->
+  <LW_Faction_BordersCount>Borders: {0} factions</LW_Faction_BordersCount>
+  <LW_Faction_BordersCount_One>Borders: 1 faction</LW_Faction_BordersCount_One>
   <LW_Faction_BordersNone>Borders: none</LW_Faction_BordersNone>
   <LW_Faction_AtPeace>At peace with its neighbours.</LW_Faction_AtPeace>
   <LW_Faction_BornEnemyFight>Fought an enemy by birth within the last year.</LW_Faction_BornEnemyFight>
@@ -191,7 +194,7 @@
 
   <!-- Inspect -->
   <LW_Inspect_Settlement>{0} of {1} people, {2}</LW_Inspect_Settlement>
-  <LW_Pollution_Inspect>Polluted land: {LOSS}% less food, and sickness comes more easily.</LW_Pollution_Inspect>
+  <LW_Pollution_Inspect>Polluted land: {LOSS}% less food, and plague comes more easily.</LW_Pollution_Inspect>
   <LW_PlaguePollution>Plague sweeps through {SETTLEMENT} of {FACTION}, whose land has been polluted; {COUNT} people die.</LW_PlaguePollution>
   <LW_Inspect_Territory>Territory: {0} tiles</LW_Inspect_Territory>
   <LW_Inspect_Territory_One>Territory: {0} tile</LW_Inspect_Territory_One>
@@ -209,7 +212,7 @@
   <LW_Inspect_Scarred>Scarred by an attack {0} days ago</LW_Inspect_Scarred>
   <LW_Inspect_Scarred_One>Scarred by an attack {0} day ago</LW_Inspect_Scarred_One>
   <LW_Inspect_Scarred_Today>Scarred by an attack today</LW_Inspect_Scarred_Today>
-  <LW_Inspect_Defenders>Would defend with: {0}{1}</LW_Inspect_Defenders>
+  <LW_Inspect_Defenders>You would face: {0}{1}</LW_Inspect_Defenders>
   <LW_Inspect_Defenders_Handful>a handful</LW_Inspect_Defenders_Handful>
   <LW_Inspect_Defenders_Company>a company</LW_Inspect_Defenders_Company>
   <LW_Inspect_Defenders_Strong>a strong garrison</LW_Inspect_Defenders_Strong>
@@ -309,7 +312,7 @@
   <LW_Party_Somewhere>somewhere</LW_Party_Somewhere>
   <LW_Figure_FarAway>an unknown place far from any town</LW_Figure_FarAway>
   <LW_Party_Strength>Strength: {0}</LW_Party_Strength>
-  <!-- How strong a band on the road is (Parties/BandSize.cs), the same words in every text about one. Each must fit "They are …", "war band (…)" and "Strength: …". -->
+  <!-- How strong a band on the road, for hire or sent as aid is (Parties/BandSize.cs), the same words in every text about one. Each must fit "They are …", "war band (…)", "Strength: …" and "up to …". -->
   <LW_BandSize_OneOrTwo>one or two people</LW_BandSize_OneOrTwo>
   <LW_BandSize_Handful>a handful of people</LW_BandSize_Handful>
   <LW_BandSize_Strong>a strong band</LW_BandSize_Strong>
@@ -340,7 +343,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_WarBandTurnedBack>{0} turned back.</LW_WarBandTurnedBack>
   <LW_WarBandHeldBack>{BAND} reached {COLONY} but did not attack, and turned back.</LW_WarBandHeldBack>
   <LW_MerchantsOnTheWay>A trade caravan from {ORIGIN} ({FACTION}) is on its way to {COLONY}. It will arrive in about {ETA}. Kind of trader: {KIND}.</LW_MerchantsOnTheWay>
-  <LW_MilAid_From>from {TOWN} ({TILES} tiles), strength up to {POINTS}</LW_MilAid_From>
+  <LW_MilAid_From>from {TOWN} ({TILES} tiles), up to {POINTS}</LW_MilAid_From>
   <LW_MilAid_NoTownInReach>No town within {TILES} tiles can send fighters</LW_MilAid_NoTownInReach>
   <LW_MilAid_TooWeak>{TOWN} can spare a strength of only {POINTS}; {MIN} is needed</LW_MilAid_TooWeak>
   <LW_MilAid_NoWayOnFoot>{FACTION} cannot reach {COLONY} on foot.</LW_MilAid_NoWayOnFoot>
@@ -610,6 +613,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_RaidCost_NoWeaker>{ORIGIN} lost {LOST} of its garrison strength in the raid and has {NOW} left.</LW_RaidCost_NoWeaker>
   <!-- Said by a visitor on arrival, once for each deed: {TELLER} the visitor, {HOME} their town, {GOOD} "medicine". -->
   <LW_Thanks_Siege>{TELLER} from {HOME}: "You broke the siege of our town. Thank you."</LW_Thanks_Siege>
+  <LW_Thanks_Threat>{TELLER} from {HOME}: "You came and fought for our town. Thank you."</LW_Thanks_Threat>
   <LW_Thanks_Goods>{TELLER} from {HOME}: "You sent us {GOOD} when we asked for help. Thank you."</LW_Thanks_Goods>
   <LW_Thanks_Help>{TELLER} from {HOME}: "You helped us when we asked. Thank you."</LW_Thanks_Help>
   <LW_Thanks_Freed>{TELLER} from {HOME}: "You held one of ours and let them go home. Thank you."</LW_Thanks_Freed>
@@ -873,7 +877,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Abroad_SetOut>{PAWN_nameDef} sets out for {TOWN}, about {ETA} away.</LW_Abroad_SetOut>
   <LW_Abroad_Arrived>{PAWN_nameDef} reached {TOWN} and will stay {DAYS} days.</LW_Abroad_Arrived>
   <LW_Abroad_TurnedBack>{PAWN_nameDef} turned back: {TOWN} is gone, has changed hands or is no longer friendly.</LW_Abroad_TurnedBack>
-  <LW_Abroad_GatesShut>{PAWN_nameDef} turned back: {TOWN} has shut its gates against sickness.</LW_Abroad_GatesShut>
+  <LW_Abroad_GatesShut>{PAWN_nameDef} turned back: {TOWN} has shut its gates against plague.</LW_Abroad_GatesShut>
   <LW_Abroad_WayBlocked>{PAWN_nameDef} turned back: the way to {TOWN} is blocked.</LW_Abroad_WayBlocked>
   <LW_Abroad_Held>{PAWN_nameDef} cannot leave {TOWN} until the gates open, in about {DAYS}.</LW_Abroad_Held>
   <LW_Abroad_CutShort>{PAWN_nameDef} had to leave {TOWN} early: the town is gone, has changed hands or is no longer friendly.</LW_Abroad_CutShort>
@@ -890,9 +894,11 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Deed_Learned>studied {1} at {0}</LW_Deed_Learned>
   <LW_Deed_Homeguard>came home to defend {0}, and it held</LW_Deed_Homeguard>
   <LW_Deed_HomeguardLost>came home to defend {0}, and saw it fall</LW_Deed_HomeguardLost>
+  <LW_Deed_HomeguardThreatLost>came home to defend {0}, and saw it lose the fight</LW_Deed_HomeguardThreatLost>
   <LW_Deed_HomeguardFell>fell defending {0}, home</LW_Deed_HomeguardFell>
   <LW_CallHome_Label>{PAWN_nameDef} is called home</LW_CallHome_Label>
   <LW_CallHome_Text>{FACTION}'s war band {STATE} {TOWN}, where {PAWN_nameDef} grew up. {PAWN_pronoun} asks to go and defend it.\n\nThe walk takes about {WALK}; the attack comes in about {STORM}. While {PAWN_pronoun} is there, the town's defence is stronger (+{BONUS}). {PAWN_pronoun} may come back hurt, or not at all.\n\nKept here, {PAWN_pronoun} will resent it for a season.</LW_CallHome_Text>
+  <LW_CallHome_ThreatText>{ATTACKERS} have been seen near {TOWN}, where {PAWN_nameDef} grew up. {PAWN_pronoun} asks to go and defend it.\n\nThe walk takes about {WALK}; the attack comes in about {STORM}. While {PAWN_pronoun} is there, the town's defence is stronger (+{BONUS}). {PAWN_pronoun} may come back hurt, or not at all.\n\nKept here, {PAWN_pronoun} will resent it for a season.</LW_CallHome_ThreatText>
   <LW_CallHome_Marching>is marching on</LW_CallHome_Marching>
   <LW_CallHome_Camped>is camped before</LW_CallHome_Camped>
   <LW_CallHome_Go>Let {0} go</LW_CallHome_Go>
@@ -907,12 +913,17 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_CallHome_FellText>{PAWN_nameDef} fought for {TOWN}, but {ATTACKER} took the walls.</LW_CallHome_FellText>
   <LW_CallHome_HeldUnknownText>{PAWN_nameDef} stood on the walls of {TOWN}, and the attack was beaten back.</LW_CallHome_HeldUnknownText>
   <LW_CallHome_FellUnknownText>{PAWN_nameDef} fought for {TOWN}, but the town fell.</LW_CallHome_FellUnknownText>
+  <LW_CallHome_ThreatLostLabel>{0} lost the fight</LW_CallHome_ThreatLostLabel>
+  <LW_CallHome_ThreatLostText>{PAWN_nameDef} fought for {TOWN}, but {ATTACKER} broke through. The town still stands.</LW_CallHome_ThreatLostText>
+  <LW_CallHome_ThreatLostUnknownText>{PAWN_nameDef} fought for {TOWN}, but the attackers broke through. The town still stands.</LW_CallHome_ThreatLostUnknownText>
   <LW_CallHome_UnknownAttackers>the attackers</LW_CallHome_UnknownAttackers>
   <LW_CallHome_Unhurt>\n\n{PAWN_pronoun} is coming home unhurt.</LW_CallHome_Unhurt>
   <LW_CallHome_Wounded>\n\n{PAWN_pronoun} is coming home wounded.</LW_CallHome_Wounded>
   <LW_CallHome_Killed>\n\n{PAWN_nameDef} did not survive. {PAWN_possessive} body is being brought home.</LW_CallHome_Killed>
   <LW_CallHome_TownInvalid>{PAWN_nameDef} turned back: {TOWN} is gone, has changed hands or is no longer friendly.</LW_CallHome_TownInvalid>
   <LW_CallHome_BandUnavailable>{PAWN_nameDef} turned back: the war band no longer marches on {TOWN}.</LW_CallHome_BandUnavailable>
+  <LW_CallHome_ThreatGone>{PAWN_nameDef} turned back. The threat to {TOWN} is over.</LW_CallHome_ThreatGone>
+  <LW_CallHome_ThreatBegun>{PAWN_nameDef} turned back. The fight for {TOWN} had begun before {PAWN_pronoun} got there.</LW_CallHome_ThreatBegun>
   <LW_CallHome_TimeUp>{PAWN_nameDef} could not wait at {TOWN} any longer and is walking home before the attack.</LW_CallHome_TimeUp>
   <LW_Envoy_Mission_PlayerMercenary>Taking a fighter of yours to {0}.</LW_Envoy_Mission_PlayerMercenary>
   <LW_Dipl_MissionShort_PlayerMercenary>mercenary contract</LW_Dipl_MissionShort_PlayerMercenary>
@@ -1065,14 +1076,15 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Hire_NotAtWar>{0} are not at war with {1}</LW_Hire_NotAtWar>
   <LW_Hire_NoTarget>{0} have no town of theirs that a band can march on now</LW_Hire_NoTarget>
   <LW_Hire_TargetProtected>{0} cannot be marched on now: a map or a quest of its own holds it</LW_Hire_TargetProtected>
-  <LW_Hire_NoSource>{0} have no town within {2} tiles of {1} that can spare a war band of strength 120</LW_Hire_NoSource>
+  <LW_Hire_NoSource>{0} have no town within {2} tiles of {1} that can spare a war band</LW_Hire_NoSource>
   <LW_Hire_CapHirer>{0} already have a hire under way for you</LW_Hire_CapHirer>
   <LW_Hire_CapTotal>You already have {0} hires under way, the most at once</LW_Hire_CapTotal>
   <LW_Hire_Why_Disabled>hiring war bands is switched off</LW_Hire_Why_Disabled>
   <LW_Hire_Why_HirerHostile>{0} have turned against your colony</LW_Hire_Why_HirerHostile>
   <LW_Hire_Why_EnemyPeace>{1} are no longer enemies of your colony</LW_Hire_Why_EnemyPeace>
   <LW_Hire_Why_Peace>{0} and {1} are no longer at war</LW_Hire_Why_Peace>
-  <LW_Hire_Why_TargetShut>{2} has shut its gates against sickness</LW_Hire_Why_TargetShut>
+  <LW_Hire_Why_TargetShut>{2} has shut its gates against plague</LW_Hire_Why_TargetShut>
+  <LW_Hire_Why_TargetThreat>animals, insects or mechanoids are fighting at {2}</LW_Hire_Why_TargetThreat>
   <LW_Hire_Why_TargetGone>{2} is gone</LW_Hire_Why_TargetGone>
   <LW_Hire_Why_TargetHands>{2} has changed hands and is no longer {1}'s</LW_Hire_Why_TargetHands>
   <LW_Hire_Why_TargetProtected>{2} is tied up in a fight or a quest of its own</LW_Hire_Why_TargetProtected>
@@ -1115,15 +1127,15 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Hire_Inspect>Paid by {0} to attack {1}</LW_Hire_Inspect>
   <LW_Hire_Gizmo>Hire a war band</LW_Hire_Gizmo>
   <LW_Hire_GizmoDesc>Pay a faction that is not your enemy, and is already at war with the people of {0}, to send one of its towns' war bands against this town. You see the price, the strength and the odds before you pay.</LW_Hire_GizmoDesc>
-  <LW_Hire_MenuOption>{0}: a war band of strength {1} from {2}, {3} silver</LW_Hire_MenuOption>
+  <LW_Hire_MenuOption>{0}: {1} from {2}, {3} silver</LW_Hire_MenuOption>
   <LW_Hire_MenuCannot>{0}: {1}</LW_Hire_MenuCannot>
   <LW_Hire_MenuNone>No faction that is not your enemy is at war with {0}.</LW_Hire_MenuNone>
-  <LW_Hire_Details>{0} would send a war band of strength {1} from {2} against {3} of {4} for {5} silver. Odds that the band wins: {6}. About {7} until it reaches the town. Chance they agree, as things stand: {8}. Strength is fighting power, not a number of people.</LW_Hire_Details>
+  <LW_Hire_Details>{0} would send a war band ({1}) from {2} against {3} of {4} for {5} silver. Odds that the band wins: {6}. About {7} until it reaches the town. Chance they agree, as things stand: {8}.</LW_Hire_Details>
   <LW_Hire_ConfirmRules>The silver goes with an envoy to the source town. If they refuse, or the deal no longer applies when the envoy arrives, the envoy brings it home. If the band is called off before it fights, {0}% of the fee they kept comes back once, by drop pod.</LW_Hire_ConfirmRules>
   <LW_Hire_OddsLikely>likely ({0})</LW_Hire_OddsLikely>
   <LW_Hire_OddsEven>even ({0})</LW_Hire_OddsEven>
   <LW_Hire_OddsUnlikely>unlikely ({0})</LW_Hire_OddsUnlikely>
-  <LW_Hire_Option>Hire a war band against {0}: strength {1} from {2} against {3}, {4} silver</LW_Hire_Option>
+  <LW_Hire_Option>Hire a war band against {0}: {1} from {2} against {3}, {4} silver</LW_Hire_Option>
   <LW_Hire_NoneLabel>Hire a war band against {0}</LW_Hire_NoneLabel>
   <LW_Hire_NoneDesc>They fight this enemy, but they cannot send a band against it now.</LW_Hire_NoneDesc>
   <LW_FeudWarning>{TELLER_nameDef} warns of a feud. {AVENGER} of {HOME} has sworn to kill {SLAYER}.</LW_FeudWarning>
@@ -1152,6 +1164,9 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_RansomAccept>Accept {0} silver</LW_RansomAccept>
   <LW_RansomGone>The prisoner is no longer yours to give</LW_RansomGone>
   <LW_Grudge_PrisonerDied>{0} died as their prisoner</LW_Grudge_PrisonerDied>
+  <LW_Farewell_Friend>{WARDEN} saw {NAME} off as a friend.</LW_Farewell_Friend>
+  <LW_Farewell_LetGo>{WARDEN} let {NAME} go.</LW_Farewell_LetGo>
+  <LW_Farewell_Grudge>{WARDEN} saw {NAME} off, but they left with a grudge.</LW_Farewell_Grudge>
   <LW_HostageKind_Warlord>warlord of {0}</LW_HostageKind_Warlord>
   <LW_HostageKind_Ruler>ruler of {0}</LW_HostageKind_Ruler>
   <LW_HostageKind_RulerKin>kin of the ruler of {0}</LW_HostageKind_RulerKin>
@@ -1472,7 +1487,12 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_SiegeState_Marching>marching, arrives in about {ETA}</LW_SiegeState_Marching>
   <LW_SiegeState_MarchingWindow>marching, arrives in about {ETA} and camps about {HOURS} hours</LW_SiegeState_MarchingWindow>
   <LW_SiegeState_Camped>storms in {ETA}</LW_SiegeState_Camped>
+  <!-- The same three with no time left (the camp's next step does it). -->
+  <LW_SiegeState_CampedNow>storms at any moment</LW_SiegeState_CampedNow>
+  <LW_SiegeState_WaitingNow>ready to storm, but not while your people are at {TOWN}</LW_SiegeState_WaitingNow>
+  <LW_SiegeState_WaitingThreatNow>waits for the fighting at {TOWN} to end, then storms</LW_SiegeState_WaitingThreatNow>
   <LW_SiegeState_Waiting>storms in {ETA}, but not while your people are at {TOWN}</LW_SiegeState_Waiting>
+  <LW_SiegeState_WaitingThreat>waits for the fighting at {TOWN} to end, storms in about {ETA}</LW_SiegeState_WaitingThreat>
   <LW_SiegeState_Overdue>overdue: storms the moment your people leave {TOWN} (gives up in about {GIVEUP})</LW_SiegeState_Overdue>
   <LW_SiegeState_Fighting>fighting your caravan</LW_SiegeState_Fighting>
   <LW_SiegeState_ChangedOff>{TOWN} has changed hands: the camp is called off (the band reinforces its own town or goes home)</LW_SiegeState_ChangedOff>
@@ -1510,6 +1530,7 @@ You can prepare your defenses, or meet them on the way.</LW_RaidingPartySpottedT
   <LW_Siege_Holds>The war band of {0} before {1} holds with {2} of its strength left. It storms the town in {3}.</LW_Siege_Holds>
   <LW_Siege_GaveUp>The war band of {0} gives up its siege of {1} and goes home.</LW_Siege_GaveUp>
   <LW_Deed_BrokeSiege>broke the siege of {0}</LW_Deed_BrokeSiege>
+  <LW_Deed_SavedTown>helped to defend {0}</LW_Deed_SavedTown>
 
   <!-- Reclaim wars -->
   <LW_Settings_ReclaimWars>Wars to take back lost towns</LW_Settings_ReclaimWars>

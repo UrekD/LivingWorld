@@ -44,10 +44,10 @@ internal static class AuditXChecks
             }
             if (fighter == null || !home.mapPawns.FreeAdultColonistsSpawned.Any(pawn => pawn != fighter))
                 return new[] { "X1 SKIP no eligible traveler and spare adult" };
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
                 s.worldParties = i != 0;
-                s.maxParties = i == 0 ? 100 : i == 1 ? 0 : WorldParty.All.Count;
+                s.maxParties = i == 0 ? 100 : 0;
                 var hired = Mercenaries.Hire(fighter, a.Settlement.Faction, a.Settlement, 250);
                 if (hired != null)
                 {

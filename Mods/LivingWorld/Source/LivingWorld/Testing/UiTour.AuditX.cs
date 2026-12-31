@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
@@ -106,11 +107,13 @@ public static partial class UiTour
             {
                 if (drawn == null) { nextFrame = AfterDraw; return; }
                 // Ordinary traffic can arrive between opening the letter and its first repaint.
-                settings.maxParties = WorldParty.All.Count + 1;
-                var last = WorldParty.Launch(LWPartyDefOf.LW_Visitors, town.Faction, town, home.Parent);
+                // The colony's own trips are refused at a multiple of the setting (PartyBudget.PlayerCap), so that is filled.
+                settings.maxParties = WorldParty.All.Count / PartyBudget.PlayerCapFactor + 1;
+                var fill = new List<WorldParty>();
                 try
                 {
-                    if (WorldParty.All.Count != settings.maxParties) throw new InvalidOperationException("X1 last slot not filled");
+                    while (PartyBudget.RoomForPlayer) fill.Add(WorldParty.Launch(LWPartyDefOf.LW_Visitors, town.Faction, town, home.Parent));
+                    if (fill.Count == 0 || WorldParty.All.Count != PartyBudget.PlayerCap(settings.maxParties)) throw new InvalidOperationException("X1 last slot not filled");
                     drawn.action();
                     if (call.answered || !pawn.Spawned || !Find.LetterStack.LettersListForReading.Contains(call))
                         throw new InvalidOperationException("X1 stale choice consumed guard");
@@ -118,7 +121,7 @@ public static partial class UiTour
                     call.OpenLetter();
                     if (!call.Choices.First().disabled) throw new InvalidOperationException("X1 full cap offered guard");
                 }
-                finally { last.Disband(); }
+                finally { foreach (var party in fill) party.Disband(); }
                 if (Abroad.CannotGo(call) is string reason) throw new InvalidOperationException("X1 retry blocked " + reason);
                 drawn.action();
                 trip = WorldParty.All.Single(p => p.Passengers.Contains(pawn));

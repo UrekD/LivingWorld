@@ -104,6 +104,25 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The threatened towns marked in the last pass, for the tour.</summary>
+        internal static int ThreatMarks { get; private set; }
+
+        /// <summary>A claw mark over every threatened town that is shown (<see cref="ThreatNews.Shown"/>), like the gates whatever the player's style; what it means is in its tooltip, and a click goes through it.</summary>
+        private static void DrawThreats(PlanetLayer layer)
+        {
+            ThreatMarks = 0;
+            foreach ((TownThreat r, CompSettlementLife life) in ThreatNews.ShownNow())
+            {
+                Settlement town = life.Settlement;
+                if (!Invitations.TryTile(town.Tile, out var on) || on != layer || town.HiddenBehindTerrainNow()) continue;
+                Rect icon = ScreenRect(town, ExpandableWorldObjectsUtility.RawTransitionPct, GenWorldUI.CurUITileSize());
+                if (!TrySnap(new Rect(icon.center.x - 12f, icon.yMin - 22f, 24f, 24f), out Rect mark)) continue;
+                GUI.DrawTexture(mark, LWIcons.TownThreat);
+                TooltipHandler.TipRegion(mark, new TipSignal(() => ThreatNews.Line(r, life, Find.TickManager.TicksGame), 0x4c570bbd ^ r.id));
+                ThreatMarks++;
+            }
+        }
+
         private static void Draw()
         {
             if (!UnityData.IsInMainThread || Current.ProgramState != ProgramState.Playing) return;
@@ -111,9 +130,12 @@ namespace LivingWorld
             // once per frame and the perf counters count frames, not events.
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
             if (removal != LivingWorldMod.RemovalRevision) SyncRemoval();
-            if (Live && Sickness.Any && !HistoryReplayMap.Showing && DebugViewSettings.drawWorldObjects
+            if (Live && !HistoryReplayMap.Showing && DebugViewSettings.drawWorldObjects
                 && Scribe.mode == LoadSaveMode.Inactive && PlanetLayer.Selected is { Visible: true } selected && Find.WorldCamera != null)
-                DrawClosedGates(selected);
+            {
+                if (Sickness.Any) DrawClosedGates(selected);
+                DrawThreats(selected);
+            }
             RelationMarkStyle style = Style;
             if (style == RelationMarkStyle.Off || !Cells.TryGetValue(style, out var cells)) { Clear(); return; }
             if (!DebugViewSettings.drawWorldObjects || Scribe.mode != LoadSaveMode.Inactive) { Skipped++; return; }

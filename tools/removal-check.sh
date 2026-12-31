@@ -13,6 +13,11 @@
 # faction and the faith), and of that world without it, "LW-faiths-baseline-raw" (saved before the adoption, not prepared) and "LW-faiths-baseline"
 # (saved after the preparation, with the minor taken out again), the baseline of its load errors (the same run, so the same types of the mod). The probe checks that the faction still holds it, also after its own reload, and in every save that every faction's faiths are
 # ordinary (no null, no duplicate, all registered).
+# A run of the plan reeveremoval (in every configuration) makes three saves of one world: "LW-reeve-baseline-raw" (Cassandra), "LW-reeve-raw" (The Reeve, not prepared) and "LW-reeve"
+# (The Reeve, prepared; a sidecar file for both). The probe wants Cassandra with all her comps, also after its own reload, and an incident within 10 days; no log may name the def LW_Reeve.
+# Three runs of the plan threats-map (in every configuration) make "lw-help-visited" (prepared right after the map of a helped town closed), "lw-help-lasttown" (the same where both sides fell at the
+# last town of its faction) and "lw-help-baseline" (prepared without a visit), the baseline of their load errors. The sidecar files of the first two name the town, its faction and every faction's goodwill, and the
+# probe wants all of them unchanged, the faction alive, and no LW_ColonyRaidedTown in the save.
 # The pair "LW-thoughts-raw" / "LW-thoughts" is the world with a memory of every LW_ thought on a colonist and a world pawn and a play log entry of every LW_ interaction and one as the last interaction of two pawns, saved before and after the preparation: the
 # raw one must log LW_ defs a game without the mod could not load, the prepared one none (and no error beyond those of "LW-baseline"); an LW history event is recorded in both, and neither may log a HistoryEventDef error.
 # Without Living World the component and every class of the mod "could not be found" in any of its saves, so zero errors cannot be asked of the
@@ -30,7 +35,7 @@ export RIMWORLD_DIR=${RIMWORLD_DIR:-$("$root/tools/rimworld-dir.sh")} || { echo 
 runner=${RW_RUNNER:-$root/../colony-scale/tools/headless/run-game.sh}
 game=${RW_GAME_DIR:-$RIMWORLD_DIR}
 work=$root/.work/removal
-mkdir -p "$work/make/Config" "$work/makef/Config" "$work/probe/Config" "$work/probe/Saves" "$root/.work/run"
+mkdir -p "$work/make/Config" "$work/makef/Config" "$work/maker/Config" "$work/makeh/Config" "$work/probe/Config" "$work/probe/Saves" "$root/.work/run"
 fail() { echo "[LivingWorld:test] FAIL plan=removal $*"; exit 1; }
 
 mods() { # extra package ids...
@@ -52,9 +57,9 @@ if [[ ! -e $dest && ! -L $dest ]]; then ln -s "$root/tools/removal-probe" "$dest
 [[ $(realpath -m "$dest") == "$(realpath "$root/tools/removal-probe")" ]] || fail "$dest is not the probe"
 
 # 1. The saves.
-make_saves() { # save-data folder, autotest plan
+make_saves() { # save-data folder, autotest plan, extra game arguments...
   RW_RUNNER=$root/tools/removal-check.sh RW_REMOVAL_SAVE_RUNNER=$runner \
-    RW_SAVEDATA=$work/$1 RW_LOG=$work/$1.log tools/autotest.sh 1 "$2" > "$work/$1.out" 2>&1
+    RW_SAVEDATA=$work/$1 RW_LOG=$work/$1.log tools/autotest.sh 1 "${@:2}" > "$work/$1.out" 2>&1
 }
 mods brrainz.harmony "${core[@]}" urekd.livingworld > "$work/make/Config/ModsConfig.xml"
 rm -rf "$work/make/Saves"
@@ -77,12 +82,34 @@ if [[ -z ${RW_NO_DLC:-} ]]; then
   for n in LW-faiths LW-faiths-raw; do [[ -f $work/makef/Saves/$n.info ]] || fail "no sidecar file for $n"; done
 fi
 
+reevenames=(LW-reeve-baseline-raw LW-reeve-raw LW-reeve)
+mods brrainz.harmony "${core[@]}" urekd.livingworld > "$work/maker/Config/ModsConfig.xml"
+rm -rf "$work/maker/Saves"
+make_saves maker reeveremoval
+rc=$?
+[[ $rc -eq 0 ]] || { tail -n 30 "$work/maker.out"; fail "the run that makes the saves under The Reeve ended with $rc"; }
+for n in "${reevenames[@]}"; do [[ -f $work/maker/Saves/$n.rws ]] || fail "no save $n"; done
+for n in LW-reeve LW-reeve-raw; do [[ -f $work/maker/Saves/$n.info ]] || fail "no sidecar file for $n"; done
+
+helpnames=(lw-help-baseline lw-help-visited lw-help-lasttown)
+mods brrainz.harmony "${core[@]}" urekd.livingworld > "$work/makeh/Config/ModsConfig.xml"
+rm -rf "$work/makeh/Saves"
+for scene in baseline removal last-town; do
+  make_saves makeh threats-map "-livingworld-threats-map=$scene"
+  rc=$?
+  [[ $rc -eq 0 ]] || { tail -n 30 "$work/makeh.out"; fail "the run that makes the save of the scene $scene ended with $rc"; }
+done
+for n in "${helpnames[@]}"; do [[ -f $work/makeh/Saves/$n.rws ]] || fail "no save $n"; done
+for n in lw-help-visited lw-help-lasttown; do [[ -f $work/makeh/Saves/$n.info ]] || fail "no sidecar file for $n"; done
+
 # 2. The loads, without the mod.
 rm -rf "$work/probe/Saves"
 mkdir -p "$work/probe/Saves"
 cp "$work/make/Saves/"LW-*.rws "$work/make/Saves/"LW-*.info "$work/probe/Saves/"
 if [[ ${#faithnames[@]} -gt 0 ]]; then cp "$work/makef/Saves/"LW-*.rws "$work/makef/Saves/"LW-*.info "$work/probe/Saves/"; fi
-allnames=("${names[@]}" "${faithnames[@]}")
+cp "$work/maker/Saves/"LW-*.rws "$work/maker/Saves/"LW-*.info "$work/probe/Saves/"
+cp "$work/makeh/Saves/"lw-help-*.rws "$work/makeh/Saves/"lw-help-*.info "$work/probe/Saves/"
+allnames=("${names[@]}" "${faithnames[@]}" "${reevenames[@]}" "${helpnames[@]}")
 mods "${core[@]}" urekd.livingworldremovalprobe > "$work/probe/Config/ModsConfig.xml"
 source "$root/tools/rw-slot.sh"
 rw_slot_acquire
@@ -102,7 +129,7 @@ done
 
 # The errors of a held town's load are all among those of the load that held nothing.
 errors() { grep -ohE "\[LivingWorld:removal\] load error: .*" "$1" | sed 's/^.*load error: //' | sort -u; }
-pairs=("LW-baseline LW-removal" "LW-baseline-raw LW-removal-raw" "LW-baseline LW-thoughts")
+pairs=("LW-baseline LW-removal" "LW-baseline-raw LW-removal-raw" "LW-baseline LW-thoughts" "LW-reeve-baseline-raw LW-reeve-raw" "lw-help-baseline lw-help-visited" "lw-help-baseline lw-help-lasttown")
 if [[ ${#faithnames[@]} -gt 0 ]]; then pairs+=("LW-faiths-baseline LW-faiths" "LW-faiths-baseline-raw LW-faiths-raw"); fi
 for pair in "${pairs[@]}"; do
   read -r base held <<< "$pair"
@@ -112,6 +139,13 @@ for pair in "${pairs[@]}"; do
     fail "the load of $held has errors the load of $base does not"
   fi
   echo "[removal-check] $held: $(errors "$work/probe-$held.log" | wc -l) load errors, none beyond those of $base"
+done
+# The Reeve's def is nowhere in a save, prepared or not.
+for n in "${reevenames[@]}"; do
+  if grep -q LW_Reeve "$work/probe-$n.log"; then
+    grep LW_Reeve "$work/probe-$n.log" | head -n 5 | sed 's/^/[removal-check] LW_Reeve named: /'
+    fail "the load of $n names the storyteller LW_Reeve"
+  fi
 done
 # The mod's own thoughts and interactions: the save made before the preparation has memories and play log entries of LW_ defs, which a game without the mod cannot load (so this check can fail:
 # it is the fixture's proof); the prepared one has none.

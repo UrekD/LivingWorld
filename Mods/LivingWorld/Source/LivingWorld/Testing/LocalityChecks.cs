@@ -17,19 +17,23 @@ internal static class LocalityChecks
         Rand.PushState(1901);
         try
         {
-            double far = Locality.Score(21, 20, 1, true);
-            double near = Locality.Score(10, 20, 0, false);
-            double famous = Locality.Score(10, 20, 1, false);
-            double pact = Locality.Score(10, 20, 0, true);
-            double best = Locality.Score(0, 20, 1, true);
-            if (far != 0 || near <= far || famous <= near || pact <= near || best <= Math.Max(famous, pact))
-                problems.Add("locality: reach, fame or pact did not affect the score as expected");
+            double far = Locality.Score(21, 20, 1, true, true);
+            double near = Locality.Score(10, 20, 0, false, false);
+            double famous = Locality.Score(10, 20, 1, false, false);
+            double pact = Locality.Score(10, 20, 0, true, false);
+            double road = Locality.Score(10, 20, 0, false, true);
+            double roadless = Locality.Score(0, 20, 1, true, false);
+            double best = Locality.Score(0, 20, 1, true, true);
+            if (far != 0 || near <= far || famous <= near || pact <= near || road <= near || roadless <= Math.Max(famous, pact) || best <= roadless)
+                problems.Add("locality: reach, fame, pact or road did not affect the score as expected");
 
             CheckDraw([], true, problems);
             CheckDraw([best], true, problems);
             CheckDraw([far, far, far], true, problems);
             CheckDraw([near, near], true, problems);
-            CheckDraw([far, near, famous, pact, best], false, problems);
+            CheckDraw([far, near, famous, pact, road, roadless, best], false, problems);
+            // Without a road the odds are those of 0.19: the best score is 1 at most.
+            CheckDraw([far, near, famous, pact, roadless], false, problems);
             // Raw weights clipped before normalization fail on these two lopsided pools.
             CheckDraw([best, .. Enumerable.Repeat(far, 15)], false, problems);
             CheckDraw([far, .. Enumerable.Repeat(best, 15)], false, problems);
@@ -102,7 +106,7 @@ internal static class LocalityChecks
     private static void CheckRefused(List<Faction> pool, Map home, IncidentParms parms, List<string> problems)
     {
         // Any distance counts here: a test world need not have a friendly town in the neighbourhood.
-        double[] Scores() => pool.Select(f => Locality.ScoreFor(f, Locality.Inspect(f, home.Tile, float.MaxValue), float.MaxValue,
+        double[] Scores() => pool.Select(f => Locality.ScoreFor(f, Locality.Inspect(f, home.Tile, float.MaxValue, s => Roads.Connected(home, s)), float.MaxValue,
             x => Bridge.WorkerAccepts(IncidentDefOf.VisitorGroup, x, parms))).ToArray();
         double[] before = Scores();
         int at = Array.FindIndex(before, s => s > 0);

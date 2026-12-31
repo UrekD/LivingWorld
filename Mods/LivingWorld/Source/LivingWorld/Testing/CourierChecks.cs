@@ -1290,7 +1290,7 @@ namespace LivingWorld.Testing
                 body.SetForbidden(true,false);
                 Require(Quote(traderId,out _) == null, "forbidden accepted");
                 body.SetForbidden(false,false);
-                LivingWorldMod.Stored.maxParties = count;
+                LivingWorldMod.Stored.maxParties = 0;
                 Require(Quote(traderId,out _) == null, "cap bypass");
                 LivingWorldMod.Stored.maxParties = cap;
                 Require(Quote(int.MaxValue,out _) == null, "nontrader accepted");
@@ -1334,6 +1334,25 @@ namespace LivingWorld.Testing
             Require(CellFinder.TryRandomClosewalkCellNear(Trader.Position, Home, 6, out IntVec3 cell, c => c.GetFirstItem(Home) == null), "SKIP no free cell for a negotiator");
             GenSpawn.Spawn(newcomer, cell, Home);
             Trace($"no colonist can negotiate ({states}): added {newcomer.LabelShort}");
+        }
+
+        // A player can book on the letter of the arrival, while the merchant stands where they came in. On an edge cell the
+        // dismissal's exit order is done at once: without the pickup job they are gone before the booking returns.
+        // The dismissal passes over a merchant without a job, as they are in the tick they come. True: not ready yet.
+        private static bool ToEdge()
+        {
+            Pawn trader = Trader;
+            if (Couriers.Edge(Home,trader.Position) && trader.CurJob != null)
+            {
+                Trace($"merchant {traderId} books at the edge {trader.Position} from {trader.CurJobDef.defName}");
+                return false;
+            }
+            IntVec3 cell = CellRect.WholeMap(Home).EdgeCells.Where(c => Couriers.Edge(Home,c) && trader.CanReach(c,PathEndMode.OnCell,Danger.Some))
+                .OrderBy(c => c.DistanceToSquared(trader.Position)).FirstOrDefault(IntVec3.Invalid);
+            Require(cell.IsValid, "SKIP no edge cell for the merchant");
+            trader.Position = cell;
+            trader.Notify_Teleported();
+            return true;
         }
 
         private static void Book()
@@ -1418,6 +1437,7 @@ namespace LivingWorld.Testing
             }
             // Each new body is a death at the colony, and the requester's goodwill falls with every one.
             if (selector == "c08" && Comp.FactionById(requesterId) is { } asking && !Peace(asking, Faction.OfPlayer)) Neutralize(asking, Faction.OfPlayer);
+            if (selector == "c06" && ToEdge()) return;
             object q = Quote(traderId,out string refusal);
             if (q == null && refusal == "LW_Courier_Retry".Translate().Resolve()) return;
             if (q == null && Trader != null)
@@ -1429,7 +1449,7 @@ namespace LivingWorld.Testing
             Require(Leg(Home.Tile,Town.Tile,out int edges,out int ticks) && (int)Read(q,"Edges") == edges && (int)Read(q,"TravelTicks") == ticks, "route disagrees");
             fee = (int)Read(q,"Fee");
             Require(fee == (IsKin ? 0 : 40 + (int)Math.Ceiling(edges * (double)body.GetStatValue(StatDefOf.Mass) * 2 / 35)), "price");
-            bool registration = selector == "c08" && Boundary == "registration";
+            bool registration = selector == "c08" && Boundary == "registration", dismissal = selector == "c08" && Boundary == "dismissal";
             if (registration)
             {
                 later = q;
@@ -1437,18 +1457,28 @@ namespace LivingWorld.Testing
                 observers.Patch(AccessTools.DeclaredMethod(typeof(WorldParty),nameof(WorldParty.SpawnSetup)),
                     postfix:new HarmonyMethod(typeof(CourierChecks),nameof(RegistrationFault)));
             }
+            if (dismissal)
+            {
+                observers = new Harmony(LivingWorldStartup.HarmonyId + ".courierdismissal");
+                observers.Patch(AccessTools.Method(typeof(Transition),nameof(Transition.Execute)),
+                    prefix:new HarmonyMethod(typeof(CourierChecks),nameof(BeforeDismissal)),
+                    postfix:new HarmonyMethod(typeof(CourierChecks),nameof(DismissalFault)));
+            }
             try
             {
-                Require(Confirm(q) != registration, "unexpected booking result " + (selector == "c08" ? Boundary : selector));
+                Require(Confirm(q) != (registration || dismissal), "unexpected booking result " + (selector == "c08" ? Boundary : selector));
+                if (dismissal) Require(Trader?.jobs != null && Trader.CurJobDef != LWCourierDefOf.LW_CourierPickup && !Trader.jobs.jobQueue.Any(j => j.job.def == LWCourierDefOf.LW_CourierPickup),
+                    "a merchant whose trip was called off still has the pickup to do");
                 Require(!Confirm(q), "duplicate confirmation");
                 Require(Demands.ColonySilver(Home) == funds, "payment on booking");
             }
-            finally { if (registration) { StopObserving(); later = null; } }
+            finally { if (registration || dismissal) { StopObserving(); later = null; } }
             booked = true;
             partyId = WorldParty.All.Single(p => p.recordId == record && Read(p,"courier") != null).ID;
             bookedJobId = (int)Read(Load, "jobId");
+            if (selector == "c06") Require(Trader?.CurJob?.loadID == bookedJobId && Stage == "Collecting", "the merchant at the edge has no pickup job");
             if (selector is "c01" or "suite") CheckWeight();
-            if (selector == "c08" && !registration) ArmFault(body);
+            if (selector == "c08" && !registration && !dismissal) ArmFault(body);
             if (selector == "c11") LocalBudget(Trader,"pickup-reservations");
             Trace("booked " + Snapshot());
             if (lostStaged && selector == "c08" && !IsKin && Boundary == "destroy-after")
@@ -1884,7 +1914,7 @@ namespace LivingWorld.Testing
             finally { Camps.TestRoll = null; if (!camp.Destroyed) camp.Destroy(); }
         }
 
-        private static readonly string[] boundaries = { "transfer-out", "transfer-in", "grab", "silver-short", "silver-throw", "destroy-inner", "destroy-after", "registration", "kin-spawn", "kin-lord" };
+        private static readonly string[] boundaries = { "transfer-out", "transfer-in", "grab", "silver-short", "silver-throw", "destroy-inner", "destroy-after", "dismissal", "registration", "kin-spawn", "kin-lord" };
         private static int boundary, attemptStart;
         // A booked trip can be cancelled locally when its visit departs without a certified claim
         // (the lord is removed before every exit is counted). Retry the same boundary on a fresh
@@ -1928,6 +1958,18 @@ namespace LivingWorld.Testing
             if (__instance.recordId != record || Read(__instance,"courier") == null) return;
             faulted = !Confirm(later);
             throw new InvalidOperationException("test registration after add");
+        }
+        // The visit is dismissed while its merchant has no job, which the game's own order to end all jobs passes over. Then the booking fails.
+        private static void BeforeDismissal(Lord lord)
+        {
+            if (!faulted && Trader is Pawn trader && trader.GetLord() == lord && trader.jobs.jobQueue.Any(j => j.job.def == LWCourierDefOf.LW_CourierPickup))
+                trader.jobs.EndCurrentJob(JobCondition.InterruptForced,startNewJob:false);
+        }
+        private static void DismissalFault(Lord lord)
+        {
+            if (faulted || Trader is not Pawn trader || trader.GetLord() != lord || !trader.jobs.jobQueue.Any(j => j.job.def == LWCourierDefOf.LW_CourierPickup)) return;
+            faulted = true;
+            throw new InvalidOperationException("test dismissal of a merchant without a job");
         }
         private static void KinSpawnFault(Thing newThing)
         {
@@ -2086,7 +2128,7 @@ namespace LivingWorld.Testing
                 {
                     bool debit = Boundary.StartsWith("silver");
                     Require(!debit || verifiedDebit && splitAmount > 0 && splitAmount < fee, "fixture did not split fee");
-                    Require(!departed && (carried || Boundary == "grab" || IsKin) && body?.Spawned == true && body.Map == Home && body.thingIDNumber == bodyId
+                    Require(!departed && (carried || Boundary is "grab" or "dismissal" || IsKin) && body?.Spawned == true && body.Map == Home && body.thingIDNumber == bodyId
                         && body.InnerPawn.thingIDNumber == pawnId && Demands.ColonySilver(Home) == funds - (debit ? splitAmount : 0), "unsafe recovery " + Boundary);
                 }
                 if (Boundary == "kin-lord")

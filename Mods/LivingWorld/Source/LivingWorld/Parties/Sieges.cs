@@ -25,10 +25,13 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>The gizmo of a colony caravan on or next to a besieging camp: attack it (see <see cref="Sieges.ReliefGizmos"/>). Saves nothing.</summary>
+    /// <summary>
+    /// The gizmos of a colony caravan on or next to a besieging camp (<see cref="Sieges.ReliefGizmos"/>), at a bandit camp (<see cref="Camps.AttackGizmos"/>) and at a town attacked by animals
+    /// (<see cref="HelpMaps.Gizmos"/>). Saves nothing.
+    /// </summary>
     public class CompSiegeRelief : WorldObjectComp
     {
-        public override IEnumerable<Gizmo> GetGizmos() => SiegeCompInjector.Ready(parent?.def) ? Sieges.ReliefGizmos(parent as Caravan).Concat(Camps.AttackGizmos(parent as Caravan)) : Array.Empty<Gizmo>();
+        public override IEnumerable<Gizmo> GetGizmos() => SiegeCompInjector.Ready(parent?.def) ? Sieges.ReliefGizmos(parent as Caravan).Concat(Camps.AttackGizmos(parent as Caravan)).Concat(HelpMaps.Gizmos(parent as Caravan)) : Array.Empty<Gizmo>();
     }
 
     /// <summary>Adds <see cref="CompSiegeRelief"/> to every Caravan-class world object def.</summary>
@@ -71,7 +74,6 @@ namespace LivingWorld
         private static readonly Dictionary<int, int> campLast = new Dictionary<int, int>();
         /// <summary>Bands the colony was told are overdue (once per band per load).</summary>
         private static readonly HashSet<int> overdueNoticed = new HashSet<int>();
-        private static int alertDay = -1, alertsToday, campMessageDay = -1;
         /// <summary>A storm is under way (<see cref="End"/> with no new siege allowed): the arrival code may not begin another siege.</summary>
         private static bool resolving;
         private static readonly List<PlanetTile> neighbours = new List<PlanetTile>();
@@ -90,6 +92,8 @@ namespace LivingWorld
 
         /// <summary>As <see cref="WindowTicks(CompSettlementLife)"/>; 0 also for a band the colony hired (the contract's arrival keeps its own path).</summary>
         public static int WindowTicks(WorldParty band, CompSettlementLife town) => HiredBands.ContractOf(band) != null ? 0 : WindowTicks(town);
+
+        private static int CampHours(int ticks) => Mathf.CeilToInt(ticks / (float)GenDate.TicksPerHour);
 
         // ---- March alerts ----------------------------------------------------------------------------------------
 
@@ -118,21 +122,16 @@ namespace LivingWorld
                 StatAlertsSuppressed++;
                 return;
             }
-            int day = GenDate.DaysPassed;
-            if (alertDay != day)
-            {
-                alertDay = day;
-                alertsToday = 0;
-            }
-            if (alertsToday >= Tuning.T.siegeAlertMaxPerDay)
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!AlertLeft(comp, GenDate.DaysPassed))
             {
                 StatAlertsSuppressed++;
                 return;
             }
-            alertsToday++;
+            comp.alertsToday++;
             alertLast[town.ID] = now;
             int window = WindowTicks(band, target);
-            int stormIn = band.TicksToArrive() + window;
+            int stormIn = Mathf.Max(band.TicksToArrive() + window, TownThreats.HeldUntil(town) - now);
             CaravanEta.Estimate e = CaravanEta.FromHome(town.Tile);
             bool inTime = e.Valid && e.reachable && CaravanEta.InTime(e.ticks, stormIn);
             bool followed = reason == "LW_SiegeAlert_Followed";
@@ -151,7 +150,8 @@ namespace LivingWorld
             }
             TaggedString text = "LW_SiegeAlert".Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
                 reason.Translate(town.Faction.Name.Named("DEFENDER")).Named("REASON"), band.TicksToArrive().ToStringTicksToPeriod().Named("ETA"));
-            if (window > 0) text += "LW_SiegeAlert_Window".Translate((window / GenDate.TicksPerHour).Named("HOURS"));
+            int wait = stormIn - band.TicksToArrive(); // the camp's window, or longer when a threat holds the town
+            if (wait > 0) text += "LW_SiegeAlert_Window".Translate(CampHours(wait).Named("HOURS"));
             text += Riders.AlertClause(band);
             text += CaravanClause(e, stormIn);
             LastAlertText = text.Resolve();
@@ -186,8 +186,19 @@ namespace LivingWorld
             Faction d = town.Faction;
             if (d == null || d.IsPlayer || d.HostileTo(Faction.OfPlayer)) return null;
             if (Tributaries.HeldFor(town) != null) return null; // A5's threat letter covers the march
+            return TownReason(town);
+        }
+
+        /// <summary>
+        /// The town's part of why the colony hears of what happens there: followed, or a friend's town near its home. For threats (<see cref="ThreatNews.Reason"/>) near any
+        /// of its homes. The callers leave out held and hostile towns.
+        /// </summary>
+        internal static string TownReason(Settlement town, bool anyHome = false)
+        {
+            Faction d = town.Faction;
             if (Follows.Is(FollowKind.Town, town.ID) || Follows.Is(FollowKind.Faction, d.loadID)) return "LW_SiegeAlert_Followed";
             if (d.PlayerRelationKind != FactionRelationKind.Ally && !(d.HasGoodwill && d.PlayerGoodwill >= Tuning.T.siegeAlertMinGoodwill)) return null;
+            if (anyHome) return TownThreats.NearColony(town.Tile) ? "LW_SiegeAlert_Friend" : null;
             Map home = Neighbourhood.Home;
             if (home == null || !home.Tile.Valid || home.Tile.Layer != town.Tile.Layer) return null;
             return Find.WorldGrid.ApproxDistanceInTiles(home.Tile, town.Tile) <= Tuning.T.siegeAlertRange ? "LW_SiegeAlert_Friend" : null;
@@ -212,17 +223,34 @@ namespace LivingWorld
         private static bool GapHolds(Dictionary<int, int> last, int townId, int now) =>
             last.TryGetValue(townId, out int at) && now - at < Mathf.RoundToInt(Tuning.T.siegeAlertGapHours * GenDate.TicksPerHour);
 
+        /// <summary>The day's alerts are not used up yet; a new day starts its count. Kept in the save, so that a reload gives no second set.</summary>
+        private static bool AlertLeft(LivingWorldComponent comp, int day)
+        {
+            if (comp.alertDay != day)
+            {
+                comp.alertDay = day;
+                comp.alertsToday = 0;
+            }
+            return comp.alertsToday < Tuning.T.siegeAlertMaxPerDay;
+        }
+
         /// <summary>A bandit camp message takes a slot of the day's alerts: at most one camp message a day, and none past the day's cap (<see cref="LivingWorldTuningDef.siegeAlertMaxPerDay"/>) shared with the march alerts.</summary>
         internal static bool TakeCampMessageSlot(int day)
         {
-            if (alertDay != day)
-            {
-                alertDay = day;
-                alertsToday = 0;
-            }
-            if (campMessageDay == day || alertsToday >= Tuning.T.siegeAlertMaxPerDay) return false;
-            campMessageDay = day;
-            alertsToday++;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!AlertLeft(comp, day) || comp.campMessageDay == day) return false;
+            comp.campMessageDay = day;
+            comp.alertsToday++;
+            return true;
+        }
+
+        /// <summary>The letter of a threat to a town takes a slot of the day's alerts: at most one such letter a day, and none past the day's cap. The day's camp message keeps its own.</summary>
+        internal static bool TakeThreatLetterSlot(int day)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!AlertLeft(comp, day) || comp.threatLetterDay == day) return false;
+            comp.threatLetterDay = day;
+            comp.alertsToday++;
             return true;
         }
 
@@ -230,14 +258,16 @@ namespace LivingWorld
 
         /// <summary>
         /// The war band reached its town: it camps before the walls (true) instead of fighting at once (false: the old path, with no window here, in history, hired,
-        /// already camped, or a storm under way).
+        /// already camped, or a storm under way). While animals, insects or mechanoids fight at the town, every band camps (<see cref="TownThreats.HoldsBattle"/>).
         /// </summary>
         internal static bool TryBegin(WorldParty band, Settlement town, CompSettlementLife life)
         {
             if (resolving || band.Besieging || SimClock.InHistory) return false;
             int window = WindowTicks(band, life);
-            if (window <= 0) return false;
+            bool held = TownThreats.HoldsBattle(town);
+            if (window <= 0 && !held) return false;
             int now = Find.TickManager.TicksGame;
+            int stormIn = Mathf.Max(window, TownThreats.HeldUntil(town) - now);
             band.siegeUntilTick = now + window;
             band.siegeFactionId = town.Faction.loadID;
             band.siegeDrainTick = now;
@@ -245,8 +275,8 @@ namespace LivingWorld
             band.Tile = CampTile(town, band.Tile == town.Tile ? band.CameFrom : band.Tile);
             StatBegun++;
             Abroad.Notify_Threat(band, life); // a colonist from the town may ask to go and defend it
-            SyncThreatLetters(band, band.siegeUntilTick);
-            if (CampRelevant(town, band))
+            SyncThreatLetters(band, now + stormIn);
+            if (window > 0 && CampRelevant(town, band))
             {
                 if (GapHolds(campLast, town.ID, now)) StatAlertsSuppressed++;
                 else
@@ -254,8 +284,8 @@ namespace LivingWorld
                     campLast[town.ID] = now;
                     StatCampMessages++;
                     TaggedString camp = "LW_SiegeCamp".Translate(band.Faction.Name.Named("FACTION"), BandSize.Word(band.strength).Named("STRENGTH"), town.Label.Named("TOWN"),
-                        window.ToStringTicksToPeriod().Named("ETA"));
-                    camp += CaravanClause(CaravanEta.FromHome(town.Tile), window);
+                        stormIn.ToStringTicksToPeriod().Named("ETA"));
+                    camp += CaravanClause(CaravanEta.FromHome(town.Tile), stormIn);
                     MessageLines.Send(camp, new LookTargets(band), MessageTypeDefOf.ThreatSmall, historical: false);
                 }
             }
@@ -329,29 +359,31 @@ namespace LivingWorld
             }
             Settlement ts = band.Destination as Settlement;
             CompSettlementLife life = ts?.GetComponent<CompSettlementLife>();
-            // No battle is possible: exactly the arrival code's own guards before Resolve (it reinforces or calls off).
+            // No battle is possible: exactly the arrival code's own guards before Resolve (it reinforces or calls off). A hired band fights at a shut town too, so it waits like any other.
             if (ts == null || !ts.Spawned || band.Faction == null || ts.Faction == null || ts.Faction == band.Faction || !band.Faction.HostileTo(ts.Faction)
-                || life == null || !life.Active || Sickness.Shut(life))
+                || life == null || !life.Active || Sickness.Shut(life) && HiredBands.ContractOf(band) == null)
             {
                 End(band, allowNewSiege: false);
                 return;
             }
-            if (Active && ts.Faction.loadID == band.siegeFactionId) Drain(band, life, now);
-            else if (band.siegeDrainTick >= 0) band.siegeDrainTick = now; // switched off: the camp waits on the map, the time is not charged when sieges come back
-            if (MapBusy(ts))
+            bool held = TownThreats.HoldsBattle(ts);
+            if (Active && !held && ts.Faction.loadID == band.siegeFactionId) Drain(band, life, now);
+            else if (band.siegeDrainTick >= 0) band.siegeDrainTick = now; // switched off, or a threat fights there: the camp waits on the map, the time is not charged when sieges come back
+            if (MapBusy(ts) || held)
             {
-                // Whatever the setting and the owner: the storm waits for the map to go.
+                // Whatever the setting and the owner: the storm waits for the map to go, or for the animals, insects or mechanoids at the town.
                 if (now >= band.siegeUntilTick + Mathf.RoundToInt(Tuning.T.siegeMaxWaitHours * GenDate.TicksPerHour))
                 {
                     ClearSiege(band);
                     StatAbandoned++;
+                    if (HiredBands.ContractOf(band) is { } hire) HiredBands.CallOffOrVoid(band, hire, held ? "LW_Hire_Why_TargetThreat" : "LW_Hire_Why_TargetProtected");
                     if (CampRelevant(ts, band)) MessageLines.Send("LW_Siege_GaveUp".Translate(band.Faction.Name, ts.Label), new LookTargets(ts), MessageTypeDefOf.NeutralEvent);
                     band.TurnBack();
                 }
                 else
                 {
                     SyncThreatLetters(band, now + GenDate.TicksPerHour);
-                    NoticeOverdue(band, ts, now);
+                    if (!held) NoticeOverdue(band, ts, now);
                 }
                 return;
             }
@@ -506,6 +538,7 @@ namespace LivingWorld
         {
             if (ReliefBlocked) return "LW_Siege_Busy".Translate().Resolve();
             if (band.siegeEngagedTick >= 0) return "LW_Siege_Engaged".Translate().Resolve();
+            if (band.Destination is Settlement helped && HelpMaps.Protects(helped)) return "LW_Siege_HelpMap".Translate(helped.Label.Named("TOWN")).Resolve();
             if (Camps.EngagedNear(caravan)) return "LW_Camp_Engaged".Translate().Resolve(); // one fight per tile
             if (!CaravanIncidentUtility.CanFireIncidentWhichWantsToGenerateMapAt(caravan.Tile))
                 return (band.Destination is { } town && caravan.Tile == town.Tile ? "LW_Siege_InsideWalls" : "LW_Siege_NoField").Translate(CampPlace(band)).Resolve();
@@ -619,11 +652,12 @@ namespace LivingWorld
                     return;
                 }
                 band.siegeUntilTick = Mathf.Max(band.siegeUntilTick, now + Mathf.RoundToInt(Tuning.T.siegeResumeHours * GenDate.TicksPerHour));
-                SyncThreatLetters(band, band.siegeUntilTick);
+                int storms = Mathf.Max(band.siegeUntilTick, HeldUntil(band));
+                SyncThreatLetters(band, storms);
                 StatHeld++;
                 if (town != null && CampRelevant(town, band))
                     MessageLines.Send("LW_Siege_Holds".Translate(band.Faction.Name, town.Label, BandSize.Share(remaining, before),
-                        Mathf.Max(0, band.siegeUntilTick - now).ToStringTicksToPeriod()), new LookTargets(town), MessageTypeDefOf.NeutralEvent);
+                        Mathf.Max(0, storms - now).ToStringTicksToPeriod()), new LookTargets(town), MessageTypeDefOf.NeutralEvent);
                 return;
             }
             StatBroken++;
@@ -778,8 +812,9 @@ namespace LivingWorld
                     // The old deadline no longer means anything (Step ends this camp at its next step, or once the map is free). Only a hostile new owner and no window to camp
                     // through leaves a storm: the arrival code fights at once.
                     if (!HostileTo(band, town) || WindowTicks(band, town.GetComponent<CompSettlementLife>()) > 0) return SiegeState.Changed;
-                    return MapBusy(town) ? SiegeState.Overdue : SiegeState.Camped;
+                    return TownThreats.HoldsBattle(town) ? SiegeState.Waiting : MapBusy(town) ? SiegeState.Overdue : SiegeState.Camped;
                 }
+                if (TownThreats.HoldsBattle(town)) return SiegeState.Waiting; // also with the map on which the colony helps
                 if (!MapBusy(town)) return SiegeState.Camped;
                 return Active && now < band.siegeUntilTick ? SiegeState.Waiting : SiegeState.Overdue;
             }
@@ -799,15 +834,17 @@ namespace LivingWorld
             switch (StateOf(band, now))
             {
                 case SiegeState.Marching:
-                    return now + band.TicksToArrive() + WindowTicks(band, (band.Destination as Settlement)?.GetComponent<CompSettlementLife>());
+                    return Mathf.Max(now + band.TicksToArrive() + WindowTicks(band, (band.Destination as Settlement)?.GetComponent<CompSettlementLife>()), HeldUntil(band));
                 case SiegeState.Camped:
                     return OnOwnClock(band) ? Mathf.Max(now, band.siegeUntilTick) : now;
                 case SiegeState.Waiting:
-                    return band.siegeUntilTick;
+                    return Mathf.Max(band.siegeUntilTick, HeldUntil(band));
                 default:
                     return -1;
             }
         }
+
+        private static int HeldUntil(WorldParty band) => TownThreats.HeldUntil(band.Destination as Settlement);
 
         /// <summary>The camp's own deadline still rules: sieges are on and its town is still held by the owner it was set against (else <see cref="Step"/> storms or ends it next step).</summary>
         private static bool OnOwnClock(WorldParty band) => Active && !(band.Destination is Settlement town && OwnerChanged(band, town));
@@ -822,15 +859,17 @@ namespace LivingWorld
             {
                 case SiegeState.Marching:
                 {
-                    int window = WindowTicks(band, town?.GetComponent<CompSettlementLife>());
+                    int wait = StormTick(band, now) - now - band.TicksToArrive();
                     string eta = band.TicksToArrive().ToStringTicksToPeriod();
-                    return (window > 0 ? "LW_SiegeState_MarchingWindow".Translate(eta.Named("ETA"), (window / GenDate.TicksPerHour).Named("HOURS"))
+                    return (wait > 0 ? "LW_SiegeState_MarchingWindow".Translate(eta.Named("ETA"), CampHours(wait).Named("HOURS"))
                         : "LW_SiegeState_Marching".Translate(eta.Named("ETA"))).Resolve();
                 }
                 case SiegeState.Camped:
-                    return "LW_SiegeState_Camped".Translate((OnOwnClock(band) ? Mathf.Max(0, band.siegeUntilTick - now) : 0).ToStringTicksToPeriod().Named("ETA")).Resolve();
+                    return StormPhrase("LW_SiegeState_Camped", OnOwnClock(band) ? band.siegeUntilTick - now : 0, label);
+                case SiegeState.Waiting when TownThreats.HoldsBattle(town):
+                    return StormPhrase("LW_SiegeState_WaitingThreat", StormTick(band, now) - now, label);
                 case SiegeState.Waiting:
-                    return "LW_SiegeState_Waiting".Translate(Mathf.Max(0, band.siegeUntilTick - now).ToStringTicksToPeriod().Named("ETA"), label.Named("TOWN")).Resolve();
+                    return StormPhrase("LW_SiegeState_Waiting", band.siegeUntilTick - now, label);
                 case SiegeState.Overdue:
                 {
                     int giveUp = band.siegeUntilTick + Mathf.RoundToInt(Tuning.T.siegeMaxWaitHours * GenDate.TicksPerHour) - now;
@@ -850,6 +889,11 @@ namespace LivingWorld
                     return null;
             }
         }
+
+        /// <summary>The storm after this many ticks; with less than a second left (the camp's next step does it) the key's own words without a time.</summary>
+        private static string StormPhrase(string key, int ticks, string town) =>
+            (ticks < GenTicks.TicksPerRealSecond ? (key + "Now").Translate(town.Named("TOWN"))
+                : key.Translate(ticks.ToStringTicksToPeriod().Named("ETA"), town.Named("TOWN"))).Resolve();
 
         /// <summary>Where the camp lies in words: "north-east of {town}", or "on {town}'s own tile" when the band had no neighbour tile to camp on.</summary>
         public static string CampPlace(WorldParty band)
@@ -880,9 +924,8 @@ namespace LivingWorld
         {
             alertLast.Clear();
             campLast.Clear();
-            alertDay = -1;
-            alertsToday = 0;
-            campMessageDay = -1;
+            // The constructor of a loaded world comes through here before its save is read: the day's alerts it holds stay.
+            if (LivingWorldComponent.Instance is { } comp) (comp.alertDay, comp.alertsToday, comp.campMessageDay, comp.threatLetterDay) = (-1, 0, -1, -1);
             resolving = false;
             neighbours.Clear();
             overdueNoticed.Clear();

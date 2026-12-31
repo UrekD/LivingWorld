@@ -46,6 +46,7 @@ namespace LivingWorld
                 Step("Hospital patients", () => HospitalRoster.Init(harmony, AccessTools.TypeByName));
                 Step("patients from sick towns", () => TownPatients.Init(harmony, AccessTools.TypeByName));
                 Step("Hospitality adapter", () => HospitalityCompat.Init(harmony));
+                Step("They Remember adapter", () => TheyRememberCompat.Init(harmony));
                 Step("storyteller workers", Bridge.VerifyWorkers);
                 Step("aid worker", MilitaryAid.VerifyWorker);
                 // The player's performance log (setting): times our systems and known heavy mods, one CSV line per day.
@@ -55,6 +56,14 @@ namespace LivingWorld
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "arrivals" or "normal") Testing.LocalityChecks.Register();
             if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "locality-census") Testing.StorytellerACensus.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "locality-odds") Testing.LocalityOdds.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeve-odds") Testing.ReeveOdds.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeve-census") Testing.ReeveCensus.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "threats-world") Testing.ThreatChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "threats-ping") Testing.ThreatChecks.RegisterPing();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is Testing.ThreatMapChecks.MapPlan or Testing.ThreatMapChecks.JoinPlan) Testing.ThreatMapChecks.Register(Testing.AutoTest.Plan);
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "threats-census") Testing.ThreatCensus.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "coherence-census") Testing.CoherenceCensus.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "ward-reach") Testing.WardChecks.RegisterReach();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "mourners") Testing.MournerChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "courier-census" or "courier") Testing.CourierChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); Testing.WarTitleChecks.Register(); } // its own registrations only, like the census plans
@@ -79,6 +88,8 @@ namespace LivingWorld
                 Testing.CaravanPackingAdviceChecks.Register(); // its own plan only, like the courier and followups plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "ruins") Testing.RuinChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "survivors") Testing.SurvivorChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeve") Testing.ReeveChecks.Register(); // specs/storyteller-reeve.md: the A/B plan runs the Reeve checks only (control and test arms differ by LIVINGWORLD_STORYTELLER)
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeveremoval") Testing.ReeveChecks.RegisterRemoval(); // the saves for tools/removal-check.sh
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "faults") Testing.FaultChecks.Register();
             else if (Testing.AutoTest.Active)
             {
@@ -112,6 +123,7 @@ namespace LivingWorld
                 Testing.TradedFriendChecks.Register(); // prototype: a completed trade befriends the merchant figure once
                 Testing.CommissionChecks.Register();
                 Testing.KnownVoicesChecks.Register();
+                Testing.FeudFightChecks.Register(); // plan feud-fight only
                 Testing.WarbandChecks.Register(); // a 1-pawn band from a warlord-less town crowns nobody
                 // The red checks dispatch raids of their own: only the plans that judge them, never observation-only ones.
                 if (Testing.AutoTest.Plan is "warlord" or "movement" or "normal")

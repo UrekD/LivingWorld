@@ -55,10 +55,15 @@ namespace LivingWorld
                     CourierLoad c = p.courier;
                     if (Dismissal(lord) is not Transition transition || !Roster(p,lord) || lord.ownedPawns.Any(a => !Mobile(a,map))
                         || !trader.CanTradeNow || trader.mindState.traderDismissed) return Failed("dismissal requirements");
+                    if (PickupJob(p,trader,body) is not Job pickup) return Failed("pickup job");
                     c.dismissed = trader.mindState.traderDismissed = true;
+                    // The dismissal ends the merchant's job and gives them the next one at once. On an edge cell the exit
+                    // order would take them off the map in that same call, so the pickup has to wait first in their queue.
+                    trader.jobs.jobQueue.EnqueueFirst(pickup);
                     transition.Execute(lord);
                     if (!Live(p) || lord.CurLordToil != transition.target || !Roster(p,lord)) return Failed("dismissal result");
-                    if (!StartJobs(p,trader,null,body)) return Failed("pickup job");
+                    if (trader.jobs.jobQueue.Extract(pickup) != null) trader.jobs.StartJob(pickup,JobCondition.InterruptForced,preToilReservationsCanFail:true);
+                    if (!Matches(trader,c,trader.CurJob) || c.stage != TripStage.Collecting) return Failed("pickup start");
                 }
                 complete = true;
                 Notice(p,kin ? "KinSent" : "Booked");
@@ -71,6 +76,8 @@ namespace LivingWorld
                 {
                     if (p.Spawned && p.courier != null) Cancel(p);
                     else Untrack(p);
+                    // The dismissal passes over a merchant without a job: their queued pickup must not outlive a trip that is called off.
+                    if (p.courier is CourierLoad c) trader?.jobs?.jobQueue.RemoveAll(trader,j => j.def == LWCourierDefOf.LW_CourierPickup && j.loadID == c.jobId);
                 }
             }
         }
@@ -245,22 +252,25 @@ namespace LivingWorld
             return false;
         }
 
-        private static bool StartJobs(WorldParty p, Pawn actor, Pawn companion, Corpse body)
+        private static Job PickupJob(WorldParty p, Pawn actor, Corpse body)
         {
             CourierLoad c = p.courier;
             if (!TermsValid(p,out var current) || current != body || Loose(body,actor.Map) != null || !CanCarry(actor,body)
                 || !Room(p,actor.GetLord(),body) || !actor.CanReach(body,PathEndMode.Touch,Danger.Some)
-                || !ExitCells(actor.Map,body,actor,c.Kin,out c.exitCell,out c.companionCell)) return false;
+                || !ExitCells(actor.Map,body,actor,c.Kin,out c.exitCell,out c.companionCell)) return null;
             Job job = JobMaker.MakeJob(LWCourierDefOf.LW_CourierPickup,body,c.exitCell);
             c.jobId = job.loadID;
-            if (companion != null)
-            {
-                if (!companion.CanReach(c.companionCell,PathEndMode.OnCell,Danger.Some)) return false;
-                Job wait = JobMaker.MakeJob(LWCourierDefOf.LW_CourierPickup,LocalTargetInfo.Invalid,c.companionCell);
-                c.companionJobId = wait.loadID;
-                companion.jobs.StartJob(wait,JobCondition.InterruptForced,preToilReservationsCanFail:true);
-                if (companion.CurJob != wait) return false;
-            }
+            return job;
+        }
+
+        private static bool StartJobs(WorldParty p, Pawn actor, Pawn companion, Corpse body)
+        {
+            CourierLoad c = p.courier;
+            if (PickupJob(p,actor,body) is not Job job || !companion.CanReach(c.companionCell,PathEndMode.OnCell,Danger.Some)) return false;
+            Job wait = JobMaker.MakeJob(LWCourierDefOf.LW_CourierPickup,LocalTargetInfo.Invalid,c.companionCell);
+            c.companionJobId = wait.loadID;
+            companion.jobs.StartJob(wait,JobCondition.InterruptForced,preToilReservationsCanFail:true);
+            if (companion.CurJob != wait) return false;
             actor.jobs.StartJob(job,JobCondition.InterruptForced,preToilReservationsCanFail:true);
             return actor.CurJob == job && c.stage == TripStage.Collecting;
         }

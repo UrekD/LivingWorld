@@ -8,6 +8,7 @@ using RimWorld.BaseGen;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI.Group;
 
 namespace LivingWorld
 {
@@ -99,6 +100,8 @@ namespace LivingWorld
             /// <summary>The freed captives of the town inside it (none when the friends skip it) and the share of the defence they keep away.</summary>
             public List<Figure> friends;
             public float friendShare;
+            /// <summary>Set for the map on which the colony helps the town (<see cref="HelpMaps"/>): null for any other.</summary>
+            public HelpMaps.Entry help;
         }
 
         /// <summary>The word the friends send when a map with a cut is made: kept until that map's generation is over, then sent once (not saved).</summary>
@@ -125,7 +128,7 @@ namespace LivingWorld
 
         public static bool Eligible(Settlement s) => IneligibleReason(s) == null;
 
-        private static string IneligibleReason(Settlement s)
+        internal static string IneligibleReason(Settlement s)
         {
             if (!LivingWorldMod.Settings.townMaps) return "setting";
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
@@ -185,6 +188,20 @@ namespace LivingWorld
             if (f == null) return null;
             kind ??= PawnGroupKindDefOf.Settlement;
             return ClampToIntervals(RawPoints(life.Tier, Strength(life), Militarization(life), WarFactor(life)) * (1f - friendShare), IntervalsOf(f.def, kind));
+        }
+
+        /// <summary>
+        /// The points of the defenders beside whom the colony fights: the garrison that is left, taken once and without the bounds that <see cref="Strength"/> keeps for a raid, then held
+        /// inside a maker's range. <paramref name="few"/>: fewer are left than the smallest group. Null: vanilla decides, and the map cannot be used.
+        /// </summary>
+        internal static float? HelpPoints(CompSettlementLife life, PawnGroupKindDef kind, out bool few)
+        {
+            few = false;
+            if (life.Settlement.Faction is not { } f) return null;
+            List<(float lo, float hi)> intervals = IntervalsOf(f.def, kind ?? PawnGroupKindDefOf.Settlement);
+            float raw = RawPoints(life.Tier, RawStrength(life), Militarization(life), WarFactor(life));
+            few = intervals.Count > 0 && raw < intervals.Min(i => i.lo);
+            return ClampToIntervals(raw, intervals);
         }
 
         /// <summary>
@@ -300,6 +317,7 @@ namespace LivingWorld
         /// </summary>
         internal static void Begin(GenStep_Settlement step, Map map, TownGen gen = TownGen.Vanilla)
         {
+            TownThreats.Notify_Attacked(map); // a threat at the town ends first, whoever builds the map and whatever this method decides, so the map shows what it left
             open = null;
             if (map.uniqueID != lastMapId)
             {
@@ -322,7 +340,8 @@ namespace LivingWorld
             }
             MapGenerator.SetVar(DoneVar, true);
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
-            string friendSkip = FriendsInside.SkipReason(s);
+            HelpMaps.Entry help = HelpMaps.EntryOf(s);
+            string friendSkip = help != null ? "help" : FriendsInside.SkipReason(s); // they keep nobody from a fight against animals
             List<Figure> friends = friendSkip == null ? FriendsInside.InsideOf(s) : new List<Figure>();
             open = new Context
             {
@@ -331,11 +350,12 @@ namespace LivingWorld
                 life = life,
                 faction = s.Faction,
                 tier = life.Tier,
-                strength = Strength(life),
+                strength = help != null ? RawStrength(life) : Strength(life),
                 genStepDef = step.def.defName,
                 gen = gen,
                 friends = friends,
                 friendShare = FriendsInside.ShareFor(friends.Count),
+                help = help,
             };
             open.stats.friendSkip = friendSkip ?? (friends.Count == 0 ? "none" : null);
         }
@@ -367,7 +387,7 @@ namespace LivingWorld
             CellRect rect = rp.rect;
             PawnGroupKindDef kind = KcsgCompat.GroupKind();
             float? basePts = !rp.settlementPawnGroupPoints.HasValue && rp.pawnGroupMakerParams == null && rp.settlementDontGeneratePawns != true
-                ? PlannedPoints(c.life, kind)
+                ? c.help != null ? HelpPoints(c.life, kind, out _) : PlannedPoints(c.life, kind)
                 : null;
             float? points = basePts;
             float cut = 0f;
@@ -424,7 +444,7 @@ namespace LivingWorld
             CellRect vanillaRect = rp.rect;
             CellRect rect = ScaledRect(c, vanillaRect);
             float? basePts = !rp.settlementPawnGroupPoints.HasValue && rp.pawnGroupMakerParams == null && rp.settlementDontGeneratePawns != true
-                ? PlannedPoints(c.life, rp.pawnGroupKindDef)
+                ? c.help != null ? HelpPoints(c.life, rp.pawnGroupKindDef, out _) : PlannedPoints(c.life, rp.pawnGroupKindDef)
                 : null;
             float? points = basePts;
             float cut = 0f;
@@ -440,9 +460,10 @@ namespace LivingWorld
                     if (cutSkip != null) friendSkip = cutSkip;
                 }
             }
-            float? loot = rp.lootMarketValue.HasValue ? null : PlannedLoot(c.life);
+            float? loot = rp.lootMarketValue.HasValue ? null : c.help != null ? 0f : PlannedLoot(c.life);
             int? edge = !rp.edgeDefenseWidth.HasValue && c.tier.townMapEdgeDefense >= 0 ? c.tier.townMapEdgeDefense : null;
             List<CellRect> usedRects = MapGenerator.UsedRects;
+            Lord lord = c.help != null ? HelpMaps.MakeLord(c.faction, rect, c.map) : null; // last: a lord made cannot be taken back
 
             // Commit. Nothing below can throw; `applied` goes last.
             TownMapStats st = c.stats;
@@ -468,6 +489,11 @@ namespace LivingWorld
                 st.loot = loot.Value;
             }
             if (edge.HasValue) rp.edgeDefenseWidth = edge;
+            if (lord != null)
+            {
+                rp.singlePawnLord = lord;
+                c.help.lord = lord;
+            }
             rp.rect = rect;
             MapGenerator.SetVar("SettlementRect", rect);
             usedRects.Add(rect);
@@ -613,12 +639,13 @@ namespace LivingWorld
                     mapId = map.uniqueID, townId = c.settlement.ID, factionLoadId = c.faction.loadID, friendIds = new List<int>(st.friendIds),
                     cut = st.friendCut, basePoints = st.pointsWithoutFriends, points = st.points,
                 });
-            st.scar = c.life.Scar();
+            st.scar = c.help?.scar ?? c.life.Scar();
             Rand.PushState(Gen.HashCombineInt(map.Tile.GetHashCode(), 0x4C57544D ^ c.life.sackedTicks));
             try
             {
                 Part(c, "scars", Scars);
-                Part(c, "stockpiles", Stockpiles);
+                if (c.help == null) Part(c, "stockpiles", Stockpiles);
+                else ClearGoods(c); // not guarded: with goods on it the map is not opened
                 Part(c, "hungry defenders", HungryDefenders);
             }
             finally
@@ -627,6 +654,7 @@ namespace LivingWorld
             }
             st.ms = c.clock.Elapsed.TotalMilliseconds;
             Last = st;
+            if (c.help != null) c.help.stats = st;
             if (Testing.AutoTest.Active)
             {
                 string friendsLog = st.friendShare > 0f
@@ -930,6 +958,13 @@ namespace LivingWorld
                 st.stockpileValueBefore += unit * count;
                 st.stockpileValueAfter += unit * left;
             }
+        }
+
+        /// <summary>The town the colony helps keeps its goods out of sight: nothing lies about in its grounds that a guest could carry off. Rock chunks are not goods.</summary>
+        private static void ClearGoods(Context c)
+        {
+            foreach (Thing t in c.map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver).ToList())
+                if (t is not Pawn && t is not Corpse && t.Spawned && c.stats.rect.Contains(t.Position) && !ThingCategoryDefOf.Chunks.ContainedInThisOrDescendant(t.def)) t.Destroy();
         }
 
         // ---- Aftermath: what the colony's raid on a town's map leaves of the town ----
@@ -1275,12 +1310,13 @@ namespace LivingWorld
             if (__instance is not Settlement s || !s.HasMap) return;
             try
             {
-                TownMaps.Aftermath(s);
+                if (!HelpMaps.Notify_MapClosing(s)) TownMaps.Aftermath(s);
             }
             catch (Exception e)
             {
                 TownMaps.Fail("aftermath", e);
             }
+            AnimalsHome.Fetch(s);
             try
             {
                 TownMaps.ClearFamineHunger(s.Map);

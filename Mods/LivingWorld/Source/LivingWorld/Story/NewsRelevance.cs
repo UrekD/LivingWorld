@@ -131,7 +131,7 @@ namespace LivingWorld
             return Mathf.Lerp(1f, floor, (d - c.radius) / (c.radius * 2f));
         }
 
-        /// <summary>Highest score first, the older entry first among equals (the same order every time).</summary>
+        /// <summary>Highest score first, the older entry first among equals (the same order every time); what caused an entry is told before it.</summary>
         public static void Sort(List<ChronicleEntry> list, Context c)
         {
             var keyed = new List<(float score, ChronicleEntry e)>(list.Count);
@@ -141,7 +141,19 @@ namespace LivingWorld
                 int r = y.score.CompareTo(x.score);
                 return r != 0 ? r : x.e.id.CompareTo(y.e.id);
             });
-            for (int i = 0; i < keyed.Count; i++) list[i] = keyed[i].e;
+            var byId = new Dictionary<int, ChronicleEntry>(keyed.Count);
+            foreach (var (_, e) in keyed) byId[e.id] = e;
+            var told = new HashSet<ChronicleEntry>();
+            list.Clear();
+            foreach (var (_, e) in keyed) Tell(e);
+
+            // The cause moves up to its effect and not the effect down: what matters most stays on top.
+            void Tell(ChronicleEntry e)
+            {
+                if (!told.Add(e)) return;
+                if (e.causeId >= 0 && byId.TryGetValue(e.causeId, out ChronicleEntry cause)) Tell(cause);
+                list.Add(e);
+            }
         }
     }
 }

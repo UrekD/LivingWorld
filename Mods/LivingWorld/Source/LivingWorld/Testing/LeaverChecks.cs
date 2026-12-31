@@ -16,7 +16,7 @@ namespace LivingWorld.Testing
         private static string running;
         /// <summary>The people of the case under way; the next case takes them out of the game.</summary>
         private static readonly List<Pawn> mine = new();
-        private static int banishedId = -1, homeId = -1;
+        private static int banishedId = -1, homeId = -1, offeredId = -1, parentId = -1;
         private static bool reloaded;
 
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
@@ -26,11 +26,16 @@ namespace LivingWorld.Testing
         {
             if (AutoTest.Plan != "leavers") return;
             AutoTest.OnBegin.Add(Begin);
-            AutoTest.BeforeSave.Add(() => Case("before the save", Stage, clear: false));
+            AutoTest.BeforeSave.Add(() =>
+            {
+                Case("before the save", Stage, clear: false);
+                Case("offered as a slave", Offered, clear: false);
+            });
             AutoTest.AfterReload.Add(() =>
             {
                 mine.Clear(); // these are people of the game that was left
                 Case("reload", Reloaded);
+                Case("offered as a slave, reload", OfferedReloaded);
             });
             AutoTest.Checks.Add(Finish);
         }
@@ -347,6 +352,62 @@ namespace LivingWorld.Testing
             mine.Add(banished);
             Settlement town = LivingWorldComponent.WorldObjectById(Roots.Of(banished).settlementId) as Settlement;
             GoesHome(banished, town, true, () => WalkOff(banished));
+        }
+
+        /// <summary>Merchants on the road whose goods the game fills with a former colonist nobody has a home for. The trade is opened and nothing bought: they live on in the world with their family.</summary>
+        private static void Offered()
+        {
+            Settlement town = Towns().FirstOrDefault(t => !t.Faction.HostileTo(Faction.OfPlayer)) ?? throw new InvalidOperationException("no town that trades with the colony");
+            Pawn p = Colonist(null), parent = Colonist(null);
+            p.relations.AddDirectRelation(PawnRelationDefOf.Parent, parent);
+            p.records.RecordsTickMothballed(GenDate.TicksPerDay); // a day in the colony
+            (offeredId, parentId) = (p.thingIDNumber, parent.thingIDNumber);
+            WalkOff(p);
+            p.SetFaction(town.Faction);
+            Expect(PawnUtility.EverBeenColonistOrTameAnimal(p) && !Figures.ShouldKeep(p) && Find.WorldPawns.GetSituation(p) == WorldPawnSituation.Free,
+                "precondition: no former colonist whom the game may hand out again");
+            var slaves = new OneSlave { wanted = p };
+            WorldParty party = WorldParty.Launch(LWPartyDefOf.LW_Merchants, town.Faction, town, null);
+            party.SetTraderKind(new TraderKindDef { defName = "LW_Test_Slaver", label = "slaver", stockGenerators = { slaves } });
+            try
+            {
+                Expect(party.CanTradeNow, "precondition: the merchants do not trade");
+                TradeSession.SetupWith(party, parent, false);
+                Expect(slaves.drawn == p, $"precondition: the game picked {slaves.drawn?.LabelShort ?? "nobody"}, not the former colonist");
+                Expect(!party.Goods.OfType<Pawn>().Any(), "people are for sale on the road");
+            }
+            finally
+            {
+                TradeSession.Close();
+                party.Disband();
+            }
+            Expect(!p.Discarded && !p.Destroyed && Find.WorldPawns.Contains(p), "a former colonist whom nobody bought is gone for good");
+            Expect(p.relations.DirectRelationExists(PawnRelationDefOf.Parent, parent), "a former colonist whom nobody bought has lost their family");
+        }
+
+        private static void OfferedReloaded()
+        {
+            Pawn p = Find.WorldPawns.AllPawnsAlive.FirstOrDefault(x => x.thingIDNumber == offeredId);
+            Pawn parent = Home.mapPawns.AllPawnsSpawned.FirstOrDefault(x => x.thingIDNumber == parentId);
+            if (p != null) mine.Add(p);
+            if (parent != null) mine.Add(parent);
+            Expect(p != null, "the former colonist is not among the world's people after the reload");
+            Expect(parent != null, "the parent is not on the colony's map after the reload");
+            Expect(p != null && parent != null && p.relations.DirectRelationExists(PawnRelationDefOf.Parent, parent), "the family tie is gone after the reload");
+        }
+
+        /// <summary>One slave asked for as the game's own slavers do (StockGenerator_Slaves), only that the game is sure to pick the one <see cref="wanted"/>.</summary>
+        private sealed class OneSlave : StockGenerator
+        {
+            internal Pawn wanted, drawn;
+
+            public override IEnumerable<Thing> GenerateThings(PlanetTile forTile, Faction faction = null)
+            {
+                yield return drawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Slave, wanted.Faction, PawnGenerationContext.NonPlayer, forTile,
+                    forceGenerateNewPawn: false, canGeneratePawnRelations: true, validatorPreGear: x => x == wanted, minChanceToRedressWorldPawn: 1f));
+            }
+
+            public override bool HandlesThingDef(ThingDef thingDef) => thingDef.category == ThingCategory.Pawn && thingDef.race.Humanlike;
         }
 
         private static void OneHook()

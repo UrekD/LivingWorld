@@ -162,9 +162,9 @@ namespace LivingWorld
             };
         }
 
-        /// <summary>What becomes of a drawn fighter no map took: discarded, unless vanilla drew the faction's own leader for a chief or a
-        /// former colonist.</summary>
-        private static PawnDiscardDecideMode Unused(Pawn p) =>
+        /// <summary>What becomes of a drawn fighter no map took, or of a slave no merchant takes along: discarded, unless vanilla drew the faction's own
+        /// leader for a chief or a former colonist.</summary>
+        internal static PawnDiscardDecideMode Unused(Pawn p) =>
             p.Faction?.leader == p ? PawnDiscardDecideMode.KeepForever
             : PawnUtility.EverBeenColonistOrTameAnimal(p) ? PawnDiscardDecideMode.Decide : PawnDiscardDecideMode.Discard;
 

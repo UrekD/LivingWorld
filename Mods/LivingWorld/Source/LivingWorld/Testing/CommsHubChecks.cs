@@ -625,7 +625,7 @@ namespace LivingWorld.Testing
                     "stale call to arms sent an envoy or spent cooldown");
                 hirerPlayer.kind = playerHirer.kind = FactionRelationKind.Ally;
 
-                string label = "LW_Hire_Option".Translate(quote.enemy.Name, Mathf.RoundToInt(quote.strength),
+                string label = "LW_Hire_Option".Translate(quote.enemy.Name, BandSize.Word(quote.strength),
                     quote.source.Label, quote.target.Label, quote.price);
                 Action send = Sender(desk, label);
                 Expect(send != null, "town desk did not offer the hire");

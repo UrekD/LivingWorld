@@ -27,6 +27,7 @@ GAME = '1.7'
 
 # Who gave an idea is thanked where it ships: name, the idea, how the changelog speaks of it.
 CREDITS = [('Chris_::;[NOR]', 'attacks by animals, insects and mechanoids on the towns of others', r'(?i)\b(manhunt|infest|insect|mechanoid)')]
+PLAYERS = 'Players whose feedback changed the mod'   # the README part that names them
 
 # Phrases of the descriptions. NEED: must stand in About.xml and on the Steam page. WRONG: was true once or never; why, and what to write.
 NEED = [(r'(?i)\bAI[- ](created|generated)\b|\bmade with AI\b', 'the notice that the mod is made by AI', 'AI-created mod'), (r'(?i)use a copy of your save', 'the advice to use a copy of the save', 'Use a copy of your save')]
@@ -149,6 +150,11 @@ def thanks(t, key, *paths):
         if re.search(pattern, news):
             for path in paths:
                 if name not in t.read(path): yield missing(key, path, f'{name} had the idea ({idea}) and is not thanked', f'add "Idea by {name}." where it speaks of it.')
+
+def players(t):
+    """The names in bold in the README part about the players. One without a name is not bold."""
+    part = re.search(rf'(?s){PLAYERS}[^\n]*\n\n(.*?)(?=\n\n|\n#|\Z)', t.read('README.md'))
+    return re.findall(r'\*\*(.+?)\*\*', part[1]) if part else None
 
 def changelog(t):
     path, sections = 'CHANGELOG.md', t.sections(); mine = [s for s in sections if s[0] == t.version]
@@ -287,6 +293,9 @@ def docs(t):
         if not t.names(m[1]): yield missing('5.whatsnew', 'README.md', f'has "{m[0]}"', f'make it "What\'s new in {t.short}" and tell what is new since {t.since or "the last release"}.')
     if t.mod is not MODS['LivingWorld']: return
     yield from thanks(t, '5.credit', 'README.md')
+    if (named := players(t)) is None: yield missing('5.players', 'README.md', f'has no part "{PLAYERS}"', 'put it back under "Sources and credits", with one line per player.')
+    for name in named or []:
+        if name not in t.read('CHANGELOG.md'): yield missing('5.players', 'CHANGELOG.md', f'does not thank {name}, whom README names under "{PLAYERS}"', f'add "Thanks to {name}." to the version that README gives, or correct the name.')
     path = 'docs/guide/settings.md'; guide = t.read(path); now = settings(''.join(t.read(f) for f in t.glob(t.mod.keyed + '*.xml'))); before = settings(t.old(t.mod.keyed))
     blocks = [(p, b) for p in t.glob('README.md', 'docs/FAQ.md', 'docs/guide/*.md') for b in re.split(r'\n(?=- |#|\n)', t.read(p))]
     for key, text in now.items():
@@ -393,13 +402,13 @@ class Sample(Tree):
     def __init__(t, mod='LivingWorld', rc=False):
         super().__init__(mod, '0.2.0', 'v0.1.1', rc); t.today = datetime.date(2026, 3, 2); m = t.mod
         t.texts = {
-          'CHANGELOG.md': '# Changelog\n\n## [0.2.0] - 2026-03-02\n\n### Bandit tolls\n- A camp of bandits asks your caravan for a toll. An idea about insects by Chris_::;[NOR].\n\n## [0.1.1] - 2026-01-01\n- unreleased things\n',
+          'CHANGELOG.md': '# Changelog\n\n## [0.2.0] - 2026-03-02\n\n### Bandit tolls\n- A camp of bandits asks your caravan for a toll. An idea about insects by Chris_::;[NOR].\n\n## [0.1.1] - 2026-01-01\n- unreleased things\n- Thanks to Ann [X].\n',
           m.about: '<modVersion>0.2.0</modVersion><supportedVersions>\n<li>1.7</li></supportedVersions><description>AI-created mod: use a copy of your save. Raids can travel.</description>',
           'docs/ROADMAP.md': '# Roadmap\n## In 0.2\n- **0.2 · Bandit tolls.** Pay.\n## Planned\n- **0.3 · Town threats.** Later.\n## Ideas being looked at\n- **Treaties.** Terms.\n## Not planned\n- **Bandit tolls** for all\n',
           m.steam: '[b]AI-created mod.[/b] Use a copy of your save. [url=https://github.com/UrekD/' + m.title.replace(' ', '') + '/blob/main/docs/ROADMAP.md]Roadmap[/url]',
           'docs/workshop-0.2-news.md': '# 0.2\n```bbcode\n[h2]Living World 0.2: tolls[/h2] Idea by Chris_::;[NOR].\n```\n| LW_Key | {0} |\n',
           'Mods/LivingWorld/News/UpdateNews.xml': '<assemblyVersion>0.2.0</assemblyVersion>',
-          'README.md': f"# Mod\n## What's new in 0.2\nIdea by Chris_::;[NOR]. [Guide](docs/guide/settings.md#bandits--tolls) ![News]({m.pictures}chronicle-news.png)\n",
+          'README.md': f"# Mod\n## What's new in 0.2\nIdea by Chris_::;[NOR]. [Guide](docs/guide/settings.md#bandits--tolls) ![News]({m.pictures}chronicle-news.png)\n\n{PLAYERS}:\n\n- **Ann [X]** (Steam) asked (0.1.1).\n- A player asked (0.1.0).\n\n**No player**\n",
           'docs/FAQ.md': '# FAQ\n[above](#faq)\n', 'docs/HOW-IT-WAS-MADE.md': '# Made\nTested for 0.2.\n',
           'docs/guide/settings.md': '# Settings\n## Bandits & tolls\n- **Bandit tolls** (default on) — After fifteen days, at most 20% of your silver.\n',
           m.keyed + 'X.xml': '<LW_Settings_Tolls>Bandit tolls ({0}×)</LW_Settings_Tolls><LW_Settings_TollsDesc>From day one? No: after 15 days, at most 20 %.</LW_Settings_TollsDesc><LW_Settings_Kept>Your choice is kept.</LW_Settings_Kept>',
@@ -440,7 +449,7 @@ BAD = [
  ('4.news', 'MISSING', gone(NEWS)), ('4.news', 'MISSING', text(NEWS, 'World 0.2:', 'World 0.1:')), ('4.news', 'MISSING', text(NEWS, '```bbcode', '```')), ('4.news.placeholder', 'MISSING', text(NEWS, 'tolls', 'LW_Tolls')), ('4.news.length', 'MISSING', text(NEWS, 'tolls', 'x' * 8000)),
  ('4.credit', 'MISSING', text(NEWS, 'Chris_::;[NOR]', 'somebody')), ('4.ingame', 'MISSING', text(TIP, '0.2.0', '0.1.1')),
  ('5.link', 'MISSING', text('README.md', '#bandits--tolls', '#bandits-tolls')), ('5.link', 'MISSING', text('README.md', 'settings.md', 'none.md')), ('5.link', 'MISSING', text('steam', 'ROADMAP.md', 'ROAD.md')), ('5.unpublished', 'MISSING', lambda t: (t.texts.update({'specs/x.md': 'x'}), t.put('docs/FAQ.md', '#faq', '../specs/x.md'))),
- ('5.whatsnew', 'MISSING', text('README.md', 'in 0.2', 'in 0.1')), ('5.credit', 'MISSING', text('README.md', 'Chris_::;[NOR]', 'somebody')), ('5.phrase1', 'MISSING', text('docs/FAQ.md', '[above]', 'Every part can be switched off. [above]')),
+ ('5.whatsnew', 'MISSING', text('README.md', 'in 0.2', 'in 0.1')), ('5.credit', 'MISSING', text('README.md', 'Chris_::;[NOR]', 'somebody')), ('5.players', 'MISSING', text(LOG, 'Ann [X]', 'a player')), ('5.players', 'MISSING', text('README.md', PLAYERS, 'Players')), ('5.phrase1', 'MISSING', text('docs/FAQ.md', '[above]', 'Every part can be switched off. [above]')),
  ('5.setting', 'MISSING', text(GUIDE, '**Bandit tolls**', '**Tolls**')), ('5.numbers.Tolls', 'LOOK', text(GUIDE, 'fifteen', 'ten')), ('5.numbers.Tolls', 'LOOK', text('keyed', '20 %', '25 %')),
  ('6.version', 'MISSING', text('docs/HOW-IT-WAS-MADE.md', '0.2', '0.20')), ('6.phrase1', 'MISSING', text('docs/HOW-IT-WAS-MADE.md', 'Tested', 'Every subsystem can be switched off. Tested')),
  ('7.exists', 'MISSING', gone('shot')), ('7.chronicle-news.png', 'LOOK', lambda t: t.last.update({k: 10 for k in t.last if k.endswith('.cs')})), ('7.map', 'MISSING', lambda t: [t.texts.pop(f) for f in list(t.texts) if f.endswith('.cs')]),
@@ -451,7 +460,7 @@ BAD = [
  ('9.private', 'MISSING', put(added=[('README.md', 'write to some.one' + '@firm.net')])), ('9.saves', 'MISSING', put(added=[('README.md', 'as in Colony Nine')])), ('9.saves', 'MISSING', lambda t: (t.texts.update({'x/A.rws': ''}), t.added_files.append('x/A.rws'))),
  ('9.saves', 'LOOK', put(saves=None)), ('9.words', 'MISSING', put(leaks='')),
 ]
-ONLY_LIVING = {'5.unpublished', '2.phrase1', '4.news', '4.news.placeholder', '4.news.length', '4.credit', '4.ingame', '5.credit', '5.setting', '5.numbers.Tolls', '8.upgrade-0.1.0'}
+ONLY_LIVING = {'5.unpublished', '2.phrase1', '4.news', '4.news.placeholder', '4.news.length', '4.credit', '4.ingame', '5.credit', '5.players', '5.setting', '5.numbers.Tolls', '8.upgrade-0.1.0'}
 
 def selftest():
     wrong = []; tried = {mod: set() for mod in MODS}

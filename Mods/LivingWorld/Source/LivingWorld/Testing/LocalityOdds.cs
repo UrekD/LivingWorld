@@ -11,7 +11,7 @@ namespace LivingWorld.Testing;
 /// <summary>Plan locality-odds measures the choice of sender, conditional on an open incident.</summary>
 internal static class LocalityOdds
 {
-    private const int SampleSize = 300;
+    internal const int SampleSize = 300;
     private const int Seed = 1901;
     private const string Tag = "[LivingWorld:locality-odds]";
     private const double Epsilon = 1e-10;
@@ -19,7 +19,7 @@ internal static class LocalityOdds
     internal static void Register() => AutoTest.Checks.Add(Measure);
 
     // Partial shuffle without replacement, over the whole surface including islands.
-    private static IEnumerable<PlanetTile> Landings()
+    internal static IEnumerable<PlanetTile> Landings()
     {
         var random = new System.Random(Seed);
         PlanetLayer surface = Find.WorldGrid.Surface;
@@ -75,15 +75,16 @@ internal static class LocalityOdds
         {
             count++;
             float range = Neighbourhood.RadiusNoStore(tile, Neighbours.Range);
-            var senders = both.Candidates.ToDictionary(f => f, f => Locality.Inspect(f, tile, range));
-            // One pact per landing, even when the candidate lists differ. Change only the value copy.
+            var senders = both.Candidates.ToDictionary(f => f, f => Locality.Inspect(f, tile, range, _ => false));
+            // One pact and one road per landing, even when the candidate lists differ. Change only the value copy.
             Faction nearest = both.Candidates.Where(f => senders[f].Qualifies(range))
                 .OrderBy(f => senders[f].Distance).ThenBy(f => f.loadID).FirstOrDefault();
             var line = new List<string> { Invariant($"{Tag} tile={tile} range={range:F2} pactFaction={nearest?.loadID ?? -1}") };
-            foreach (string scenario in new[] { "current", "earned" })
+            foreach (string scenario in new[] { "current", "earned", "joined" })
             {
                 if (scenario == "earned" && nearest != null)
                     senders[nearest] = senders[nearest] with { Goodwill = 50, Fame = 0.5f, Pact = true };
+                if (scenario == "joined" && nearest != null) senders[nearest] = senders[nearest] with { Road = true };
 
                 var visit = Chances(visitors, senders, range);
                 var trade = Chances(traders, senders, range);
@@ -170,7 +171,7 @@ internal static class LocalityOdds
             $"baseYear={Quartiles(r => r.BaseYear)} year={Quartiles(r => r.Year)} meanYear={meanYear}");
     }
 
-    private static string QuartilesOf(IEnumerable<double> values)
+    internal static string QuartilesOf(IEnumerable<double> values)
     {
         double[] sorted = values.OrderBy(x => x).ToArray();
         double At(double p)

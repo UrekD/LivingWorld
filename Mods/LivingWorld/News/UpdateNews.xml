@@ -5,6 +5,22 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_21_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.21.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[<b>Animals, insects and mechanoids now attack other towns too.</b> Expect one or two attacks a year among three or more towns near you. A town that loses the fight loses people, soldiers and food, but it is never destroyed. The first 15 days are free of them.|A letter warns you when it concerns a friend near you, a town you follow or a free town under your colony. A claw mark on the world map shows where.|<b>You can go there and help.</b> Send a caravan to a friendly or neutral town under attack by animals and press <b>Join the defence</b>. You fight beside its soldiers on its own map. If your people do at least 20% of the damage to the animals, the town thanks you. Against insects and mechanoids you cannot join in yet.|This starts on, also in a running save. In the mod settings, <b>How often towns are attacked</b> makes it rarer or more frequent, and the switch above it turns it off.|<b>The news is easier to follow:</b> the cause stands before what came of it. Raids, caravans and visitors to your colony now come even when the world map is full.|<b>Before you remove the mod</b>, bring your people out of such a town and prepare the save.|The idea came from Chris_::;[NOR] on Steam. Thank you!]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_20_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.20.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[<b>A new storyteller: The Reeve.</b> The dangers are Cassandra's, but the better your colony is tied to the towns around it, the more traders and visitors come. Friendly towns in reach count, and so do your good name there, roads and trade pacts. A war between two of your neighbours keeps some of the caravans away.|You can choose The Reeve for a new colony or in a running game. If you keep your storyteller, its schedule stays as it is.|When a road, a trade pact or your good name brought a group, the last line of its letter says so. Open the Chronicle and choose <b>Region</b> to see how well tied you are and what would help.|The Reeve also lets new people join more readily, until you have about 20.|<b>With every storyteller:</b> a road between your colony and the nearest town of a faction makes its people a little likelier to be the ones that come.]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_19_1</defName>
     <modNameReadable>Living World</modNameReadable>
     <assemblyVersion>0.19.1</assemblyVersion>

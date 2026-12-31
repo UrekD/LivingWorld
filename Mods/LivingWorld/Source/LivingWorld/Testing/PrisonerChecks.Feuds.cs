@@ -343,7 +343,8 @@ namespace LivingWorld.Testing
             try
             {
                 // The closed look-alike joins the roster first, so a first-match scan would hit it before the open oath.
-                Pawn look = PawnGenerator.GeneratePawn(new PawnGenerationRequest(home.Faction.RandomPawnKind(), home.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                Pawn look = PawnGenerator.GeneratePawn(new PawnGenerationRequest(home.Faction.RandomPawnKind(), home.Faction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                    fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
                 Find.WorldPawns.PassToWorld(look);
                 dup = Figures.Register(look, FigureRole.Warlord, home);
                 fallen = SlayWarlord(home, colonist, made, pawns);

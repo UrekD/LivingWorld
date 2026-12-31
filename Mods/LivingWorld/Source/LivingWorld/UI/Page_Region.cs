@@ -172,6 +172,8 @@ namespace LivingWorld
 
         private readonly List<(WorldParty party, TripStage stage, int destination, bool visible, int collector)> trips = new();
 
+        private readonly List<(int id, TownThreatPhase phase, int next, int defence, int help)> threats = new();
+
         private int takenStamp;
 
         private bool MattersChanged(int now, bool record)
@@ -202,6 +204,18 @@ namespace LivingWorld
                 seen++;
             }
             if (seen != trips.Count) return true;
+            // The threats' hourly step comes some ticks after the hour, and the setting can go off while the game is paused.
+            if (record) threats.Clear();
+            seen = 0;
+            foreach (var (threat, _) in ThreatNews.ShownNow())
+            {
+                int help = ThreatNews.HelpState(threat); // while the colony's people are there, the end of the fight moves with the clock
+                var key = (threat.id, threat.phase, help >= 0 ? 0 : ThreatNews.NextTick(threat), help >= 0 ? 0 : ThreatNews.DefenceLeft(threat, now), help);
+                if (record) threats.Add(key);
+                else if (seen >= threats.Count || threats[seen] != key) return true;
+                seen++;
+            }
+            if (seen != threats.Count) return true;
             var settings = LivingWorldMod.Settings;
             if (record)
             {
@@ -269,6 +283,8 @@ namespace LivingWorld
             robberyCache.Clear();
             stateLog = null;
             stateLines.Clear();
+            reeveLog = null;
+            reeveLines.Clear();
         }
 
         public override void Draw(Rect rect)
@@ -284,13 +300,14 @@ namespace LivingWorld
             BuildRobberies(width); // and the robbery lines of the followed towns
             float followHeight = 0f;
             foreach (FollowRow r in followRows) followHeight += FollowRowHeight(r, width);
-            float height = WorldStateHeight(width) + HeaderHeight * 3 + MattersHeight(width)
+            float height = WorldStateHeight(width) + ReeveHeight(width) + HeaderHeight * 3 + MattersHeight(width)
                            + (followRows.Count == 0 ? HintHeight : followHeight)
                            + (near.Count == 0 ? HintHeight : near.Count * rowH) + AnniversaryHeight(rowH);
             var view = new Rect(0f, 0f, width, height);
             Widgets.BeginScrollView(rect, ref scroll, view);
             float y = 0f;
             DrawWorldState(ref y, view.width);
+            DrawReeve(ref y, view.width);
             Header(ref y, view.width, "LW_Region_Matters".Translate());
             if (matters.Count == 0) Hint(ref y, view.width, "LW_Region_MattersNone".Translate());
             for (int i = 0; i < matters.Count; i++)
@@ -370,6 +387,7 @@ namespace LivingWorld
                 Rebuild(log, NewsRelevance.Build(home));
             RefreshMatters(now, realNow, force: changed, log.Revision);
             RefreshWorldState(log, realNow);
+            RefreshReeve(log, realNow);
             RefreshAnniversary(TraceContext.Live == null ? null : log, now, ticksAbs ?? SimClock.TicksAbs, realNow, builtContext);
         }
 
@@ -477,13 +495,19 @@ namespace LivingWorld
                 Text.Font = GameFont.Tiny;
                 GUI.color = m.urgent ? ColorLibrary.RedReadable : Color.gray;
                 Widgets.Label(new Rect(x, row.y + 2f + action, w, due), wrap ? m.due : m.due.Truncate(w));
+                float after = m.note == null ? w : Text.CalcSize(m.due).x;
+                if (after < w)
+                {
+                    GUI.color = Color.gray;
+                    Widgets.Label(new Rect(x + after, row.y + 2f + action, w - after, due), m.note.Truncate(w - after));
+                }
                 GUI.color = Color.white;
                 Text.Font = GameFont.Small;
             }
             if (Mouse.IsOver(row))
             {
                 Widgets.DrawHighlight(row);
-                TooltipHandler.TipRegion(row, m.due == null ? m.what : m.what + "\n" + m.due);
+                TooltipHandler.TipRegion(row, m.due == null ? m.what : m.what + "\n" + m.due + m.note);
             }
             if (Widgets.ButtonInvisible(row))
             {

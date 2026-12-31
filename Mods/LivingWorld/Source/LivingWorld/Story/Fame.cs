@@ -25,8 +25,10 @@ namespace LivingWorld
 
         // ---- What fame is worth, in words (UI only: these read, they never write) ---------------------------------
 
+        internal const float ShownFrom = 0.05f;
+
         /// <summary>The colony's name there is worth a mention: a twentieth either way.</summary>
-        public static bool Shown(CompSettlementLife life) => life != null && Mathf.Abs(life.fame) >= 0.05f;
+        public static bool Shown(CompSettlementLife life) => life != null && Mathf.Abs(life.fame) >= ShownFrom;
 
         /// <summary>How far fame moves the prices there, as a fraction (the same buying and selling), before scarcity and fairs.</summary>
         public static float PricePercent(CompSettlementLife life) => Mathf.Abs(1f - PriceMultiplier(life, playerBuys: true));

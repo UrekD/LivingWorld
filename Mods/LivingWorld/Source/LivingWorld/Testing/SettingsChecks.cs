@@ -127,6 +127,9 @@ internal static class SettingsChecks
         Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Roads", "qzxv" }), "type: noise matches Roads");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "pirate" }), "alias: 'pirate' misses Bandit camps");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Danger", "reprisal" }), "alias: 'reprisal' misses Danger from the world");
+        foreach (string query in new[] { "infestation", "attack" })
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_TownThreats", query }) && (bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_TownThreatsFrequency", query }),
+                $"'{query}' misses the attacks on towns or how often they come");
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Faiths", "ideology" }), "alias: 'ideology' misses Faiths");
         foreach (string query in new[] { "neighbours", "neighbors", "visitors" })
             Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_Parties", query }), $"alias: '{query}' misses Parties on the world map");
@@ -185,6 +188,16 @@ internal static class SettingsChecks
             Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 6" }), "a stale digest value still matches");
         }
         finally { LivingWorldMod.Stored.digestDays = savedDigest; }
+        float savedOften = LivingWorldMod.Stored.townThreatFrequency;
+        try
+        {
+            LivingWorldMod.Stored.townThreatFrequency = 2.5f;
+            string shown = "LW_Settings_TownThreatsFrequency".Translate(2.5f.ToString("0.#")).Resolve();
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_TownThreatsFrequency", shown }), "the formatted label of the attacks' frequency is missed");
+            LivingWorldMod.Stored.townThreatFrequency = 3f;
+            Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_TownThreatsFrequency", shown }), "a stale frequency of the attacks still matches");
+        }
+        finally { LivingWorldMod.Stored.townThreatFrequency = savedOften; }
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "bandit camp frequency" }), "the bandit-camp label is missed");
         if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null)
             Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "(now" }), "the live party-cap label is missed");
@@ -274,6 +287,7 @@ internal static class SettingsChecks
                      ("LW_Settings_NpcVisitors", "worldParties", (x, on) => x.worldParties = on),
                      ("LW_Settings_WarBands", "worldParties", (x, on) => x.worldParties = on),
                      ("LW_Settings_RequestedCaravansWalk", "worldParties", (x, on) => x.worldParties = on),
+                     ("LW_Settings_TownThreatsFrequency", "townThreats", (x, on) => x.townThreats = on),
                  })
         {
             set(s, false);
@@ -724,6 +738,20 @@ internal static class SettingsChecks
             finally { Scribe.saver.FinalizeSaving(); }
             var reloadedPicks = Read(path);
             Expect(reloadedPicks.showRobberyReports && reloadedPicks.showRoadHistory && !reloadedPicks.showVisitorRecalls, "experimental display keys lost on round trip");
+            // How often towns are attacked: a file without the key has today's rolls, anything else lands on a step.
+            Expect(new LivingWorldSettings().townThreatFrequency == 1f && From("").townThreatFrequency == 1f && From("<townThreats>False</townThreats>") is { townThreats: false, townThreatFrequency: 1f },
+                "the attacks on towns do not start at 1x");
+            foreach (var (input, expected) in new (float, float)[] { (.5f,.5f), (1,1), (2.5f,2.5f), (4,4), (0,.5f), (-3,.5f), (9,4), (1.2f,1), (1.3f,1.5f), (float.NaN,1), (float.PositiveInfinity,1) })
+            {
+                var s = From($"<townThreatFrequency>{input.ToString(CultureInfo.InvariantCulture)}</townThreatFrequency>");
+                Expect(s.townThreatFrequency == expected && s.TownThreatFrequency == expected, $"attacks on towns: load {input} got {s.townThreatFrequency}, expected {expected}");
+                Scribe.saver.InitSaving(path, "SettingsBlock");
+                try { Scribe_Deep.Look(ref s, "ModSettings"); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                Expect(File.ReadAllText(path).Contains("<townThreatFrequency>") == (expected != 1f) && Read(path).townThreatFrequency == expected, $"attacks on towns: {expected} lost on round trip");
+                s.townThreatFrequency = input;
+                Expect(s.TownThreatFrequency == expected, $"attacks on towns: effective getter {input}");
+            }
             foreach (var (input, expected) in new (float, float)[] { (.5f,.5f), (0,0), (-0f,0), (1,1), (3,Maximum), (-5,0), (7,Maximum), (.3f,.25f),
                 (.125f,0), (.375f,.5f), (.625f,.5f), (float.NaN,1), (float.PositiveInfinity,1), (float.NegativeInfinity,1) })
             {

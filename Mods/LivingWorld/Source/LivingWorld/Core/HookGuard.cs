@@ -16,6 +16,8 @@ namespace LivingWorld
     /// hooks that does lasting damage: figures discarded by the world pawn clean-up, figures reused as strangers, groups never settled, survivors
     /// written off. Each is re-applied only on a sign that it stayed silent: the first is asked before and at the start of every clean-up pass, the second
     /// every few minutes of game time, the third is judged by the hourly sweep, the fourth by a second witness (<see cref="Bridge.SeeExit"/>).
+    /// The Reeve's two (<see cref="StorytellerSave"/>, <see cref="StorytellerValue"/>) are judged by the component in the same save: either of them alone keeps that file right.
+    /// The two that keep a town from ruin while the colony helps it (<see cref="HelpCheck"/>, <see cref="HelpVerdict"/>) are asked when that map opens and every few minutes.
     /// Those of <see cref="Past"/> do no damage, but a seed would give another history: they are asked before every person history makes.
     /// </summary>
     internal static class HookGuard
@@ -79,6 +81,14 @@ namespace LivingWorld
         /// <summary>Without it the game takes an explored ruin off the world for good when its map closes.</summary>
         internal static readonly Hook RuinStays = new Hook(typeof(DestroyedSettlement), nameof(DestroyedSettlement.ShouldRemoveMapNow), typeof(RuinMapRetentionPatch));
 
+        /// <summary>Without both of these the game makes a ruin of the town the colony is helping (<see cref="HelpMaps.Protects(Settlement)"/>); each alone prevents it.</summary>
+        internal static readonly Hook HelpCheck = new Hook(typeof(SettlementDefeatUtility), nameof(SettlementDefeatUtility.CheckDefeated), typeof(Patch_SettlementDefeatUtility_CheckDefeated), prefix: true);
+        internal static readonly Hook HelpVerdict = new Hook(typeof(SettlementDefeatUtility), nameof(SettlementDefeatUtility.IsDefeated), typeof(Patch_SettlementDefeatUtility_IsDefeated), prefix: true);
+
+        /// <summary>Without these two a save under The Reeve names a storyteller that a game without the mod does not have.</summary>
+        internal static readonly Hook StorytellerSave = new Hook(typeof(Storyteller), nameof(Storyteller.ExposeData), typeof(Patch_Storyteller_ExposeData_Reeve), prefix: true, finalizer: true);
+        internal static readonly Hook StorytellerValue = new Hook(typeof(ScribeSaver), nameof(ScribeSaver.WriteElement), typeof(Patch_ScribeSaver_WriteElement_Reeve), prefix: true, finalizer: true);
+
         /// <summary>What the people of history are made by (<see cref="HistoryPeople"/>), with arguments for the question; the prefixes keep the game's method from running then.</summary>
         internal static readonly (Hook hook, Func<Pawn, object[]> args)[] Past =
         {
@@ -91,7 +101,7 @@ namespace LivingWorld
         };
 
         /// <summary>Every hook the guard watches (<see cref="ReportFile"/>).</summary>
-        internal static IEnumerable<Hook> All => new[] { Keep, Redress, LordGone, PawnLost, RuinStays }.Concat(Past.Select(p => p.hook));
+        internal static IEnumerable<Hook> All => new[] { Keep, Redress, LordGone, PawnLost, RuinStays, HelpCheck, HelpVerdict, StorytellerSave, StorytellerValue }.Concat(Past.Select(p => p.hook));
 
         /// <summary>Asks the hooks of <see cref="Past"/> and puts a silent one on again.</summary>
         internal static void AskPast()
@@ -156,6 +166,8 @@ namespace LivingWorld
                 AskRedress(comp);
                 RuinExpeditions.AskHook(comp);
                 if (comp.lw_taken != null) AskCaptiveRoll();
+                if (comp.lw_helpMaps != null && !AskHelpMap())
+                    LWLog.ErrorOnce("hook guard: neither of the two hooks that keep a helped town from ruin runs any more; nobody else goes in", 0x4c570d07);
             }
         }
 
@@ -249,6 +261,32 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>
+        /// Asks both hooks that keep a helped town from ruin, and says whether one of them runs, which is enough. Never about the helped town itself: with both silent the question would be
+        /// its end. The verdict is asked about the colony, where the game only counts, and the check about a town without a map, where the game has nothing to do.
+        /// </summary>
+        internal static bool AskHelpMap()
+        {
+            bool runs = false;
+            try
+            {
+                if ((Find.CurrentMap ?? Find.Maps.FirstOrDefault()) is { } map) runs = Answers(HelpVerdict, null, map, Faction.OfPlayer);
+                if (Find.WorldObjects.Settlements.FirstOrDefault(s => !s.HasMap) is { } town) runs |= Answers(HelpCheck, null, town);
+            }
+            catch (Exception e)
+            {
+                LWLog.ErrorOnce("hook guard: " + e, 0x4c570d06);
+            }
+            return runs;
+        }
+
+        /// <summary>The hook runs now, if need be after a repair.</summary>
+        private static bool Answers(Hook hook, object instance, params object[] args)
+        {
+            Check(hook, instance, args);
+            return Runs(hook, instance, args) == true;
+        }
+
         /// <summary>A figure among the world pawns, or any world pawn: the hooks answer for each. Passes over the first <paramref name="skip"/>, with which the question failed.</summary>
         private static Pawn Subject(LivingWorldComponent comp, int skip)
         {
@@ -325,6 +363,13 @@ namespace LivingWorld
             {
                 return "it could not be re-applied: " + e;
             }
+        }
+
+        /// <summary>The storyteller was saved under The Reeve, and one of the two hooks (or a part of it) never ran.</summary>
+        internal static void StorytellerSaved(Hook hook, string what)
+        {
+            if (hook.repairs >= MaxRepairs) return;
+            LWLog.Warning($"SILENT HOOK {hook.Name}: {what}; {Reapply(hook) ?? "re-applied"}");
         }
 
         private static int exitsUnheard;

@@ -26,6 +26,9 @@ namespace LivingWorld.Testing
         /// <summary>Relations a case changed, put back after it.</summary>
         private static readonly List<(FactionRelation relation, FactionRelationKind kind, int goodwill)> relations = new();
 
+        /// <summary>The rule's own distance: as far as a seat may lie from the colony.</summary>
+        private static readonly float MaxTiles = (float)AccessTools.Field(typeof(Wards), "MaxTiles").GetRawConstantValue();
+
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
         private static Map Home => Neighbourhood.Home ?? throw new InvalidOperationException("no colony map");
 
@@ -37,6 +40,9 @@ namespace LivingWorld.Testing
             AutoTest.AfterReload.Add(() => Case("reload", Reloaded));
             AutoTest.Checks.Add(Finish);
         }
+
+        /// <summary>Plan "ward-reach": how many houses have their seat in reach of a colony. It counts and never fails.</summary>
+        internal static void RegisterReach() => AutoTest.OnBegin.Add(Reach);
 
         private static void Expect(bool ok, string message)
         {
@@ -59,6 +65,7 @@ namespace LivingWorld.Testing
         {
             Case("not replaced", NotReplaced);
             Case("no", No);
+            Case("distance", OutOfReach);
             Case("offer withdrawn", Withdrawn);
             Case("arrives", Arrives);
             Case("turns back", TurnsBack);
@@ -92,7 +99,11 @@ namespace LivingWorld.Testing
                 DieAfterDowning(w, Shot(killer, w.pawn), HediffDefOf.BloodLoss)));
             Case("fatal downing injury", () => Death(true, (w, killer) =>
                 DieAfterDowning(w, Shot(killer, w.pawn), HediffDefOf.Cut)));
-            Case("harvested", () => Death(true, (w, _) => Operate(w.pawn)));
+            Case("harvested", () => Death(true, (w, _) =>
+            {
+                CureHeart(w.pawn); // the house's own heir may be born with a sick one, and that is the case of a sick part
+                Operate(w.pawn);
+            }));
             Case("starved in a cell", () => Death(true, (w, _) =>
             {
                 w.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
@@ -156,22 +167,20 @@ namespace LivingWorld.Testing
                 Comp.lw_ward?.Remove(w);
             }
             foreach (WorldParty p in WorldParty.All.Where(Wards.Is).ToList()) p.Disband();
-            for (int i = relations.Count - 1; i >= 0; i--)
-                (relations[i].relation.kind, relations[i].relation.baseGoodwill) = (relations[i].kind, relations[i].goodwill);
-            relations.Clear();
+            PutBack(0);
             Comp.lw_ties?.RemoveAll(t => t.kind == HouseTieKind.Raised);
             Houses.Reconcile(Comp);
         }
 
         /// <summary>A people with a ruling house, a seat and an heir at home.</summary>
-        internal static FactionState People(int towns = 1, bool friendly = false)
+        internal static FactionState People(int towns = 1, bool friendly = false, bool foeFirst = false)
         {
             SeatChecks.PrepareHeirs(Comp);
             return Comp.factionStates.Where(s => s.faction is { defeated: false, IsPlayer: false, leader: not null } && !s.pendingNewHouse
                     && Houses.For(s) is { } r && Houses.SeatTown(Comp, r) != null && Houses.HeirAlive(Comp, r) && r.HeirFigure(Comp).Available
                     && (!friendly || s.faction.HasGoodwill && !s.faction.def.permanentEnemy)
                     && s.settlements.Count(t => Rebellion.OwnedTown(t, s.faction)) >= towns)
-                .OrderBy(s => used.Contains(s.factionId) ? 1 : 0).FirstOrDefault()
+                .OrderBy(s => foeFirst && !s.faction.def.permanentEnemy ? 1 : 0).ThenBy(s => used.Contains(s.factionId) ? 1 : 0).FirstOrDefault()
                 ?? throw new InvalidOperationException($"no people with a ruling house, an heir at home and {towns} towns");
         }
 
@@ -185,21 +194,96 @@ namespace LivingWorld.Testing
             foreach (Map map in Find.Maps) map.attackTargetsCache.Notify_FactionHostilityChanged(Faction.OfPlayer, f);
         }
 
-        /// <summary>A people whose house may ask, at peace with the colony for the case.</summary>
+        /// <summary>The relations as they were when the list held this many.</summary>
+        private static void PutBack(int count)
+        {
+            for (int i = relations.Count - 1; i >= count; i--)
+                (relations[i].relation.kind, relations[i].relation.baseGoodwill) = (relations[i].kind, relations[i].goodwill);
+            relations.RemoveRange(count, relations.Count - count);
+        }
+
+        /// <summary>A people whose house may ask, at peace with the colony for the case. Where the world put its seat out of reach, the seat moves
+        /// to another of its towns, or to a new one.</summary>
         private static FactionState Asker(ICollection<int> except = null)
         {
             SeatChecks.PrepareHeirs(Comp);
+            if (OldEnough()) SeatChecks.PrepareHeirs(Comp);
+            var not = new List<string>();
             foreach (FactionState fs in Comp.factionStates.OrderBy(s => used.Contains(s.factionId) ? 1 : 0).ToList())
             {
                 if (fs.faction is not { defeated: false, IsPlayer: false, leader: not null } || except?.Contains(fs.factionId) == true || Houses.For(fs) is not { } house) continue;
                 int before = relations.Count;
                 Relate(fs.faction, FactionRelationKind.Neutral, 50);
                 if (Wards.CanAsk(Comp, house)) return fs;
-                for (int i = relations.Count - 1; i >= before; i--)
-                    (relations[i].relation.kind, relations[i].relation.baseGoodwill) = (relations[i].kind, relations[i].goodwill);
-                relations.RemoveRange(before, relations.Count - before);
+                if (MayAsk(fs, house) && Town(fs, 0f, MaxTiles) is { } town)
+                {
+                    MoveSeat(fs, town);
+                    if (Wards.CanAsk(Comp, house)) return fs;
+                }
+                Figure heir = house.HeirFigure(Comp);
+                not.Add($"{fs.faction.Name} (peace {!fs.faction.def.permanentEnemy && fs.faction.HasGoodwill}, new house {fs.pendingNewHouse}, heir {heir?.name ?? "none"}, "
+                    + $"alive {Houses.HeirAlive(Comp, house)}, at home {heir?.Available == true}, downed {heir?.pawn?.Downed == true}, ruler {fs.faction.leader.ageTracker.AgeBiologicalYears})");
+                PutBack(before);
             }
-            throw new InvalidOperationException("no house in reach can ask for its heir");
+            throw new InvalidOperationException("no house can ask for its heir, wherever its seat is: " + string.Join("; ", not));
+        }
+
+        /// <summary>An heir who has just taken the seat is often too young for a grown heir of their own, and an earlier case leaves such rulers: they age until
+        /// the house can have one. True when somebody did.</summary>
+        private static bool OldEnough()
+        {
+            bool aged = false;
+            foreach (FactionState fs in Comp.factionStates)
+            {
+                if (fs.faction is not { defeated: false, IsPlayer: false, leader: { } ruler } || Houses.For(fs) is not { } house || Houses.HeirAlive(Comp, house)) continue;
+                float age = ruler.ageTracker.AgeBiologicalYearsFloat, needed = age;
+                bool Enough() => Houses.HeirLimits(ruler.kindDef, needed, fs.faction.ideos?.PrimaryIdeo?.SupremeGender, out _, out _);
+                while (!Enough() && needed < 100f) needed++;
+                if (needed <= age || !Enough()) continue;
+                ruler.ageTracker.AgeBiologicalTicks = (long)(needed * GenDate.TicksPerYear);
+                Log.Message($"[LivingWorld:test] ward {running}: {ruler.LabelShort} of {fs.faction.Name} is now {needed:F0} years old, not {age:F0}");
+                aged = true;
+            }
+            return aged;
+        }
+
+        /// <summary>A people that can be at peace with the colony, with the heir at home: only the seat is left to look at.</summary>
+        private static bool MayAsk(FactionState fs, HouseRecord house) =>
+            !fs.faction.def.permanentEnemy && fs.faction.HasGoodwill && !fs.pendingNewHouse && Houses.HeirAlive(Comp, house) && house.HeirFigure(Comp).Available;
+
+        /// <summary>How far a town lies by the rule's measure; nobody can walk an infinite distance.</summary>
+        private static float Distance(PlanetTile from, PlanetTile to) =>
+            to.Layer == from.Layer && Find.WorldReachability.CanReach(from, to) ? Find.WorldGrid.ApproxDistanceInTiles(from, to) : float.PositiveInfinity;
+
+        /// <summary>The people's nearest town more than <paramref name="over"/> and at most <paramref name="most"/> tiles from the colony, else a new one there, else null.</summary>
+        private static Settlement Town(FactionState fs, float over, float most)
+        {
+            bool Fits(PlanetTile tile) => Distance(Home.Tile, tile) is var tiles && tiles > over && tiles <= most;
+            CompSettlementLife own = fs.settlements.Where(t => Rebellion.OwnedTown(t, fs.faction) && !Sickness.Shut(t) && Fits(t.Settlement.Tile))
+                .OrderBy(t => Distance(Home.Tile, t.Settlement.Tile)).FirstOrDefault();
+            if (own != null) return own.Settlement;
+            var around = new List<PlanetTile>();
+            Territory.PassableWithin(Home.Tile, Mathf.CeilToInt(most) + 10, around);
+            foreach (PlanetTile tile in around)
+            {
+                if (Find.WorldObjects.AnyWorldObjectAt(tile) || !TileFinder.IsValidTileForNewSettlement(tile) || !Fits(tile)) continue;
+                Settlement made = SettlementOps.Found(fs.faction, tile, 300f);
+                CompSettlementLife life = made.GetComponent<CompSettlementLife>();
+                if (!fs.settlements.Contains(life)) fs.settlements.Add(life); // the daily lists would have it tomorrow
+                Log.Message($"[LivingWorld:test] ward {running}: {fs.faction.Name} founded {made.Label}");
+                return made;
+            }
+            return null;
+        }
+
+        /// <summary>The house rules from this town, also after the next daily steps: its ruler lives there, or it is the largest town (Houses.SeatOf).</summary>
+        private static void MoveSeat(FactionState fs, Settlement town)
+        {
+            if (Figures.Of(fs.faction.leader) is { } ruler) (ruler.homeId, ruler.homeName) = (town.ID, town.Label);
+            else town.GetComponent<CompSettlementLife>().population = fs.settlements.Max(t => t.population) + 1f;
+            Houses.Reconcile(Comp);
+            if (Houses.SeatTown(Comp, Houses.For(fs)) != town) throw new InvalidOperationException($"the seat of {fs.faction.Name} did not move to {town.Label}");
+            Log.Message($"[LivingWorld:test] ward {running}: the seat of {fs.faction.Name} is now {town.Label}, {Distance(Home.Tile, town.Tile):F0} tiles from the colony");
         }
 
         private static ChoiceLetter_WardOffer LetterOf(WardRecord w) =>
@@ -370,6 +454,15 @@ namespace LivingWorld.Testing
 
         private static BodyPartRecord Heart(Pawn p) => p.health.hediffSet.GetNotMissingParts().First(r => r.def == BodyPartDefOf.Heart);
 
+        private static void CureHeart(Pawn p)
+        {
+            foreach (Hediff sick in p.health.hediffSet.hediffs.Where(h => h.Part?.def == BodyPartDefOf.Heart).ToList())
+            {
+                Log.Message($"[LivingWorld:test] ward {running}: the heart of {p.LabelShort} is cured of {sick.def.defName}");
+                p.health.RemoveHediff(sick);
+            }
+        }
+
         private static void Operate(Pawn p) => RecipeDefOf.RemoveBodyPart.Worker.ApplyOnPawn(p, Heart(p), null, null, null);
 
         private static void Starve(Pawn p)
@@ -393,6 +486,7 @@ namespace LivingWorld.Testing
             FactionState fs = People(friendly: true);
             Relate(fs.faction, FactionRelationKind.Neutral, 50);
             WardRecord w = Place(fs);
+            if (ModsConfig.BiotechActive && w.pawn.genes?.GetGene(GeneDefOf.Deathless) is { } deathless) w.pawn.genes.RemoveGene(deathless); // hunger and surgery would not kill them
             Figure heir = Figures.ById(w.figureId);
             Pawn killer = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
             GenSpawn.Spawn(killer, CellFinder.RandomClosewalkCellNear(Home.Center, Home, 20), Home);
@@ -816,6 +910,59 @@ namespace LivingWorld.Testing
 
         // ---- the offer, the road and the way home ----
 
+        /// <summary>The same house at peace asks from a seat in reach, and not from one its riders could walk from but that lies too far.</summary>
+        private static void OutOfReach()
+        {
+            FactionState fs = Asker();
+            HouseRecord house = Houses.For(fs);
+            Settlement near = Houses.SeatTown(Comp, house);
+            Expect(Distance(Home.Tile, near.Tile) <= MaxTiles, $"a house asks from {near.Label}, {Distance(Home.Tile, near.Tile):F0} tiles away");
+            Settlement far = Town(fs, MaxTiles, MaxTiles + 20f) ?? throw new InvalidOperationException("no town and no site just out of reach on the colony's land");
+            MoveSeat(fs, far);
+            Expect(!Wards.CanAsk(Comp, house), $"a house may ask from {far.Label}, {Distance(Home.Tile, far.Tile):F0} tiles away");
+            MoveSeat(fs, near);
+            Expect(Wards.CanAsk(Comp, house), "the house may not ask from its old seat in reach any more");
+        }
+
+        /// <summary>The houses of this world: which could ask the colony, were they at peace with it, and which in reach of 200 other places to land.</summary>
+        private static void Reach()
+        {
+            running = "reach";
+            SeatChecks.PrepareHeirs(Comp);
+            var seats = new List<Settlement>();
+            int all = 0, friendly = 0, inReach = 0, asking = 0, notHostile = 0;
+            foreach (FactionState fs in Comp.factionStates.ToList())
+            {
+                if (fs.faction is not { defeated: false, IsPlayer: false, leader: not null } || Houses.For(fs) is not { } house || Houses.SeatTown(Comp, house) is not { } seat) continue;
+                float tiles = Distance(Home.Tile, seat.Tile);
+                bool may = MayAsk(fs, house), hostile = fs.faction.HostileTo(Faction.OfPlayer);
+                int before = relations.Count;
+                if (may) Relate(fs.faction, FactionRelationKind.Neutral, 50);
+                bool asks = Wards.CanAsk(Comp, house);
+                PutBack(before);
+                all++;
+                if (may) { friendly++; seats.Add(seat); }
+                if (tiles <= MaxTiles) inReach++;
+                if (asks) { asking++; if (!hostile) notHostile++; }
+                Log.Message($"[LivingWorld:test] ward-reach house {house.house} of {fs.faction.Name} ({fs.faction.def.defName}): seat {seat.Label}, "
+                    + $"{(float.IsInfinity(tiles) ? "no way by land" : $"{tiles:F0} tiles")}, may be at peace {may}, hostile now {hostile}, asks at peace {asks}");
+            }
+            var places = new List<int>();
+            Rand.PushState(20261230);
+            try
+            {
+                for (int i = 0; i < 200; i++)
+                {
+                    PlanetTile tile = TileFinder.RandomSettlementTileFor(Faction.OfPlayer, mustBeAutoChoosable: true);
+                    if (tile.Valid) places.Add(seats.Count(s => Distance(tile, s.Tile) <= MaxTiles));
+                }
+            }
+            finally { Rand.PopState(); }
+            Log.Message($"[LivingWorld:test] ward-reach world {Find.World.info.seedString}: {all} houses, {friendly} may be at peace; from the colony {inReach} in reach, {asking} ask at peace, "
+                + $"{notHostile} of them not hostile now; {places.Count} random places: {places.Count(n => n == 0)} with none, {places.Count(n => n == 1)} with one, "
+                + $"{places.Count(n => n > 1)} with more, {(places.Count > 0 ? places.Average() : 0):F2} on average");
+        }
+
         private static void No()
         {
             FactionState fs = Asker();
@@ -999,21 +1146,25 @@ namespace LivingWorld.Testing
             }
         }
 
-        /// <summary>One guest in each state, of as many houses: more than play ever has at a time, but each record stands for itself. A small world may have too few houses in reach.</summary>
+        /// <summary>One guest in each state, of as many houses: more than play ever has at a time, but each record stands for itself.</summary>
         private static void Stage()
         {
-            Place(People()).called = true; // the record alone: nobody died
-            Accepted(Asker());
-            var taken = new HashSet<int>(Comp.lw_ward.Select(w => w.factionId));
             try
             {
-                FactionState leaves = Asker(taken);
-                taken.Add(leaves.factionId);
-                Wards.CannotGoOn(PartyOf(Accepted(leaves)));
-                Wards.Ask(Comp, Houses.For(Asker(taken)));
+                FactionState stays = People(foeFirst: true); // any people will do here, the three others need peace
+                var taken = new HashSet<int> { stays.factionId };
+                Place(stays).called = true; // the record alone: nobody died
+                FactionState Next()
+                {
+                    FactionState fs = Asker(taken);
+                    taken.Add(fs.factionId);
+                    return fs;
+                }
+                Accepted(Next());
+                Wards.CannotGoOn(PartyOf(Accepted(Next())));
+                Wards.Ask(Comp, Houses.For(Next()));
             }
-            catch (InvalidOperationException e) { Log.Message($"[LivingWorld:test] ward: {Comp.lw_ward.Count} of 4 states in the save: {e.Message}"); }
-            saved = string.Join("; ", Comp.lw_ward.OrderBy(w => w.id).Select(Told));
+            finally { saved = string.Join("; ", Comp.lw_ward?.OrderBy(w => w.id).Select(Told) ?? Array.Empty<string>()); }
         }
 
         private static string Told(WardRecord w) => $"{w.id} {w.state} house {w.houseId} {w.house} of {w.factionId}, figure {w.figureId}, pawn {w.pawn?.thingIDNumber}, party {w.partyId}, until {w.untilTick}, called {w.called}";

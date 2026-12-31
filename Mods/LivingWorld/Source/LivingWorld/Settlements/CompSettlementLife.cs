@@ -84,6 +84,8 @@ namespace LivingWorld
         public int lw_thankedDeed = -1;
         /// <summary>Last fight against the town, won or lost, in sim time; Never in old saves and before the first fight.</summary>
         public int lastFightTicks = FactionState.Never;
+        /// <summary>The start of the last threat to the town by animals, insects or mechanoids, in game ticks (<see cref="TownThreats"/>); -1 before the first.</summary>
+        public int lastThreatTicks = -1;
         /// <summary>The last attack the town lost, in sim time (<see cref="SimClock.Now"/>), and how hard it was (0..1); town maps show it as a scar that fades.</summary>
         public int sackedTicks = FactionState.Never;
         public float sackSeverity;
@@ -335,6 +337,7 @@ namespace LivingWorld
 
             string kind = specialty == null ? "" : " · " + (specialty.specialtyLabel ?? specialty.label);
             Add("LW_Inspect_Settlement".Translate(Tier.LabelCap, Mathf.RoundToInt(population), ProsperityLabel(prosperity)) + kind, onTab: true);
+            Add(ThreatNews.TownLine(this), onTab: true);
             if (Sickness.Shut(this)) Add((Sickness.Outbreak(this) ? "LW_Grey_Inspect" : "LW_Sick_Inspect").Translate(), onTab: true);
             else if (Sickness.Sick(this)) Add("LW_Sick_InspectOpen".Translate(), onTab: true);
             Add(Taken.TownLine(this));
@@ -512,6 +515,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref captiveNewsTick, "lw_captiveNewsTick", FactionState.Never);
             Scribe_Values.Look(ref lw_thankedDeed, "lw_thankedDeed", -1);
             Scribe_Values.Look(ref lastFightTicks, "lw_lastFightTicks", FactionState.Never);
+            Scribe_Values.Look(ref lastThreatTicks, "lw_lastThreatTicks", -1);
             Scribe_Values.Look(ref sackedTicks, "lw_sackedTicks", FactionState.Never);
             Scribe_Values.Look(ref sackSeverity, "lw_sackSeverity");
             Scribe_Values.Look(ref mapGarrison, "lw_mapGarrison", -1f);

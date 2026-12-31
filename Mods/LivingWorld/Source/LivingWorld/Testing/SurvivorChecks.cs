@@ -1086,7 +1086,7 @@ internal static class SurvivorChecks
         {
             using var settings = new SettingsPin();
             PawnKindDef kind = People.def.basicMemberKind ?? People.RandomPawnKind();
-            Pawn pawn = TestPeople.New(kind, People);
+            Pawn pawn = TestPeople.New(kind, People, 40f);
             if (pawn == null) return;
             createdPawns.Add(pawn);
             if (pawn.Faction != People)

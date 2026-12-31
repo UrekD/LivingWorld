@@ -98,7 +98,7 @@ namespace LivingWorld
                 return false;
 
             if (entry.defName is not ("LW_PlayerTookTown" or "LW_ColonyRaidedTown" or "LW_AidDelivered" or "LW_ColonyRoadJoined"
-                or "LW_RoadContractDone" or "LW_ColonyBrokeSiege" or "LW_ColonyDefended"))
+                or "LW_RoadContractDone" or "LW_ColonyBrokeSiege" or "LW_ColonyDefended" or "LW_ColonySavedTown"))
                 return false;
 
             place = (entry.worldObjectId, entry.tile.tileId);

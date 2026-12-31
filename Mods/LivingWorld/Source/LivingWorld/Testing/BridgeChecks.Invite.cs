@@ -534,8 +534,10 @@ namespace LivingWorld.Testing
                 foreach (bool fails in new[] { false, true })
                     InviteSubcase(result, fails ? "failed trader fallthrough" : "selected trader control",
                         other => InviteTraderSlot(result, other, fails));
+                InviteSubcase(result, "visitor slot of The Reeve", other => InviteReeveSlot(result, other));
             });
             WithInvite("i2", InviteSecondHome);
+            WithInvite("i2-reeve", InviteReeveTwoHomes);
             WithInvite("i3", (result, f) =>
             {
                 InviteRealArrival(result, f);
@@ -1165,6 +1167,87 @@ namespace LivingWorld.Testing
             else
                 result.Check(trader?.originId == f.town.Settlement.ID && record.state == InviteState.Pending && Invitations.StatDispatched == came,
                     "successful selected trader travels while the booking stays pending");
+        }
+
+        /// <summary>
+        /// The Reeve silences the daily check, so its visitor slots take the booking (Reeve.SendInvited). Here one that was made under the run's storyteller, saved and read back
+        /// before the switch: a traders' slot and another storyteller's slot leave it alone, the first visitor slot sends it out, and no slot sends it twice.
+        /// </summary>
+        private static void InviteReeveSlot(InviteCaseResult result, InviteFixture f)
+        {
+            StorytellerDef before = Find.Storyteller.def, reeve = Reeve.Def;
+            if (reeve == null) { result.Missing("def " + Reeve.DefName); return; }
+            FiringIncident Slot(IncidentDef def) => ReeveSlot(def, f.map);
+            if (!BookInvite(result, f)) return;
+            string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lw-invite-" + Guid.NewGuid().ToString("N") + ".xml");
+            try
+            {
+                Scribe.saver.InitSaving(file, "Block");
+                try { Scribe_Deep.Look(ref f.comp.invitation, "invite"); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                Scribe.loader.InitLoading(file);
+                try { Scribe_Deep.Look(ref f.comp.invitation, "invite"); }
+                finally { Scribe.loader.FinalizeLoading(); }
+                Invitations.Normalize(f.comp);
+                Invitations.ReconcileLoaded(Current.Game);
+                Invitation record = Invitations.Current;
+                result.Check(record is { state: InviteState.Pending }, "the booking comes back from a save");
+                PrepareInviteDeparture(f);
+                f.ClearFireCaches();
+                ReeveChecks.Choose(reeve);
+                result.Check(Reeve.OwnsCommerce(f.comp), "The Reeve owns the commerce after the switch");
+                int dispatched = Invitations.StatDispatched, visitors = Bridge.StatVisitors;
+                Neighbours.DailyCheck(f.comp);
+                FiringIncident slot = Slot(IncidentDefOf.VisitorGroup);
+                result.Check(Reeve.SendInvited(Slot(IncidentDefOf.TraderCaravanArrival)) == InviteSend.Declined
+                    && Reeve.SendInvited(new FiringIncident(slot.def, null, slot.parms)) == InviteSend.Declined
+                    && Invitations.StatDispatched == dispatched && record?.state == InviteState.Pending, "only a visitor slot of The Reeve takes the booking");
+                int incident = Find.Storyteller.LastIncidentTick;
+                bool fired = Find.Storyteller.TryFire(slot);
+                result.Check(incident != f.Now && Find.Storyteller.LastIncidentTick == f.Now, $"the storyteller notes the time of the visit (before {incident}, after {Find.Storyteller.LastIncidentTick})");
+                result.Check(fired && Invitations.Current == record && record?.state == InviteState.Dispatched && Invitations.StatDispatched == dispatched + 1
+                    && Bridge.StatVisitors == visitors + 1 && f.map.StoryState.lastFireTicks.GetValueOrDefault(IncidentDefOf.VisitorGroup, -1) == f.Now,
+                    "the first visitor slot sends the invited relative and nobody else");
+                result.Check(Reeve.SendInvited(Slot(IncidentDefOf.VisitorGroup)) == InviteSend.Declined && Invitations.StatDispatched == dispatched + 1,
+                    "the next slot does not send the booking again");
+            }
+            finally
+            {
+                ReeveChecks.Choose(before);
+                if (System.IO.File.Exists(file)) System.IO.File.Delete(file);
+            }
+        }
+
+        /// <summary>A slot of The Reeve in the running game, as its comp for this incident gives it for a home.</summary>
+        private static FiringIncident ReeveSlot(IncidentDef def, Map home) => new FiringIncident(def,
+            Find.Storyteller.storytellerComps.First(c => (c.props as StorytellerCompProperties_LW_Commerce)?.incident == def), StorytellerUtility.DefaultParmsNow(def.category, home));
+
+        /// <summary>The child lives at the second home: a visitor slot of the first, where they are not awaited, leaves the booking alone; one of the second sends it there.</summary>
+        private static void InviteReeveTwoHomes(InviteCaseResult result, InviteFixture f)
+        {
+            StorytellerDef before = Find.Storyteller.def;
+            if (Reeve.Def == null) { result.Missing("def " + Reeve.DefName); return; }
+            if (!WithSecondHome(f, result, moveChild: true) || !BookInvite(result, f)) return;
+            foreach (Map map in new[] { f.map, f.secondHome })
+                foreach (IncidentDef def in new[] { IncidentDefOf.TraderCaravanArrival, IncidentDefOf.VisitorGroup })
+                    map.StoryState.lastFireTicks.Remove(def);
+            f.comp.lastNeighbourVisitTick = f.Now - Neighbours.MinGapTicks;
+            f.ClearFireCaches();
+            try
+            {
+                ReeveChecks.Choose(Reeve.Def);
+                Invitation record = Invitations.Current;
+                int dispatched = Invitations.StatDispatched;
+                result.Check(Invitations.TryGetSlot(f.town, f.map, f.Now, out _, out Map target) && target == f.secondHome, "both homes are free for the booking");
+                result.Check(Reeve.SendInvited(ReeveSlot(IncidentDefOf.VisitorGroup, f.map)) == InviteSend.Declined && Invitations.StatDispatched == dispatched
+                    && record?.state == InviteState.Pending, "a slot of the other home does not take the booking");
+                result.Check(Reeve.SendInvited(ReeveSlot(IncidentDefOf.VisitorGroup, f.secondHome)) == InviteSend.Committed && Invitations.StatDispatched == dispatched + 1
+                    && Invitations.LiveParty(record.partyId)?.deferredParms?.target == f.secondHome, "a slot of the home they visit sends them there");
+            }
+            finally
+            {
+                ReeveChecks.Choose(before);
+            }
         }
 
         private static void InviteThrowingAcknowledgement(InviteCaseResult result, InviteFixture f)

@@ -23,6 +23,8 @@ release tag; `--since` names another one.
 
 `CHANGELOG.md` has a section for the version with the day of the release. Nothing in it is "planned" or "unreleased".
 Every merge a player can notice has a line. People whose ideas we used are thanked.
+When a player's public comment changed the mod, name them here, in the Steam news and in the README part
+"Players whose feedback changed the mod" (name in bold).
 
 ## 2 About.xml
 

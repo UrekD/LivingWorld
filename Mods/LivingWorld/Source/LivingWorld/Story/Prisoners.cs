@@ -29,6 +29,8 @@ namespace LivingWorld
         public int lw_nextOffer = -1, lw_offers, lw_rescues, lw_since = -1, lw_rescueDue = -1;
         /// <summary>The town the last ransom letter named (-1: none, or an older save).</summary>
         internal int lw_ransomTown = -1;
+        /// <summary>How they were let go, when They Remember told it (Compat/TheyRememberCompat.cs); else null.</summary>
+        internal string lw_farewell;
 
         public void ExposeData()
         {
@@ -48,6 +50,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref lw_since, "lw_since", -1);
             Scribe_Values.Look(ref lw_rescueDue, "lw_rescueDue", -1);
             Scribe_Values.Look(ref lw_ransomTown, "lw_ransomTown", -1);
+            Scribe_Values.Look(ref lw_farewell, "lw_farewell");
         }
     }
 
@@ -155,18 +158,21 @@ namespace LivingWorld
                 r.lw_since = r.capturedTick;
                 MessageLines.Send(key.Translate(p.Named("PAWN"), Hostages.KindLabel(r).Named("KIND"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             }
-            else if (Figures.Of(p) == null)
+            else if (Figures.Of(p) == null) // a figure's capture has its own entry
             {
                 // Mention the possible ransom before the player decides whether to keep them; not when nobody could pay one.
                 ChronicleEventDef def = LWChronicleDefOf.LW_PrisonerTaken;
                 string text = def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), r.name.Named("NAME"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")).Resolve();
-                if (RansomTown(r, faction) != null && RansomFor(LivingWorldComponent.Instance, r, faction, Hostages.RansomFactor(r)) >= RansomMin)
+                if (AskedFor(r) && RansomTown(r, faction) != null && RansomFor(LivingWorldComponent.Instance, r, faction, Hostages.RansomFactor(r)) >= RansomMin)
                     text += " " + "LW_PrisonerTaken_Ransom".Translate().Resolve();
                 LivingWorldComponent.Instance.chronicle.RecordIfAvailable(def, text, faction, tile: p.MapHeld?.Tile, silent: true);
             }
-            else MessageLines.Send("LW_PrisonerFrom".Translate(p.Named("PAWN"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
+            else if (AskedFor(r)) MessageLines.Send("LW_PrisonerFrom".Translate(p.Named("PAWN"), r.homeName.Named("HOME"), faction.Name.Named("FACTION")), p, MessageTypeDefOf.NeutralEvent);
             Bounties.Notify_Captured(r);
         }
+
+        /// <summary>Their people never ask for a minor; one who was a hostage in an older save stays one.</summary>
+        private static bool AskedFor(PrisonerRecord r) => r.lw_kind >= HostageKind.Warlord || Figures.Grown(r.pawn);
 
         internal static PrisonerRecord DeathRecordAtEntry(Pawn p) =>
             p?.health?.Dead == false && p.IsPrisonerOfColony && Hostages.EntryAllowed ? RecordOf(p) : null;
@@ -206,7 +212,7 @@ namespace LivingWorld
                     }
                     bool due = Hostages.CountingFor(f) == r
                         ? Hostages.OfferDue(r, f, now)
-                        : !r.offered && !f.defeated && p.SpawnedOrAnyParentSpawned && p.MapHeld?.IsPlayerHome == true
+                        : !r.offered && AskedFor(r) && !f.defeated && p.SpawnedOrAnyParentSpawned && p.MapHeld?.IsPlayerHome == true
                           && (TestOfferNow || now - r.capturedTick >= GenDate.TicksPerDay * OfferAfterDays);
                     if (due && RansomTown(r, f) != null) OfferRansom(comp, r, f);
                     continue;
@@ -361,6 +367,7 @@ namespace LivingWorld
                 return OfferResult.Retry;
             }
             fs.treasury -= amount;
+            TheyRememberCompat.Known(prisoner);
             ReturnHome(comp, r, f, town);
             f?.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
             SetNews(r, CaptiveNews.Ransomed);
@@ -458,19 +465,28 @@ namespace LivingWorld
             return Record(comp, LWChronicleDefOf.LW_PrisonerDied, r, f, 0);
         }
 
+        /// <summary>A released prisoner has just left the map: the record ends now, against its own people, before the daily step could read a
+        /// changed faction as a loss.</summary>
+        internal static void ReleasedAtEdge(LivingWorldComponent comp, PrisonerRecord r, Faction f)
+        {
+            Released(comp, r, f);
+            Drop(comp, r, f, HostageEnd.Released);
+        }
+
         private static void Released(LivingWorldComponent comp, PrisonerRecord r, Faction f)
         {
-            // They may come back one day (Figures: a freed captive of their town).
-            if (Commissions.IssuerTown(r.homeId, f) is Settlement town)
+            // Whoever has changed sides on the way out does not come home.
+            if (r.pawn.Faction == f && Commissions.IssuerTown(r.homeId, f) is Settlement town)
             {
                 FaithSpread.CameHome(r.pawn, town, r.capturedTick, r.lw_faith);
+                // They may come back one day (Figures: a freed captive of their town).
                 Figures.RegisterFreed(r.pawn, town, r.pawn.MapHeld);
             }
             if (Commissions.IssuerTown(r.homeId, f)?.GetComponent<CompSettlementLife>() is CompSettlementLife home)
                 home.fame = Mathf.Clamp(home.fame + 0.2f, -1f, 1f);
             Diplomacy.AddGrudge(comp.StateFor(f), Faction.OfPlayer, -10f, "LW_Grudge_PrisonerReleased".Translate(r.name).Resolve());
             SetNews(r, CaptiveNews.Released);
-            Record(comp, LWChronicleDefOf.LW_PrisonerReleased, r, f, 0);
+            Record(comp, LWChronicleDefOf.LW_PrisonerReleased, r, f, 0, r.lw_farewell);
         }
 
         internal static void SetNews(PrisonerRecord r, CaptiveNews news) => SetNews(r.homeId, LivingWorldComponent.Instance.FactionById(r.factionId), news);
@@ -482,9 +498,9 @@ namespace LivingWorld
             home.captiveNewsTick = Find.TickManager.TicksGame;
         }
 
-        internal static ChronicleEntry Record(LivingWorldComponent comp, ChronicleEventDef def, PrisonerRecord r, Faction f, int silver) =>
+        internal static ChronicleEntry Record(LivingWorldComponent comp, ChronicleEventDef def, PrisonerRecord r, Faction f, int silver, string more = null) =>
             comp.chronicle.Record(def, def.text.Formatted(r.name.Named("NAME"), r.homeName.Named("HOME"), (f?.Name ?? "?").Named("FACTION"),
-                Faction.OfPlayer.Name.Named("COLONY"), silver.Named("SILVER")).Resolve(), Faction.OfPlayer, f, Commissions.IssuerTown(r.homeId, f));
+                Faction.OfPlayer.Name.Named("COLONY"), silver.Named("SILVER")).Resolve() + (more.NullOrEmpty() ? "" : " " + more), Faction.OfPlayer, f, Commissions.IssuerTown(r.homeId, f));
     }
 
     /// <summary>Pay the ransom (they go home), accept peace for their return (a hostage's people at war), or keep them.</summary>
@@ -664,6 +680,42 @@ namespace LivingWorld
             catch (System.Exception e)
             {
                 LWLog.Error("prisoner escape: " + e);
+            }
+        }
+    }
+
+    /// <summary>A released prisoner walks off the map: booked the moment they are gone, for another mod may give them a new people right there.</summary>
+    [HarmonyPatch(typeof(Pawn), nameof(Pawn.ExitMap))]
+    public static class Patch_Pawn_ExitMap_Released
+    {
+        public static void Prefix(Pawn __instance, out PrisonerRecord __state)
+        {
+            __state = null;
+            try
+            {
+                if (Hostages.EntryAllowed && __instance.IsPrisonerOfColony && __instance.guest?.Released == true) __state = Prisoners.RecordOf(__instance);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Error("prisoner release: " + e);
+            }
+        }
+
+        /// <summary>After every other mod's. Without their people, the daily step books them as lost, as before.</summary>
+        [HarmonyPriority(Priority.Last)]
+        public static void Postfix(Pawn __instance, PrisonerRecord __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                if (__instance.Dead || __instance.Discarded || __instance.Spawned || __instance.IsPrisonerOfColony || !comp.prisoners.Contains(__state)
+                    || comp.FactionById(__state.factionId) is not Faction f) return;
+                Prisoners.ReleasedAtEdge(comp, __state, f);
+            }
+            catch (System.Exception e)
+            {
+                LWLog.Error("prisoner released at the edge: " + e);
             }
         }
     }

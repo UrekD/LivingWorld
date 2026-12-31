@@ -397,7 +397,7 @@ namespace LivingWorld
             if (Find.WorldGrid.ApproxDistanceInTiles(town.Settlement.Tile, map.Tile) > radius) return InviteBlock.Far;
             if (Find.WorldReachability == null) return snapshot == null ? InviteBlock.NoRoute : InviteBlock.Unknown;
             if (!Find.WorldReachability.CanReach(town.Settlement.Tile, map.Tile)) return InviteBlock.NoRoute;
-            if (WorldParty.All.Count >= LivingWorldMod.Settings.maxParties + (stage == null ? 0 : 1)) return InviteBlock.Parties;
+            if (WorldParty.All.Count >= PartyBudget.PlayerCap(LivingWorldMod.Settings.maxParties) + (stage == null ? 0 : 1)) return InviteBlock.Parties;
             return InviteBlock.None;
         }
 

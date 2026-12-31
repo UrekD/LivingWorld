@@ -262,7 +262,8 @@ namespace LivingWorld
             CommodityDef good = deed.def == LWChronicleDefOf.LW_AidDelivered
                 ? comp.aidRequests.FindLast(r => r.done && r.delivered >= r.wanted && r.settlementId == home.ID && r.id < deed.id)?.commodity : null;
             string key = deed.def == LWChronicleDefOf.LW_PatientHome ? "LW_Thanks_Patient"
-                : deed.def == LWChronicleDefOf.LW_SicknessOver ? "LW_Thanks_Medicine" : deed.def == LWChronicleDefOf.LW_ColonyBrokeSiege ? "LW_Thanks_Siege" : deed.def == LWChronicleDefOf.LW_WarDeadReturned ? "LW_Thanks_Dead"
+                : deed.def == LWChronicleDefOf.LW_SicknessOver ? "LW_Thanks_Medicine" : deed.def == LWChronicleDefOf.LW_ColonyBrokeSiege ? "LW_Thanks_Siege"
+                : deed.def == LWChronicleDefOf.LW_ColonySavedTown ? "LW_Thanks_Threat" : deed.def == LWChronicleDefOf.LW_WarDeadReturned ? "LW_Thanks_Dead"
                 : deed.def == LWChronicleDefOf.LW_PrisonerReleased ? "LW_Thanks_Freed" : deed.def == LWRoadContractDefOf.LW_RoadContractDone ? "LW_Thanks_Road"
                 : good != null ? "LW_Thanks_Goods" : "LW_Thanks_Help";
             MessageLines.Send(key.Translate(teller.LabelShort.Named("TELLER"), home.Label.Named("HOME"), (good?.label ?? "?").Named("GOOD")).Resolve(), teller, MessageTypeDefOf.PositiveEvent);
@@ -371,8 +372,8 @@ namespace LivingWorld
             if (e.def == LWChronicleDefOf.LW_ColonyBrokeSiege)
                 return e.factionB != peopleId; // factionB is the attacker, who may hold the town by now
             return (e.def == LWChronicleDefOf.LW_PatientHome || e.def == LWChronicleDefOf.LW_WarDeadReturned || e.def == LWChronicleDefOf.LW_SicknessOver || e.def == LWChronicleDefOf.LW_AidDelivered
-                || e.def == LWRoadContractDefOf.LW_RoadContractDone || e.def == LWChronicleDefOf.LW_PrisonerReleased)
-                && e.factionB == peopleId;
+                || e.def == LWRoadContractDefOf.LW_RoadContractDone || e.def == LWChronicleDefOf.LW_PrisonerReleased
+                || e.def == LWChronicleDefOf.LW_ColonySavedTown) && e.factionB == peopleId;
         }
 
         private sealed class ReturnMentionEntry

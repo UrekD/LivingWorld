@@ -47,7 +47,7 @@ public static partial class UiTour
         private float height, expected = 1;
         private float savedHeight;
         private string savedBuffer;
-        private bool synthetic, dragging, closing, inside, painted, installed, final, dragConsumed;
+        private bool synthetic, onThreats, dragging, closing, inside, painted, installed, final, dragConsumed;
         private int frame, injections, measured;
         private bool sampling;
         private string inject;
@@ -92,6 +92,7 @@ public static partial class UiTour
                 new("AnomalyTowns", s => ref s.anomalyTowns),
                 new("TownPatients", s => ref s.townPatients),
                 new("Sieges", s => ref s.sieges),
+                new("TownThreats", s => ref s.townThreats),
                 new("ReclaimWars", s => ref s.reclaimWars),
                 new("Expansion", s => ref s.allowExpansion),
                 new("Frontier", s => ref LivingWorldComponent.Instance.frontierEnabled),
@@ -316,8 +317,17 @@ public static partial class UiTour
                 a.Check(label == $"Bandit camp frequency ({a.expected:0.##}×)" && tipSignal?.text == tip && GUI.color != Color.gray,
                     $"frequency label, color or tip for {a.expected} got {label} {tipSignal?.text}");
             }
+            if (label == ThreatsLabel)
+            {
+                key = "threats-often";
+                float often = Stored.TownThreatFrequency;
+                string tip = "LW_Settings_TownThreatsFrequencyDesc".Translate(often.ToString("0.#"), TownThreats.NearAYear(3, often).ToString("0.#"), TownThreats.RestDays(often));
+                a.Check(tipSignal?.text == tip && GUI.color == Color.gray == !Stored.townThreats, $"attacks' frequency, color or tip: {tipSignal?.text}");
+            }
             a.rows.Add((key, __result));
         }
+
+        private static string ThreatsLabel => "LW_Settings_TownThreatsFrequency".Translate(Stored.TownThreatFrequency.ToString("0.#")).Resolve();
 
         private static void Button(Listing_Standard __instance, string label)
         {
@@ -326,14 +336,22 @@ public static partial class UiTour
 
         private static void Slider(Rect rect, float min, float max, float value)
         {
-            if (active?.inside != true || min != 0 || max != Maximum) return;
+            if (active?.inside != true) return;
+            bool threats = min == LivingWorldSettings.TownThreatFrequencyMin && max == LivingWorldSettings.TownThreatFrequencyMax;
+            if (!threats && (min != 0 || max != Maximum)) return;
             // The Linux host replaces the event position with the physical pointer when entering a
             // scroll view or group. Restore the synthetic pointer in this group's coordinates.
-            if (active.synthetic && Event.current.rawType is EventType.MouseDown or EventType.MouseDrag or EventType.MouseUp)
+            if (active.synthetic && threats == active.onThreats && Event.current.rawType is EventType.MouseDown or EventType.MouseDrag or EventType.MouseUp)
             {
                 Event.current.mousePosition = GUIUtility.ScreenToGUIPoint(active.screenPoint);
                 active.Check(Event.current.type == Event.current.rawType, $"{Event.current.rawType} reached rail as {Event.current.type}");
                 active.Check(Mouse.IsOver(rect), $"rail missed at {Event.current.mousePosition} in {rect}");
+            }
+            if (threats)
+            {
+                active.Check(value == Stored.TownThreatFrequency, $"attacks' slider {value}");
+                active.rows.Add(("threats-rail", rect));
+                return;
             }
             active.slider = rect;
             active.Check(value == active.expected, $"slider {value} expected {active.expected}");
@@ -504,6 +522,10 @@ public static partial class UiTour
                     && rows.Count(r => r.key == "frequency") == 1 && rows.Count(r => r.key == "rail") == 1
                     && slider.yMin >= rows[i].rect.yMax && slider.width > 0,
                     phase + " camp frequency label or rail detached");
+                i = rows.FindIndex(r => r.key == "TownThreats");
+                Check(i >= 0 && i + 2 < rows.Count && rows[i+1].key == "threats-often" && rows[i+2].key == "threats-rail"
+                    && rows.Count(r => r.key == "threats-often") == 1 && rows[i+2].rect.yMin >= rows[i+1].rect.yMax && rows[i+2].rect.width > 0,
+                    phase + " the attacks' frequency is not right below its switch");
                 Status(phase, phase == "substituted" || originalRuntime);
             }
             Check(rows.Count(r => r.key == "LW_Report_Button".Translate().Resolve()) == 1, phase + " report button");
@@ -538,7 +560,42 @@ public static partial class UiTour
             finally { Restore(); }
             Draw(EventType.Repaint, Vector2.zero);
             Order("restored");
+            if (name == "settings-order") ThreatsOften();
             if (name == "settings-order" && steps.Count == 1) Callbacks();
+        }
+
+        /// <summary>The slider of the attacks takes the mouse, and with its switch off it is grey, stands where it stood and takes none.</summary>
+        private void ThreatsOften()
+        {
+            try
+            {
+                foreach (bool on in new[] { true, false })
+                {
+                    (Stored.townThreats, Stored.townThreatFrequency) = (on, 1f);
+                    Draw(EventType.Repaint, Vector2.zero);
+                    Order("attacks on=" + on);
+                    Rect at = rows.Find(r => r.key == "threats-rail").rect;
+                    Vector2 point = new Vector2(at.xMax - 6f, at.yMin + 6f) + viewport.position - Scroll;
+                    int control = GUIUtility.hotControl;
+                    try
+                    {
+                        GUIUtility.hotControl = GUIUtility.GetControlID(FocusType.Passive, at);
+                        (onThreats, dragConsumed) = (true, false);
+                        Draw(EventType.MouseDown, point);
+                        dragging = true;
+                        Draw(EventType.MouseDrag, point);
+                    }
+                    finally
+                    {
+                        onThreats = dragging = false;
+                        GUIUtility.hotControl = control;
+                        Widgets.ResetSliderDraggingIDs();
+                    }
+                    Check(dragConsumed == on && Stored.townThreatFrequency == (on ? LivingWorldSettings.TownThreatFrequencyMax : 1f), $"attacks on={on}: pressed={dragConsumed}, the slider was drawn to {Stored.townThreatFrequency}");
+                }
+            }
+            finally { Restore(); }
+            Draw(EventType.Repaint, Vector2.zero);
         }
 
         private Rect rail;

@@ -184,7 +184,7 @@ namespace LivingWorld.Testing
             fs?.settlements.FirstOrDefault(s => s.Active && s.Settlement?.Faction == fs.faction && !comp.figures.Any(x => x.homeId == s.Settlement.ID))?.Settlement;
 
         private static Pawn FreshMember(Faction f, PawnKindDef kind) =>
-            PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false, fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
 
         /// <summary>Takes a case's group apart: no context, figure, pawn or lord of it stays.</summary>
         private static void DropGroup(LivingWorldComponent comp, Map map, Lord lord, Figure figure, IEnumerable<Pawn> pawns)

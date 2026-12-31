@@ -32,6 +32,8 @@ namespace LivingWorld
             ("LW_Settings_TownPatients", "townPatients", new[] { "hospital", "plague", "beds" }),
             ("LW_Settings_Sieges", "sieges", new[] { "camps", "storm", "marches" }),
             ("LW_Settings_BanditCampFrequency", "banditCampFrequency", new[] { "bandits", "pirates", "camps", "frequency" }),
+            ("LW_Settings_TownThreats", "townThreats", new[] { "manhunters", "insects", "mechanoids", "infestation" }),
+            ("LW_Settings_TownThreatsFrequency", "townThreatFrequency", new[] { "manhunters", "insects", "mechanoids", "infestation", "frequency" }),
             ("LW_Settings_ReclaimWars", "reclaimWars", new[] { "claims", "reclaim", "taken towns" }),
             ("LW_Settings_Expansion", "allowExpansion", new[] { "settlers", "founding", "new towns" }),
             // The four visible settings the index missed: drawn rows whose keys were never indexed vanished under search
@@ -87,7 +89,7 @@ namespace LivingWorld
         // fields the gates read, the note by language and cached adapter states; all comparisons are exact.
 
         /// <summary>The live values the formatted labels and the DLC suffixes read; any change is a new revision.</summary>
-        private readonly record struct LiveState(int DigestDays, int MaxParties, int PartyCount, float BanditFrequency,
+        private readonly record struct LiveState(int DigestDays, int MaxParties, int PartyCount, float BanditFrequency, float ThreatFrequency,
             int HistoryYears, bool DevMode, float Pace, float WarBandHours, float MerchantHours, int ProgramState,
             bool Ideology, bool Biotech, bool Classic, bool? CeAmmo, bool? CeStrength, bool? WtlActive, bool? KcsgActive);
 
@@ -95,7 +97,7 @@ namespace LivingWorld
         private readonly record struct GateState(bool Economy, bool Diplomacy, bool Warfare, bool Parties, bool Roads,
             bool Figures, LetterPolicy Letters, bool Faiths, bool FaithSpread, bool Xenotypes, bool HireBands,
             bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool SilentTowns, bool AnomalyTowns, bool TownPatients, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
-            bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool Ideology, bool Biotech, bool Classic);
+            bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool TownThreats, bool Ideology, bool Biotech, bool Classic);
 
         /// <summary>One match pass: the rows of the index with their live labels resolved once, the keys matching the
         /// query and the count (the draw loop reads all of these without re-running any lookup).</summary>
@@ -149,7 +151,7 @@ namespace LivingWorld
             var (ideology, biotech, classic) = WindowFlags();
             var ce = CeCompat.CachedReadiness;
             LivingWorldSettings s = LivingWorldMod.Stored;
-            return new LiveState(s.digestDays, s.maxParties, WorldParty.All.Count, s.BanditCampFrequency,
+            return new LiveState(s.digestDays, s.maxParties, WorldParty.All.Count, s.BanditCampFrequency, s.TownThreatFrequency,
                 s.historyYears, Prefs.DevMode, s.pace, s.warBandMaxHours, s.merchantMaxHours, (int)Current.ProgramState,
                 ideology, biotech, classic, ce.ammo, ce.strength, WtlCompat.CachedActive, KcsgCompat.CachedActive);
         }
@@ -158,7 +160,7 @@ namespace LivingWorld
             new(s.simulateEconomy, s.simulateDiplomacy, s.simulateWarfare, s.worldParties, s.roads, s.figures,
                 s.letterPolicy, s.faiths, s.faithSpread, s.xenotypes, s.hireWarBands, s.roadContracts,
                 s.questsReadWorld, s.drugEpidemics, s.silentTowns, s.anomalyTowns, s.townPatients, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
-                s.raidsAsWarBands, s.requestedCaravansWalk, ideology, biotech, classic);
+                s.raidsAsWarBands, s.requestedCaravansWalk, s.townThreats, ideology, biotech, classic);
 
         private static List<Row> Index()
         {
@@ -195,6 +197,7 @@ namespace LivingWorld
                 ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, LivingWorldMod.Stored.maxParties)
                 : "LW_Settings_MaxParties".Translate(LivingWorldMod.Stored.maxParties),
             "LW_Settings_BanditCampFrequency" => () => "LW_Settings_BanditCampFrequency".Translate(LivingWorldMod.Stored.BanditCampFrequency.ToString("0.##")),
+            "LW_Settings_TownThreatsFrequency" => () => "LW_Settings_TownThreatsFrequency".Translate(LivingWorldMod.Stored.TownThreatFrequency.ToString("0.#")),
             "LW_Settings_HistoryYears" => () => "LW_Settings_HistoryYears".Translate(Mathf.Min(LivingWorldMod.Stored.historyYears,
                 Prefs.DevMode ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears)),
             "LW_Settings_Pace" => () => "LW_Settings_Pace".Translate(LivingWorldMod.Stored.pace.ToStringPercent()),
@@ -325,6 +328,7 @@ namespace LivingWorld
             "LW_Settings_NpcVisitors" => s.simulateEconomy && s.worldParties ? GateNone : GatePrerequisite,
             "LW_Settings_WarBands" => s.worldParties ? GateNone : GatePrerequisite,
             "LW_Settings_RequestedCaravansWalk" => s.worldParties ? GateNone : GatePrerequisite,
+            "LW_Settings_TownThreatsFrequency" => s.townThreats ? GateNone : GatePrerequisite,
             _ => GateNone,
         };
 
@@ -365,6 +369,8 @@ namespace LivingWorld
                 case "LW_Settings_WarBands":
                 case "LW_Settings_RequestedCaravansWalk":
                     return Needs("LW_Settings_Parties");
+                case "LW_Settings_TownThreatsFrequency":
+                    return Needs("LW_Settings_TownThreats");
                 case "LW_Settings_DigestDays":
                     // Show the actual policy: the digest queue is cleared under both non-digest policies.
                     return Label("LW_Settings_Letters") + ": " + Label("LW_LetterPolicy_" + s.letterPolicy);
@@ -376,7 +382,7 @@ namespace LivingWorld
         private static string Needs(params string[] keys)
         {
             var resolved = new string[keys.Length];
-            for (int i = 0; i < keys.Length; i++) resolved[i] = Label(keys[i]);
+            for (int i = 0; i < keys.Length; i++) resolved[i] = "\"" + Label(keys[i]) + "\""; // the names are whole sentences
             return "LW_Settings_NeedsDlc".Translate(string.Join(", ", resolved)).Resolve();
         }
 

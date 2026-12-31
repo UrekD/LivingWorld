@@ -111,6 +111,13 @@ namespace LivingWorld
             return Scarcity(origin, c, units) * Modifiers(origin).buy;
         }
 
+        /// <summary>The player's sell factor with these units still in the market's stores, as <see cref="BuyFactorBefore"/>: what the player got before they were lost.</summary>
+        internal static float SellFactorBefore(CompSettlementLife origin, CommodityDef c, float units)
+        {
+            if (!LivingWorldMod.Settings.marketPrices || origin == null || c == null) return 1f;
+            return Scarcity(origin, c, units) * Modifiers(origin).sell;
+        }
+
         /// <summary>
         /// <see cref="PlayerFactorAt"/> for every good at one market, into two arrays by commodity index (buy, sell): the same
         /// values, with fame and fair worked out once and the scarcity once per good.

@@ -31,6 +31,14 @@ namespace LivingWorld.Testing
             foreach (Pawn p in c.PawnsListForReading) testPawnIds.Add(p.ThingID);
         }
 
+        /// <summary>For a test that goes on with a saved game: the road tests' caravans are in the save, the list that keeps them out of ambushes
+        /// was only in the memory of the run that made it. An ambush queues an encounter map, and under -headless that waits for ever to be drawn.</summary>
+        internal static void ExemptSavedCaravans()
+        {
+            foreach (Caravan c in Find.WorldObjects.Caravans)
+                if (c.IsPlayerControlled) ExemptCaravan(c);
+        }
+
         /// <summary>A caravan of the road tests' temporary colonists (kept out of the storyteller's incident targets).</summary>
         internal static bool IsTestCaravan(Caravan c)
         {

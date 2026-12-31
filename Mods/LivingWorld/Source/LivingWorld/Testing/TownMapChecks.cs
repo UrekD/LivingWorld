@@ -469,7 +469,7 @@ namespace LivingWorld.Testing
                 if (!TownMaps.Eligible(life.Settlement) || TownMaps.PlannedPoints(life) is not float points) continue;
                 string line = TownMaps.DefendersLine(life);
                 string word = TownMaps.DefenderWordKey(points).Translate().Resolve();
-                // The formatter capitalises what follows a colon ("Would defend with: A fortress"), as everywhere in RimWorld's UI text.
+                // The formatter capitalises what follows a colon ("You would face: A fortress"), as everywhere in RimWorld's UI text.
                 if (line == null || line.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) bad.Add($"townmap (words): {life.Settlement.LabelCap} inspect line '{line}' lacks '{word}'");
                 if (line != null && line.Contains("(") != (TownMaps.Strength(life) < TownMaps.WeakenedBelow)) bad.Add($"townmap (words): {life.Settlement.LabelCap} inspect line '{line}' disagrees with strength {TownMaps.Strength(life):F2} about 'weakened'");
                 Log.Message($"{Tag}inspect line of {life.Settlement.LabelCap}: {line}");
@@ -906,6 +906,67 @@ namespace LivingWorld.Testing
             Guard(bad, "empire", () => EmpireTown(bad, c));
             AutoTest.Heartbeat("maps");
             Guard(bad, "aftermath", () => Aftermath(bad, c));
+            AutoTest.Heartbeat("maps");
+            Guard(bad, "threat before the map", () => ThreatBeforeMap(bad, c));
+        }
+
+        /// <summary>A town that fights a threat is attacked between two hourly steps, with town maps on and off: whoever generates the map, the fight ends first with its
+        /// losses to the minute.</summary>
+        private static void ThreatBeforeMap(List<string> bad, LivingWorldComponent c)
+        {
+            LivingWorldSettings stored = LivingWorldMod.Stored;
+            (bool maps, bool threats) was = (stored.townMaps, stored.townThreats);
+            List<TownThreat> open = c.lw_townThreats;
+            Action<TownThreat, CompSettlementLife, string> heard = TownThreats.TestEnded;
+            foreach (bool kcsg in KcsgCompat.Active ? new[] { true, false } : new[] { false })
+            {
+                string generator = kcsg ? "KCSG" : "the game";
+                CompSettlementLife town = FindMapFixture(c, empire: false, prefer: f => KcsgCompat.Generates(f) == kcsg, strict: true);
+                if (town == null)
+                {
+                    bad.Add($"townmap (threat before the map): no town whose map {generator} makes");
+                    continue;
+                }
+                foreach (bool on in new[] { true, false })
+                {
+                    string what = $"threat before the map, {generator}, town maps {(on ? "on" : "off")}";
+                    AutoTest.Heartbeat("maps");
+                    var state = new TownState(town);
+                    int last = town.lastThreatTicks;
+                    try
+                    {
+                        state.Set(200f, 1f);
+                        state.Healthy();
+                        (stored.townMaps, stored.townThreats) = (on, true);
+                        const int hour = GenDate.TicksPerHour;
+                        int now = Find.TickManager.TicksGame, fight = now - 12 * hour - hour / 2;
+                        var r = new TownThreat
+                        {
+                            id = c.NextId(), townId = town.parent.ID, kind = TownThreatKind.Mechanoids, startTick = fight - 36 * hour, fightTick = fight, endTick = fight + 24 * hour,
+                        };
+                        c.lw_townThreats = new List<TownThreat> { r };
+                        string ended = null;
+                        TownThreats.TestEnded = (_, _, why) => ended = why;
+                        float full = town.garrison;
+                        for (int tick = fight; tick <= now; tick += hour) TownThreats.HourlyStep(c, tick);
+                        float before = r.tookGarrison, due = r.loseGarrison * (now - fight) / (24 * hour);
+                        if (r.phase != TownThreatPhase.Fight || before <= 0f || before >= due - Eps) bad.Add($"townmap ({what}): the fight is not between two hourly steps (took {before:F2} of {due:F2})");
+                        GenerateAndRemove(town.Settlement);
+                        if (ended != "attacked" || c.lw_townThreats != null) bad.Add($"townmap ({what}): the threat ended as '{ended}' when the map was made");
+                        if (Math.Abs(r.tookGarrison - due) > 0.01f || Math.Abs(town.garrison - (full - due)) > 0.01f)
+                            bad.Add($"townmap ({what}): the garrison lost {r.tookGarrison:F2} and is {town.garrison:F2} of {full:F2}, {due:F2} were due");
+                        Log.Message($"{Tag}{what}: {town.Settlement.Label}, garrison {full:F1} -> {town.garrison:F1}, ended '{ended}'");
+                    }
+                    finally
+                    {
+                        (stored.townMaps, stored.townThreats) = was;
+                        c.lw_townThreats = open;
+                        TownThreats.TestEnded = heard;
+                        town.lastThreatTicks = last;
+                        state.Restore();
+                    }
+                }
+            }
         }
 
         private static void SizeAndPoints(List<string> bad, LivingWorldComponent c, CompSettlementLife town, TownState state)

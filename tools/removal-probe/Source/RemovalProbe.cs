@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -18,7 +19,8 @@ namespace RemovalProbe
     /// opens and has tradeables; its map can be made, attacked and removed. Every pawn's ideo is registered. Then it saves, goes to the main
     /// menu and loads its own save again: no error at all. A sidecar file of a save with a minor faith the mod added to a faction
     /// (<c>minorFaction</c>, <c>minorIdeo</c>) wants the faction to still hold it; one with a kept pawn of the peoples part (<c>xenoPawn</c>, <c>xenoHash</c>) wants it to be a pawn of the same xenotype with genes. Every faction's faiths are checked in every save,
-    /// before and after the reload. It ends with <c>[LivingWorld:test] PASS|FAIL plan=removal</c>.
+    /// before and after the reload. One of a save made under The Reeve (<c>reeve</c>) wants Cassandra as the storyteller, with every comp of her def, before and after the
+    /// reload, and then an incident of hers within some days. One of a town the colony helped (<c>helpTown</c>, <c>helpFaction</c>, <c>helpGoodwill</c> and a faction's ID) wants the same owner and goodwill. It ends with <c>[LivingWorld:test] PASS|FAIL plan=removal</c>.
     /// </summary>
     [StaticConstructorOnStartup]
     public static class Starter
@@ -39,6 +41,8 @@ namespace RemovalProbe
         internal static string Save, Original;
         private static int phase;
         private static int frames;
+        private const int IncidentDays = 10;
+        private static int waitFrom;
         private static bool done;
         private static string step = "load";
         private static HashSet<string> seen = new HashSet<string>();
@@ -76,7 +80,8 @@ namespace RemovalProbe
             try
             {
                 if (phase == 0) FirstLoad();
-                else SecondLoad();
+                else if (phase == 1) SecondLoad();
+                else DaysPass();
             }
             catch (Exception e)
             {
@@ -96,7 +101,13 @@ namespace RemovalProbe
             {
                 Dictionary<string, int> values = ReadInfo(info);
                 if (values.ContainsKey("captive")) CheckTaken(values);
-                else if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction")) CheckHeldTown(values);
+                else if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction") && !values.ContainsKey("reeve") && !values.ContainsKey("helpTown")) CheckHeldTown(values);
+                if (values.ContainsKey("helpTown"))
+                {
+                    CheckHelpedTown(values);
+                    Expect(!XDocument.Load(GenFilePaths.FilePathForSavedGame(Original)).Descendants().Any(n => !n.HasElements && n.Value == "LW_ColonyRaidedTown"), "the save says that the colony raided a town");
+                }
+                if (values.ContainsKey("reeve")) CheckStoryteller();
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
                 if (Original == "LW-removal") CheckInvite(values);
@@ -209,6 +220,62 @@ namespace RemovalProbe
             Expect(GenText.StableStringHash(p.genes.Xenotype?.defName ?? "") == hash, $"{p.LabelShort} is a {p.genes.Xenotype?.defName}, not the xenotype it was made with");
             Expect(p.genes.GenesListForReading.Count > 0, $"{p.LabelShort} has no genes");
             Log.Message($"[LivingWorld:removal] xeno pawn {p.LabelShort}: {p.genes.Xenotype?.defName}");
+        }
+
+        /// <summary>A town the colony helped against an attack (specs/town-threats.md) is a settlement of the same faction, without a map; that faction lives, and no goodwill has changed.</summary>
+        private static void CheckHelpedTown(Dictionary<string, int> values)
+        {
+            step = "the town that was helped";
+            Settlement s = Find.WorldObjects.Settlements.FirstOrDefault(x => x.ID == values["helpTown"]);
+            Expect(s is { Spawned: true, HasMap: false } && s.Faction?.loadID == values.TryGetValue("helpFaction", -1), $"the town that was helped is gone, has a map or belongs to {s?.Faction?.Name ?? "nobody"}");
+            Expect(s?.Faction is { defeated: false, leader: not null }, "the faction of the town that was helped is defeated or has no leader");
+            int same = 0;
+            foreach (Faction f in Find.FactionManager.AllFactionsListForReading)
+            {
+                if (!values.TryGetValue("helpGoodwill" + f.loadID, out int goodwill)) continue;
+                int now = f.RelationWith(Faction.OfPlayer).baseGoodwill;
+                Expect(now == goodwill, $"goodwill of {f.Name}: {goodwill} -> {now}");
+                if (now == goodwill) same++;
+            }
+            Expect(same > 0, "the sidecar file names no goodwill");
+            Log.Message($"[LivingWorld:removal] helped town {s?.Label} of {s?.Faction?.Name}: {same} factions with the same goodwill");
+        }
+
+        /// <summary>A save under The Reeve has Cassandra as its storyteller in a game without the mod, and she has all her comps: a def that did not load would leave none.</summary>
+        private static void CheckStoryteller()
+        {
+            step = "the storyteller";
+            Storyteller teller = Find.Storyteller;
+            Expect(teller?.def == StorytellerDefOf.Cassandra, $"the storyteller is {teller?.def?.defName ?? "none"}, not Cassandra");
+            if (teller?.def == null) return;
+            int wanted = teller.def.comps.Count(c => c.Enabled);
+            List<StorytellerComp> comps = teller.storytellerComps;
+            Expect(wanted > 0 && comps != null && comps.Count == wanted, $"the storyteller has {comps?.Count ?? 0} comps, her def {wanted}");
+            Expect(comps != null && comps.All(c => c?.props != null && c.GetType().Assembly == typeof(Storyteller).Assembly), "a comp of the storyteller has no properties or is not the game's own");
+        }
+
+        /// <summary>
+        /// The last step of a save under The Reeve: the game runs until the storyteller fires an incident. Errors of these days are printed and do not fail the
+        /// check: they are the game's own (the save has been written and loaded without the mod by now).
+        /// </summary>
+        private static void DaysPass()
+        {
+            step = "the days after the load";
+            TickManager tm = Find.TickManager;
+            tm.CurTimeSpeed = TimeSpeed.Paused; // ticked by hand
+            var frame = Stopwatch.StartNew();
+            while (frame.ElapsedMilliseconds < 80 && !LongEventHandler.AnyEventNowOrWaiting && Find.CurrentMap != null)
+            {
+                tm.DoSingleTick();
+                bool fired = Find.Storyteller.LastIncidentTick > waitFrom;
+                if (!fired && tm.TicksGame - waitFrom < IncidentDays * GenDate.TicksPerDay) continue;
+                Expect(fired, $"the storyteller fired no incident in {IncidentDays} days");
+                foreach (string e in Errors())
+                    if (!seen.Contains(e)) Log.Message("[LivingWorld:removal] error in the days after the load: " + e);
+                if (fired) Log.Message($"[LivingWorld:removal] {Find.Storyteller.def.defName} fired an incident {(tm.TicksGame - waitFrom) / (float)GenDate.TicksPerDay:F1} days after the load");
+                Finish();
+                return;
+            }
         }
 
         private static void CheckHeldTown(Dictionary<string, int> values)
@@ -327,16 +394,27 @@ namespace RemovalProbe
             CheckFactionFaiths();
             // The minor faith the mod added must also survive the probe's own save and load (the sidecar file belongs to the original save).
             string info = Path.Combine(GenFilePaths.SavedGamesFolderPath, Original + ".info");
+            bool reeve = false;
             if (File.Exists(info))
             {
                 Dictionary<string, int> values = ReadInfo(info);
+                reeve = values.ContainsKey("reeve");
+                if (reeve) CheckStoryteller();
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
+                if (values.ContainsKey("helpTown")) CheckHelpedTown(values);
                 if (Original == "LW-removal") CheckInvite(values);
             }
             else if (Original == "LW-removal") CheckInvite(new Dictionary<string, int>());
             foreach (string e in Errors())
                 if (!seen.Contains(e)) problems.Add("error loading the probe's own save: " + e);
+            if (reeve && problems.Count == 0)
+            {
+                seen = new HashSet<string>(Errors());
+                waitFrom = Find.TickManager.TicksGame;
+                phase = 2;
+                return;
+            }
             Finish();
         }
 

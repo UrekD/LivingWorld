@@ -19,3 +19,12 @@ a moved movement legend (`legendDX`/`legendDY`) and Frontier expeditions switche
 
 The v0.5.1 fixture has the same keys as v0.5.0 (v0.5.1 added no setting).
 The v0.5.2 fixture has the same keys too (v0.5.2 added no setting).
+
+The v0.19.0 fixture adds keys v0.19.0 introduced: `faithSpread` switched off and `historyTimeLapse` (always saved; 2 = Full).
+`worldDanger` stays at its default (absent): as vanilla takes the renowned warlord's bonus away, and the check `bonus-boundary` of the plan expects it.
+`historyYears` is 20, because 30 is the default since then; `banditCampFrequency` at 1× is omitted, as a normal save does.
+
+The v0.20.0 fixture fits the settings class of 0.20.0-rc1 (there is no v0.20.0 yet). It has `historyTimeLapse` (always saved; 0 = Off, a player choice), `townPatients` switched off and
+`showVisitorRecalls` switched off (its default became on). `worldDanger` is absent for the reason given for v0.19.0; `historyYears` 30 and `banditCampFrequency` 1 are defaults there, so they
+are absent too. Without `frontierByDefault` the Frontier expeditions count as switched on by the player. Its package must be built from 0.20.0-rc1 (215996b3), or from the release 0.20.0 once it
+exists, never from a branch with town threats: that one's saves have the clock already. The script reads a `-rcN` version as its release. When 0.20.0 ships with another setting, bring this file up to date.

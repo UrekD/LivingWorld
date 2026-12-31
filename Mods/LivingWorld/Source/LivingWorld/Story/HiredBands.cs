@@ -427,6 +427,7 @@ namespace LivingWorld
             if (!hirer.HostileTo(enemy)) return "LW_Hire_Why_Peace";
             if (TargetProblem(target, enemy) is string problem) return problem;
             if (!Military.CanLaunchBand(hirer, source, target) || source.garrison < 0.6f * c.quotedStrength) return "LW_Hire_Why_SourceShort";
+            if (Military.HeldByThreat(target)) return "LW_Hire_Why_TargetThreat"; // before the fee is taken
             return null;
         }
 
@@ -736,7 +737,7 @@ namespace LivingWorld
                     options.Add(new FloatMenuOption("LW_Hire_MenuCannot".Translate(o.hirer.Name, cannot), null));
                     continue;
                 }
-                options.Add(new FloatMenuOption("LW_Hire_MenuOption".Translate(o.hirer.Name, Mathf.RoundToInt(o.strength), o.source.Label, o.price),
+                options.Add(new FloatMenuOption("LW_Hire_MenuOption".Translate(o.hirer.Name, BandSize.Word(o.strength), o.source.Label, o.price),
                     () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(ConfirmText(o), () => Send(o)))));
             }
             if (options.Count == 0) options.Add(new FloatMenuOption("LW_Hire_MenuNone".Translate(s.Faction.Name), null));
@@ -745,7 +746,7 @@ namespace LivingWorld
 
         /// <summary>What a hire says about itself, for the confirmation and the diplomacy dialog.</summary>
         internal static string Describe(HireOffer o) =>
-            "LW_Hire_Details".Translate(o.hirer.Name, Mathf.RoundToInt(o.strength), o.source.Label, o.target.Label, o.enemy.Name, o.price, OddsLabel(o.odds),
+            "LW_Hire_Details".Translate(o.hirer.Name, BandSize.Word(o.strength), o.source.Label, o.target.Label, o.enemy.Name, o.price, OddsLabel(o.odds),
                 o.etaTicks.ToStringTicksToPeriod(), o.acceptChance.ToStringPercent()).Resolve();
 
         private static string ConfirmText(HireOffer o) => Describe(o) + "\n\n" + "LW_Hire_ConfirmRules".Translate(Mathf.RoundToInt(Tuning.T.hireRefundShare * 100f)).Resolve();

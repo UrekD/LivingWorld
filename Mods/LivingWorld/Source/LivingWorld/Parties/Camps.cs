@@ -222,7 +222,8 @@ namespace LivingWorld
             float m = LivingWorldMod.Settings.BanditCampFrequency;
             int worldCap = ScaledCampCap(t.banditMaxWorld, m);
             int nearCap = ScaledCampCap(t.banditMaxCamps, m);
-            if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_WarBand)) return;
+            if (days < NoCampDays || CountBands() >= worldCap || !PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_WarBand)
+                || WorldParty.All.Count >= LivingWorldMod.Settings.maxParties) return;
             // Traders and visitors step first and can take every peaceful slot. Only the first
             // overdue near camp may use the last overall slot. Keep the cheap exit on ordinary days.
             bool pity = !comp.campEver && days >= ScaledPityDay(t.banditPityDay, m);

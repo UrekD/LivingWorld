@@ -518,6 +518,7 @@ namespace LivingWorld.Testing
                 ACase(x, "a21", () => A21(x));
                 ACase(x, "a22", () => A22(x));
                 ACase(x, "a23", () => A23(x));
+                ACase(x, "a24", () => A24(x));
             }
             finally
             {
@@ -536,7 +537,7 @@ namespace LivingWorld.Testing
                     comp.roots.AddRange(setAside);
                 }
             }
-            Log.Message($"{AT}cases={aCases}/23 (a12 counts after the reload)");
+            Log.Message($"{AT}cases={aCases}/24 (a12 counts after the reload)");
         }
 
         /// <summary>The offer is pure.</summary>
@@ -1183,7 +1184,7 @@ namespace LivingWorld.Testing
 
         private static void AClearBattleParticipants(WorldParty party)
         {
-            foreach (string name in new[] { "lw_battleAttacker", "lw_battleOwner" })
+            foreach (string name in new[] { "lw_battleAttacker", "lw_battleOwner", "lw_battleThreat" })
                 typeof(WorldParty).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(party, null);
         }
 
@@ -1443,6 +1444,133 @@ namespace LivingWorld.Testing
             AExpect("a22", hired != null && rows.Any(m => m.kind == MatterKind.Envoy && m.target.WorldObject == hired), "a mercenary has no envoy row");
         }
 
+        /// <summary>An attack on the town that is open for this tick, as the hourly step writes one (no roll decides anything here).</summary>
+        private static TownThreat AThreat(AX x, bool fight = false)
+        {
+            int now = Find.TickManager.TicksGame;
+            TownThreatTuning t = TownThreats.TuningOf(TownThreatKind.Manhunters);
+            int start = fight ? now - Mathf.RoundToInt((t.warnHours + 1f) * GenDate.TicksPerHour) : now;
+            var r = new TownThreat
+            {
+                id = x.comp.NextId(), townId = x.t.ID, kind = TownThreatKind.Manhunters, animal = DefDatabase<PawnKindDef>.AllDefsListForReading.First(k => k.RaceProps?.Animal == true).defName,
+                phase = fight ? TownThreatPhase.Fight : TownThreatPhase.Warning, startTick = start, fightTick = start + Mathf.RoundToInt(t.warnHours * GenDate.TicksPerHour),
+                endTick = start + Mathf.RoundToInt((t.warnHours + t.fightHours) * GenDate.TicksPerHour),
+            };
+            (x.comp.lw_townThreats ??= new List<TownThreat>()).Add(r);
+            return r;
+        }
+
+        /// <summary>Animals before the town: the call, the way there, the defence, how it ends (specs/town-threats.md, section 3).</summary>
+        private static void A24(AX x)
+        {
+            List<TownThreat> before = x.comp.lw_townThreats?.ToList();
+            try
+            {
+                x.comp.lw_townThreats?.RemoveAll(r => r.townId == x.t.ID);
+                AThreatCall(x);
+            }
+            finally
+            {
+                x.comp.lw_townThreats = before;
+            }
+        }
+
+        private static void AThreatCall(AX x)
+        {
+            Pawn g = AFighter(x, 8);
+            ARoot(x, g, x.t);
+            AGoodwill(x, 20, false);
+            Abroad.TestAlwaysInTime = true;
+            List<ChoiceLetter_CallHome> Letters() => ANewLetters(x).OfType<ChoiceLetter_CallHome>().ToList();
+            // The fight has begun: nobody asks. Too far: counted, no letter.
+            TownThreat begun = AThreat(x, true);
+            Abroad.Notify_Threat(begun, x.tl);
+            AExpect("a24", Letters().Count == 0, "a colonist asked to go to a fight that had begun");
+            x.comp.lw_townThreats.Remove(begun);
+            TownThreat threat = AThreat(x);
+            int far = Abroad.StatCallsTooFarMarch;
+            CaravanEta.TestUnreachable = true;
+            Abroad.Notify_Threat(threat, x.tl);
+            CaravanEta.TestUnreachable = false;
+            AExpect("a24", Letters().Count == 0 && Abroad.StatCallsTooFarMarch == far + 1, $"an unreachable town: letters {Letters().Count}, too far {Abroad.StatCallsTooFarMarch - far}");
+            // One letter, naming the animals, with no draw from the game's random numbers.
+            ulong rand = ARand();
+            Abroad.Notify_Threat(threat, x.tl);
+            AExpect("a24", ARand() == rand, "the call drew a random number");
+            ChoiceLetter_CallHome letter = Letters().FirstOrDefault();
+            if (letter == null) throw new System.Exception("no call letter");
+            string attackers = ThreatNews.Attackers(threat).CapitalizeFirst();
+            AExpect("a24", Letters().Count == 1 && letter.pawn == g && letter.lw_threatId == threat.id && letter.bandId < 0, $"letters {Letters().Count}, for {letter.pawn?.LabelShort}, threat {letter.lw_threatId} (expected {threat.id}), band {letter.bandId}");
+            AExpect("a24", letter.Text.Resolve().Contains(attackers) && letter.Text.Resolve().Contains(x.t.Label), $"the letter does not name '{attackers}' at {x.t.Label}: '{letter.Text.Resolve()}'");
+            AExpect("a24", !Abroad.Moot(letter) && Abroad.CannotGo(letter) == null, $"Go disabled: {Abroad.CannotGo(letter)}");
+            // They go, and count from the hour they stand in the town.
+            (float attack, float defence) = TownThreats.SidesAt(threat, x.tl, threat.startTick);
+            Abroad.Go(letter);
+            WorldParty trip = AOf(g);
+            if (trip == null) throw new System.Exception("Go sent nobody");
+            AExpect("a24", letter.answered && trip.mission == (byte)EnvoyMission.PlayerHomeguard && trip.lw_threatId == threat.id && AHolders(g) == 1, $"answered {letter.answered}, mission {trip.mission}, threat {trip.lw_threatId}, holders {AHolders(g)}");
+            AExpect("a24", Mathf.Abs(TownThreats.SidesAt(threat, x.tl, threat.startTick).defence - defence) < 1e-4f, "a guard on the road counts");
+            AStep(trip);
+            (float attackWith, float defenceWith) = TownThreats.SidesAt(threat, x.tl, threat.startTick);
+            AExpect("a24", trip.phase == PartyPhase.Outbound && trip.lw_abroadSince >= 0, $"at the town: {trip.phase}, since {trip.lw_abroadSince}");
+            AExpect("a24", attackWith == attack && Mathf.Abs(defenceWith / defence - 1.1f) < 1e-4f, $"a guard of level 8 there: attack {attack} -> {attackWith}, defence {defence} -> {defenceWith}");
+            // They stay through the fight, are told of this one only, and walk home with the outcome.
+            threat.phase = TownThreatPhase.Fight;
+            threat.fightTick = trip.lw_abroadSince + 1;
+            AStep(trip);
+            AExpect("a24", trip.phase == PartyPhase.Outbound, "the guard left before the fight was over");
+            Abroad.Notify_ThreatEnded(new TownThreat { id = threat.id + 100000, townId = x.t.ID }, true, attackers);
+            AExpect("a24", trip.lw_abroadBattle == AbroadBattle.None, "the end of another attack was theirs");
+            int chronicled = HChronicle(x.comp, "LW_ColonyDefended"), goodwill = x.f.PlayerGoodwill;
+            Abroad.Notify_ThreatEnded(threat, true, attackers);
+            AExpect("a24", trip.lw_abroadBattle == AbroadBattle.Held && trip.lw_battleThreat == attackers, $"told: {trip.lw_abroadBattle}, '{trip.lw_battleThreat}'");
+            x.comp.lw_townThreats.Remove(threat);
+            Mercenaries.TestOutcome = 0;
+            AStep(trip);
+            AExpect("a24", trip.phase == PartyPhase.Returning && ANewLetters(x).Last().Label.Resolve() == AText("LW_CallHome_HeldLabel", x.t.Label.Named("0")), $"held: {trip.phase}, letter '{ANewLetters(x).LastOrDefault()?.Label}'");
+            AExpect("a24", ANewLetters(x).Last() is ChoiceLetter held && held.Text.Resolve().Contains(attackers), "the letter does not say against what");
+            AExpect("a24", HChronicle(x.comp, "LW_ColonyDefended") == chronicled + 1 && x.f.PlayerGoodwill > goodwill, $"chronicle {chronicled} -> {HChronicle(x.comp, "LW_ColonyDefended")}, goodwill {goodwill} -> {x.f.PlayerGoodwill}");
+            AHome(x, trip);
+            // A lost fight: the town still stands, and the letter says so instead of a fall.
+            WorldParty Guard(TownThreat r)
+            {
+                Pawn p = AFighter(x, 6);
+                ARoot(x, p, x.t);
+                WorldParty w = Abroad.Send(p, x.t, EnvoyMission.PlayerHomeguard, null, r.id);
+                if (w == null) throw new System.Exception("Send returned null");
+                return w;
+            }
+            TownThreat lost = AThreat(x);
+            WorldParty second = Guard(lost);
+            AStep(second);
+            Abroad.Notify_ThreatEnded(lost, false, attackers);
+            x.comp.lw_townThreats.Remove(lost);
+            AExpect("a24", second.lw_abroadBattle == AbroadBattle.Fell, $"a lost fight: {second.lw_abroadBattle}");
+            AStep(second);
+            AExpect("a24", second.phase == PartyPhase.Returning && ANewLetters(x).Last().Label.Resolve() == AText("LW_CallHome_ThreatLostLabel", x.t.Label.Named("0")), $"lost: {second.phase}, letter '{ANewLetters(x).LastOrDefault()?.Label}'");
+            AHome(x, second);
+            // Too late, and in vain: they say so and turn back, without an outcome.
+            TownThreat late = AThreat(x);
+            WorldParty third = Guard(late), fourth = Guard(late);
+            late.phase = TownThreatPhase.Fight;
+            late.fightTick = Find.TickManager.TicksGame - 1;
+            int letters = ANewLetters(x).Count;
+            Pawn tooLate = third.Passengers.First(), vain = fourth.Passengers.First();
+            AStep(third);
+            if (third.phase == PartyPhase.Outbound) AStep(third);
+            AExpect("a24", third.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_ThreatBegun", tooLate.Named("PAWN"), x.t.Label.Named("TOWN"))), $"after the fight began: {third.phase}");
+            ChoiceLetter_CallHome moot = ALetter(x, AFighter(x, 5), null);
+            moot.lw_threatId = late.id;
+            x.comp.lw_townThreats.Remove(late);
+            AStep(fourth);
+            if (fourth.phase == PartyPhase.Outbound) AStep(fourth);
+            AExpect("a24", fourth.phase == PartyPhase.Returning && ASaid(AMsg("LW_CallHome_ThreatGone", vain.Named("PAWN"), x.t.Label.Named("TOWN"))), $"after the attack was over: {fourth.phase}");
+            AExpect("a24", Abroad.Moot(moot) && Abroad.CannotGo(moot) == AText("LW_CallHome_Safe", x.t.Label.Named("0")), $"a call whose attack is over: '{Abroad.CannotGo(moot)}'");
+            AExpect("a24", ANewLetters(x).Count == letters + 1, $"letters {letters} -> {ANewLetters(x).Count} (only the one set up here)");
+            AHome(x, third);
+            AHome(x, fourth);
+        }
+
         /// <summary>A hired fighter whose employer's town changed hands, or is gone, turns back and the colony hears why.</summary>
         private static void A23(AX x)
         {
@@ -1643,8 +1771,8 @@ namespace LivingWorld.Testing
                 aTripPawn = -1;
                 aFactionId = -1;
             }
-            Log.Message($"{AT}cases={aCases}/23");
-            if (aRan && aCases != 23) problems.Add($"abroad cases={aCases}/23");
+            Log.Message($"{AT}cases={aCases}/24");
+            if (aRan && aCases != 24) problems.Add($"abroad cases={aCases}/24");
         }
     }
 }

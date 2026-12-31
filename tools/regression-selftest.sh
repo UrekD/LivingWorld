@@ -70,6 +70,10 @@ case $2 in
     touch "$RW_SAVEDATA/Saves/"{LW-faiths-baseline,LW-faiths-baseline-raw,LW-faiths,LW-faiths-raw}.rws
     touch "$RW_SAVEDATA/Saves/"{LW-faiths,LW-faiths-raw}.info
     ;;
+  reeveremoval)
+    touch "$RW_SAVEDATA/Saves/"{LW-reeve-baseline-raw,LW-reeve-raw,LW-reeve}.rws
+    touch "$RW_SAVEDATA/Saves/"{LW-reeve,LW-reeve-raw}.info
+    ;;
 esac
 EOF
 cat > "$removal/runner" <<'EOF'
@@ -110,9 +114,9 @@ expect_removal() { # runner result, expected exit, expected last line, RW_NO_DLC
 }
 expect_removal exit42 1 '[LivingWorld:test] FAIL plan=removal the probe exited 42 on LW-removal'
 # The passing run leaves a log for the following run whose probe writes nothing.
-expect_removal pass 0 '[LivingWorld:test] PASS plan=removal 6 saves'
+expect_removal pass 0 '[LivingWorld:test] PASS plan=removal 9 saves'
 expect_removal stale 1 '[LivingWorld:test] FAIL plan=removal no result on LW-removal'
 expect_removal empty 1 '[LivingWorld:test] FAIL plan=removal no result on LW-removal'
 expect_removal diagnostic 1 '[LivingWorld:test] FAIL plan=removal the probe did not pass on LW-removal'
-expect_removal watcher 0 '[LivingWorld:test] PASS plan=removal 10 saves' ''
+expect_removal watcher 0 '[LivingWorld:test] PASS plan=removal 13 saves' ''
 exit $status

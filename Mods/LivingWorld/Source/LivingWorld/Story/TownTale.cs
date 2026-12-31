@@ -183,9 +183,9 @@ internal static class TownTale
     private static ProfileLine End(LivingWorldComponent comp, TownStory story, List<TownEvent> held)
     {
         int last = held.FindLastIndex(Turns);
-        if (last < 0 || KindOf(held[last]).kind != "Razed") return Plain("LW_TownStory_Open_Ruin".Translate(story.Name).Resolve());
+        // How a silent town ended is the page's last line, with its date.
+        if (last < 0 || KindOf(held[last]).kind != "Razed" || held[last].defName == "LW_TownSilent") return Plain("LW_TownStory_Open_Ruin".Translate(story.Name).Resolve());
         TownEvent fall = held[last];
-        if (fall.defName == "LW_TownSilent") return Plain("LW_Silent_Place".Translate(story.Name.Named("TOWN")).Resolve());
         Faction foe = comp.FactionById(fall.factionA);
         string by = foe?.Name ?? fall.razedBy, at = story.At(fall);
         bool yours = foe is { IsPlayer: true };

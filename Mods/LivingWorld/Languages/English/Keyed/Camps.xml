@@ -35,13 +35,15 @@
   <LW_Toll_Stops>They stop caravans with fewer than {COUNT} people who can fight and ask for a toll.</LW_Toll_Stops>
   <LW_Toll_StopsUnarmed>They stop caravans in which nobody can fight and ask for a toll.</LW_Toll_StopsUnarmed>
   <LW_Toll_Later>For another {DAYS} no camp stops your caravans. After that they ask weak caravans for a toll.</LW_Toll_Later>
-  <LW_Toll_Packing>the caravan you are packing</LW_Toll_Packing>
+  <LW_Toll_Packing>your packed caravan</LW_Toll_Packing>
+  <!-- The caravan in a price that follows LW_Toll_Warn, which has named it -->
+  <LW_Toll_It>it</LW_Toll_It>
   <LW_Toll_Quote>They would ask {CARAVAN} for about {TOLL} silver.</LW_Toll_Quote>
   <LW_Toll_QuoteGoods>They would ask {CARAVAN} for about {TOLL} silver. Allow {EXTRA} extra on the part paid in goods.</LW_Toll_QuoteGoods>
   <LW_Toll_QuoteStrong>They would let {CARAVAN} pass, as it is too strong for them.</LW_Toll_QuoteStrong>
   <LW_Toll_QuoteNothing>They would let {CARAVAN} pass, as it carries nothing they want.</LW_Toll_QuoteNothing>
   <LW_Toll_QuotePass>They let {CARAVAN} pass.</LW_Toll_QuotePass>
-  <LW_Toll_Warn>The way of {CARAVAN} leads through the bandit camp {PLACE}.</LW_Toll_Warn>
+  <LW_Toll_Warn>{CARAVAN}'s route passes the bandit camp {PLACE}.</LW_Toll_Warn>
   <LW_Toll_WarnMore>Bandit camps on the way behind it: {COUNT}.</LW_Toll_WarnMore>
   <LW_Toll_Title>Bandits on the road</LW_Toll_Title>
   <LW_Toll_Text>Bandits of {FACTION} stop {CARAVAN} at their camp {PLACE}. They are {STRENGTH}.</LW_Toll_Text>

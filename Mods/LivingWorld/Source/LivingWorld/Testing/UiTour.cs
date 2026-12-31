@@ -2247,7 +2247,8 @@ namespace LivingWorld.Testing
                 return;
             }
             Faction foe = town.Faction;
-            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(foe.RandomPawnKind(), foe, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(foe.RandomPawnKind(), foe, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
             Find.WorldPawns.PassToWorld(pawn);
             Figure warlord = pawn.Faction == foe ? Figures.Register(pawn, FigureRole.Warlord, town) : null;
             if (warlord == null)
@@ -2626,7 +2627,8 @@ namespace LivingWorld.Testing
                 comp.wars.Add(bountyWar);
             }
             Settlement town = tl.Settlement;
-            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
             Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
             bountyFigure = Figures.Register(pawn, FigureRole.Warlord, town);
             if (bountyFigure == null)
@@ -2857,7 +2859,8 @@ namespace LivingWorld.Testing
                     IntVec3 Cell() => CellFinder.TryFindRandomCellNear(home.Center, home, 12, c => c.Standable(home), out IntVec3 c) ? c : home.Center;
                     Pawn Generate(PawnKindDef kind, Faction f)
                     {
-                        Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
+                        Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                            fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
                         pawns.Add(p);
                         return p;
                     }

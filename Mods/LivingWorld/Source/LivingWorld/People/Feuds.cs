@@ -183,6 +183,17 @@ namespace LivingWorld
             && comp.FactionById(f.factionId) is { defeated: false } issuer
             && LivingWorldComponent.WorldObjectById(f.homeId) is Settlement { Spawned: true } town && town.Faction == issuer;
 
+        /// <summary>The nemesis this pawn hunts on their map right now, or null: no avenger, no longer assaulting, or the nemesis is down, gone or not to be seen.</summary>
+        internal static Pawn Quarry(Pawn hunter)
+        {
+            if (Hunters.Count == 0 || !Revenge.Live || hunter?.mindState == null || !Hunters.TryGetValue(hunter, out Pawn nemesis) || nemesis == null) return null;
+            // Only while assaulting: a breaking war band's defend-self/exit duties must still get them off the map.
+            if (hunter.mindState.duty?.def != DutyDefOf.AssaultColony) return null;
+            if (nemesis.Dead || nemesis.Downed || !nemesis.Spawned || nemesis.Map != hunter.Map || nemesis.ThreatDisabled(hunter)) return null;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            return comp.figures.Any(f => f.pawn == hunter && f.nemesis == nemesis && ValidOath(comp, f)) ? nemesis : null;
+        }
+
         /// <summary>Hunters are not saved: after a load (and daily), every avenger on a map with their nemesis hunts again.</summary>
         public static void RebuildHunters(LivingWorldComponent comp)
         {
@@ -351,15 +362,39 @@ namespace LivingWorld
     {
         public static void Postfix(Pawn pawn)
         {
-            if (!Revenge.Live || Feuds.Hunters.Count == 0 || pawn?.mindState == null || !Feuds.Hunters.TryGetValue(pawn, out Pawn nemesis) || nemesis == null) return;
-            // Only while assaulting: a breaking war band's defend-self/exit duties must still get them off the map.
-            if (pawn.mindState.duty?.def != DutyDefOf.AssaultColony) return;
-            var comp = LivingWorldComponent.Instance;
-            if (!comp.figures.Any(f => f.pawn == pawn && f.nemesis == nemesis && Feuds.ValidOath(comp, f))) return;
-            if (nemesis.Dead || nemesis.Downed || !nemesis.Spawned || nemesis.Map != pawn.Map || !pawn.CanReach(nemesis, PathEndMode.Touch, Danger.Deadly)) return;
+            Pawn nemesis = Feuds.Quarry(pawn);
+            if (nemesis == null || !pawn.CanReach(nemesis, PathEndMode.Touch, Danger.Deadly)) return;
             pawn.mindState.enemyTarget = nemesis;
             // What vanilla's internal Notify_EngagedTarget does; refreshed every time, or ShouldLoseTarget drops them every 400 ticks.
             pawn.mindState.lastEngageTargetTick = Find.TickManager.TicksGame;
+        }
+    }
+
+    /// <summary>
+    /// Standing still, a pawn picks its own target among those it can hit from there, by score and not by enemyTarget: an avenger scores their nemesis above
+    /// all others. Range, sight, cover, blows at close quarters and the chance to hit stay the game's, and so does the choice while comrades stand in the line of fire.
+    /// </summary>
+    [HarmonyPatch(typeof(AttackTargetFinder), "GetShootingTargetScore")]
+    public static class Patch_AttackTargetFinder_GetShootingTargetScore_Feuds
+    {
+        /// <summary>The game gives a target about 110 at most, and never picks one that is 30 below the best.</summary>
+        private const float Sworn = 200f;
+
+        private static readonly System.Func<IAttackTarget, IAttackTargetSearcher, Verb, float> blastOffset = Offset("FriendlyFireBlastRadiusTargetScoreOffset"),
+            coneOffset = Offset("FriendlyFireConeTargetScoreOffset");
+
+        private static System.Func<IAttackTarget, IAttackTargetSearcher, Verb, float> Offset(string name) =>
+            AccessTools.MethodDelegate<System.Func<IAttackTarget, IAttackTargetSearcher, Verb, float>>(AccessTools.Method(typeof(AttackTargetFinder), name));
+
+        /// <summary>A method the game no longer has fails here, at startup, and not in a fight.</summary>
+        public static bool Prepare() => blastOffset != null && coneOffset != null;
+
+        public static void Postfix(IAttackTarget target, IAttackTargetSearcher searcher, Verb verb, ref float __result)
+        {
+            // Asked for every target of every searcher: the oath is looked up only for the one who is hunted.
+            if (Feuds.Hunters.Count == 0 || searcher.Thing is not Pawn hunter || !Feuds.Hunters.TryGetValue(hunter, out Pawn nemesis) || target.Thing != nemesis || Feuds.Quarry(hunter) == null) return;
+            if (blastOffset(target, searcher, verb) + coneOffset(target, searcher, verb) < 0f) return;
+            __result += Sworn;
         }
     }
 

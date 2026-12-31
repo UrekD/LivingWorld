@@ -101,6 +101,8 @@ namespace LivingWorld
         public static bool Prefix(Settlement factionBase, out DefeatState __state)
         {
             __state = null;
+            // First of all, so that nothing else can keep it from the town the colony is helping (HelpMaps).
+            if (HookGuard.Asked(typeof(Patch_SettlementDefeatUtility_CheckDefeated)) || HelpMaps.Protects(factionBase)) return false;
             if (LivingWorldMod.PreparingForRemoval || LivingWorldComponent.Instance?.preparedForRemoval == true
                 || factionBase == null || factionBase.Destroyed || !factionBase.HasMap) return true;
             try { Taken.Notify_DefendersFell(factionBase); }

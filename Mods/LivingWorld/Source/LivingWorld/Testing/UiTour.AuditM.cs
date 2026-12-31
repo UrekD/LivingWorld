@@ -18,11 +18,22 @@ public static partial class UiTour
 
         private static void Postfix()
         {
-            steps.Add(("audit-market", () =>
+            // In the tour's first world, whose home is always the same. The landing picks its site at random, and from some sites no market that needs a title can be reached.
+            steps.Insert(steps.FindIndex(s => s.name == "prelanding-chain"), ("audit-market", () =>
             {
                 CloseDialogs();
                 Find.MainTabsRoot.EscapeCurrentTab(false);
                 Display(new MarketPreview { tip = new ActiveTip(new TipSignal(AgencyChecks.AuditMarketTip())) });
+            }));
+            // Here for the same reason: from some sites every friendly town is too far away to send word of its fair.
+            steps.Insert(steps.FindIndex(s => s.name == "prelanding-chain"), ("audit-fair-off", () =>
+            {
+                CloseDialogs();
+                Find.MainTabsRoot.EscapeCurrentTab(false);
+                ChoiceLetter opening = null;
+                NoticesChecks.FairReceipts(letter => opening = letter);
+                HoldTraceFixture(() => CloseDialogs());
+                opening.OpenLetter();
             }));
             steps.Add(("audit-stock-off", () => ShowPage(6)));
             steps.Add(("audit-orbit", () =>
@@ -35,15 +46,6 @@ public static partial class UiTour
                 CloseDialogs();
                 Find.MainTabsRoot.EscapeCurrentTab(false);
                 Display(new MarketPreview { orbital = AuditMChecks.OrbitalHome() });
-            }));
-            steps.Add(("audit-fair-off", () =>
-            {
-                CloseDialogs();
-                Find.MainTabsRoot.EscapeCurrentTab(false);
-                ChoiceLetter opening = null;
-                NoticesChecks.FairReceipts(letter => opening = letter);
-                HoldTraceFixture(() => CloseDialogs());
-                opening.OpenLetter();
             }));
             steps.Add(("audit-private", SelectParties));
         }

@@ -17,7 +17,7 @@ namespace LivingWorld.Testing
     /// </summary>
     public static partial class CommissionChecks
     {
-        private const int SellNowTotal = 27;
+        private const int SellNowTotal = 28;
         private static int sellNowCases;
 
         private sealed class SellRig
@@ -626,6 +626,7 @@ namespace LivingWorld.Testing
         {
             Case("S2 sells", () => S2Sells(r));
             Case("S2 short", () => S2Short(r));
+            Case("S2 worn", () => S2Worn(r));
             Case("S2 none or away", () => S2None(r));
             Case("S2 replaced", () => S2Stale(r, "replaced", g => g.commissionId -= 7, g => "LW_Handover_Gone".Translate().Resolve()));
             Case("S2 settled first", () => S2SettledFirst(r));
@@ -764,6 +765,54 @@ namespace LivingWorld.Testing
             string label = "LW_Orders_Gizmo".Translate(poor.name.Named("NAME")).Resolve();
             Expect(poor.pawn.GetGizmos().OfType<MerchantOrders.OrdersCommand>().All(c => SameText(c.defaultLabel, label)), $"sell order: short of goods the merchant's command does not read '{label}'");
             Tidy(r, poor);
+            return true;
+        }
+
+        /// <summary>
+        /// S2, ordered meals that lie outdoors wear below what a merchant takes. The stock the plan normal keeps must outlast the hour until its next
+        /// look (a stack at the limit, one meal eaten). Where the goods do fall short the colony loses nothing: no letter, the order and its silver stay,
+        /// and the same merchant buys on the spot once there are sound meals.
+        /// </summary>
+        private static bool S2Worn(SellRig r)
+        {
+            Figure g = OrderedMerchant(r, "worn stock", stock: false);
+            if (g == null) return false;
+            ThingDef meal = ThingDefOf.MealSimple;
+            g.commissionDef = meal;
+            g.commissionCount = 10;
+            int count = g.commissionCount, price = g.commissionPrice;
+            void Wear(int below)
+            {
+                foreach (Thing t in r.Map.listerThings.ThingsOfDef(meal)) t.HitPoints = Math.Min(t.HitPoints, (int)Math.Ceiling(0.9f * t.MaxHitPoints) - below);
+            }
+            RemoveUnits(r.Map, meal, CountOnMap(r.Map, meal));
+            StockOn(r.Map, meal, count);
+            Wear(0);
+            Expect(CountOnMap(r.Map, meal) == count, $"worn stock: {CountOnMap(r.Map, meal)} of {count} meals at the limit count");
+            BridgeChecks.KeepInStock(r.Map, meal, count);
+            foreach (Thing t in r.Map.listerThings.ThingsOfDef(meal)) t.HitPoints--;
+            if (CountOnMap(r.Map, meal) > 0) RemoveUnits(r.Map, meal, 1);
+            Visit(g, r.Home, r.Map);
+            Expect(Letters(g, delivery: true).Count == 1, $"worn stock: an hour after the test looked after the goods the merchant does not collect them: {BridgeChecks.StockReport(r.Map, meal)}");
+            foreach (ChoiceLetter_Commission l in Letters(g, delivery: true)) Find.LetterStack.RemoveLetter(l);
+
+            Wear(1);
+            float treasury = r.Fs.treasury;
+            int orderId = g.commissionId;
+            using (var scope = new MessageScope())
+            {
+                Visit(g, r.Home, r.Map);
+                string notYet = "LW_Commission_NotYet".Translate(g.pawn.Named("PAWN"), count.Named("COUNT"), Commissions.Goods(meal, count)).Resolve().StripTags();
+                Expect(SaidOnce(scope.Seen, MessageTypeDefOf.NeutralEvent) && SameText(Whole(scope.Seen), notYet), $"worn stock: told as {Describe(scope.Seen)}, expected '{notYet}'");
+            }
+            Expect(Letters(g, delivery: true).Count == 0 && g.commissionDef == meal && g.commissionId == orderId && g.commissionPrice == price && r.Fs.treasury == treasury,
+                "worn stock: a merchant who found only worn meals gave a letter, or the order or its silver changed");
+            StockOn(r.Map, meal, count);
+            int silver = Demands.ColonySilver(r.Map);
+            Expect(Commissions.SellOrder(g.id, orderId) && Demands.ColonySilver(r.Map) - silver == price && g.commissionDef == null && r.Fs.treasury == treasury,
+                $"worn stock: with sound meals the same merchant paid {Demands.ColonySilver(r.Map) - silver} of {price}");
+            foreach (Thing t in r.Map.listerThings.ThingsOfDef(meal).ToList()) t.Destroy();
+            Tidy(r, g);
             return true;
         }
 

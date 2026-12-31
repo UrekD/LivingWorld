@@ -4,8 +4,8 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>
-    /// How strong a band on the road is, in words. Its strength is raid points, which say nothing to a reader ("strength about 84" was one raider),
-    /// and it is no head count either: who comes is drawn when they meet. So every text about a band uses the same few words; numbers stay with garrisons, aid and bands for hire, where they are compared with a price or a need.
+    /// How strong a band is, on the road or one that could be sent, in words. Its strength is raid points, which say nothing to a reader ("strength about 84" was one raider),
+    /// and it is no head count either: who comes is drawn when they meet. So every text about a band uses the same few words; numbers stay with towns and factions, which are listed side by side, and with what a town lacks for aid.
     /// The limits come from what the game draws from the points (table in specs/bandits.md): below 100 at most two people of any faction, below 300 at most eight.
     /// </summary>
     internal static class BandSize

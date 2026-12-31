@@ -8,12 +8,19 @@ namespace LivingWorld
     {
         public const int ReservedForPlayer = 6;
 
+        /// <summary>What comes to the colony, leaves it or concerns it is never refused by the limit on the map; this many times the limit is the hard stop, for safety only.</summary>
+        internal const int PlayerCapFactor = 5;
+
+        internal static int PlayerCap(int cap) => (int)System.Math.Min(int.MaxValue - 1L, (long)cap * PlayerCapFactor);
+
+        internal static bool RoomForPlayer => WorldParty.All.Count < PlayerCap(LivingWorldMod.Settings.maxParties);
+
         private static bool BaseReady => LWPartyDefOf.LW_Party?.worldObjectClass == typeof(WorldParty);
 
         internal static bool CanMake(PartyKindDef kind) => BaseReady && LivingWorldComponent.Instance?.CanAllocate == true && kind?.UsableWorker == true;
 
         internal static bool CanLaunchPlayer(PartyKindDef kind) => CanMake(kind) && !LivingWorldMod.PreparingForRemoval
-            && LivingWorldMod.Settings.worldParties && WorldParty.All.Count < LivingWorldMod.Settings.maxParties;
+            && LivingWorldMod.Settings.worldParties && RoomForPlayer;
 
         internal static string PlayerBlocker()
         {
@@ -62,7 +69,7 @@ namespace LivingWorld
         /// <summary>
         /// Peaceful launches (merchants, NPC travellers) stop <see cref="PeacefulReserve"/> slots earlier than <see cref="CanLaunchNpc()"/>, so a busy road never fills the map
         /// before a war band, a settler party or an envoy can leave (a full map resolves those instantly, which changes outcomes). Tribute and the colony's own parties
-        /// (Tributaries.Dispatch, Bridge) are game-time only and check the cap themselves; they are not peaceful traffic and not held back by this.
+        /// (Tributaries.Dispatch, Bridge) are game-time only and have <see cref="PlayerCap"/>; they are not peaceful traffic and not held back by this.
         /// </summary>
         internal static bool CanLaunchPeaceful(PartyKindDef kind) => CanMake(kind) && CanLaunchPeaceful();
 

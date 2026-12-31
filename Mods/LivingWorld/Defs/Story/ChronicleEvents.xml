@@ -1072,17 +1072,17 @@
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_SicknessBegan</defName>
-    <label>sickness</label>
+    <label>plague</label>
     <category>Disaster</category>
     <importance>Minor</importance>
-    <text>Sickness broke out in {SETTLEMENT} of {FACTION}.</text>
+    <text>Plague broke out in {SETTLEMENT} of {FACTION}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_SicknessOver</defName>
     <label>recovery</label>
     <category>Disaster</category>
     <importance>Minor</importance>
-    <text>The sickness in {SETTLEMENT} ended. The death toll was {COUNT}.</text>
+    <text>The plague in {SETTLEMENT} ended. The death toll was {COUNT}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_TownSilent</defName>
@@ -1123,5 +1123,27 @@
     <category>Disaster</category>
     <importance>Minor</importance>
     <text>An outbreak in {SETTLEMENT} of {FACTION} killed {COUNT}. It came with meals from {COLONY}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <!-- Threats to towns: told only of those the colony heard of or took part in. {ATTACKERS} is "mad wargs", "insects" or "mechanoids". -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonySavedTown</defName>
+    <label>colony helped to defend a town</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <text>{COLONY} fought beside {SETTLEMENT} against {ATTACKERS}, and the town held. {DEFENDER} remember who came.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ThreatHeld</defName>
+    <label>town held</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>{SETTLEMENT} of {DEFENDER} drove off an attack: {ATTACKERS}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_ThreatLost</defName>
+    <label>town overrun</label>
+    <category>Disaster</category>
+    <importance>Minor</importance>
+    <text>{SETTLEMENT} of {DEFENDER} lost the fight against {ATTACKERS}.</text>
   </LivingWorld.ChronicleEventDef>
 </Defs>

@@ -64,7 +64,7 @@ namespace LivingWorld
             comp.spatial.Near(tile, MaxRaidRange, near);
             foreach (CompSettlementLife t in near)
             {
-                if (!t.Active || Sickness.Shut(t)) continue;
+                if (!t.Active || Sickness.Shut(t) || HeldByThreat(t)) continue;
                 Faction tf = t.Settlement.Faction;
                 if (tf == fs.faction || !fs.faction.HostileTo(tf)) continue;
                 if (RecentlyFought(t, fs)) continue;
@@ -106,6 +106,9 @@ namespace LivingWorld
         internal static bool CanLaunchBand(Faction attacker, CompSettlementLife from, CompSettlementLife target) =>
             !Sickness.Shut(from) && WorldParty.Owned(from?.Settlement, attacker) && CanAttack(attacker, target);
 
+        /// <summary>Animals, insects or mechanoids fight at the town and there is no room for a band that could wait for the end: it is no target today. Never in history.</summary>
+        internal static bool HeldByThreat(CompSettlementLife target) => TownThreats.HoldsBattle(target?.Settlement) && !PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_WarBand);
+
         public static void Attack(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength) =>
             LaunchBand(comp, fs, from, target, strength, withRider: true);
 
@@ -115,7 +118,7 @@ namespace LivingWorld
         /// </summary>
         public static BandLaunch LaunchBand(LivingWorldComponent comp, FactionState fs, CompSettlementLife from, CompSettlementLife target, float strength, bool withRider = false)
         {
-            if (!CanLaunchBand(fs?.faction, from, target)) return default;
+            if (!CanLaunchBand(fs?.faction, from, target) || HeldByThreat(target)) return default;
             bool travel = PartyBudget.CanLaunchNpc(LWPartyDefOf.LW_WarBand);
             from.garrison -= strength;
             if (travel)

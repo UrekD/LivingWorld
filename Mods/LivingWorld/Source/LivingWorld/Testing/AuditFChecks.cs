@@ -189,7 +189,7 @@ internal static class AuditFChecks
         {
             foreach (bool full in new[] { false, true })
             {
-                settings.maxParties = full ? WorldParty.All.Count : cap;
+                settings.maxParties = full ? 0 : cap;
                 var p = new IncidentParms { faction = f, target = map };
                 var inner = new IncidentParms { faction = f, target = map };
                 bool ok = Bridge.WithPreferred(Bridge.PreferredTradeSource, def, p, f, captured.ID, () =>

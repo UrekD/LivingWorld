@@ -47,7 +47,7 @@ namespace LivingWorld
             foreach (LegendRecord r in records ?? Array.Empty<LegendRecord>())
             {
                 first = Math.Min(first, r.year);
-                if (r.kind != LegendKind.Fall) continue;
+                if (r.kind != LegendKind.Fall || LegendRecords.IsHome(r)) continue; // the peoples that fell, not a home you left
                 bool older = r.year < input.startYear || r.year == input.startYear && r.day < input.startDay;
                 (older ? before : during).Add(r.factionA);
             }
@@ -106,8 +106,10 @@ namespace LivingWorld
             return last.year;
         }
 
-        /// <summary>The ship and the Archonexus take the colony away; after the void and the mechhive it lives on. Their songs tell them apart.</summary>
-        internal static bool Leaves(SongDef song) => song != null && (song == SongDefOf.EndCreditsSong || song == SongDefOf.ArchonexusVictorySong);
+        /// <summary>The ship and the Archonexus take the colony away; after the void and the mechhive it lives on. Their songs tell them apart.
+        /// Whoever is not aboard the ship lives on as well.</summary>
+        internal static bool Leaves(SongDef song) => song != null && (song == SongDefOf.ArchonexusVictorySong
+            || song == SongDefOf.EndCreditsSong && GameVictoryUtility.PawnsLeftBehind().NullOrEmpty());
 
         internal static EndInput Gather(LivingWorldComponent comp)
         {

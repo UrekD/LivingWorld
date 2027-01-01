@@ -79,6 +79,9 @@ internal static class TradedFriendChecks
             // A trader short of funds pays less than the quote: only the settled payout may be remembered.
             SetMerchantSilver(merchant, 3);
             dealsDone += RunDeal(problems, merchant, figure, carrier, map, merchantCell, spawned, 3, ref expectedTotal, capped: true);
+            // The same with a colony that holds no silver: the deal takes the last coin out of the row, and it is credited all the same.
+            SetMerchantSilver(merchant, 3);
+            dealsDone += RunDeal(problems, merchant, figure, carrier, map, merchantCell, spawned, 7, ref expectedTotal, capped: true, emptied: true);
             // A trader with no silver at all: the deal still completes, but nothing is credited.
             SetMerchantSilver(merchant, 0);
             dealsDone += RunDeal(problems, merchant, figure, carrier, map, merchantCell, spawned, 4, ref expectedTotal, zero: true);
@@ -104,14 +107,14 @@ internal static class TradedFriendChecks
                 }
                 finally { scopeField.SetValue(null, priorScope); }
             }
-            Expect(problems, dealsDone == 6, $"all six deals ran ({dealsDone}/6)");
+            Expect(problems, dealsDone == 7, $"all seven deals ran ({dealsDone}/7)");
             Expect(problems, figure.tradedSilver == expectedTotal,
                 $"the traded silver is the settled total ({figure.tradedSilver} vs {expectedTotal})");
             Expect(problems, figure.friends.Count(id => id == carrier.thingIDNumber) == 1,
-                "the single friend entry survived all six deals");
+                "the single friend entry survived all seven deals");
             // Every deal consumes only its staged stock: the colony's total steel units are exactly what they were.
             Expect(problems, ColonySteelUnits(map) == steelBefore,
-                $"six fixture sales left the colony's steel units untouched ({ColonySteelUnits(map)} vs {steelBefore})");
+                $"seven fixture sales left the colony's steel units untouched ({ColonySteelUnits(map)} vs {steelBefore})");
             // A gift is not a trade: the gifted silver stays out of tradedSilver and the gift's negotiator is not befriended.
             RunGiftDeal(problems, merchant, figure, map, merchantCell, spawned, ref giftCarrier);
         }
@@ -139,9 +142,9 @@ internal static class TradedFriendChecks
     }
 
     // One completed sale of staged stock; adds the settled silver to expectedTotal, returns 1 when it ran.
-    // With <paramref name="blocked"/> the deal must write nothing: no credit, no friend.
+    // With <paramref name="blocked"/> the deal must write nothing: no credit, no friend. With <paramref name="emptied"/> the colony shows no silver of its own.
     private static int RunDeal(List<string> problems, Pawn merchant, Figure figure, Pawn negotiator, Map map,
-        IntVec3 merchantCell, List<Thing> spawned, int which, ref float expectedTotal, bool capped = false, bool zero = false, bool blocked = false)
+        IntVec3 merchantCell, List<Thing> spawned, int which, ref float expectedTotal, bool capped = false, bool zero = false, bool blocked = false, bool emptied = false)
     {
         float frozenCredit = figure.tradedSilver; // the credit a blocked deal must leave untouched
         int friendsBefore = figure.friends.Count;
@@ -170,6 +173,7 @@ internal static class TradedFriendChecks
         if (row.thingsColony.Remove(steel)) row.thingsColony.Insert(0, steel);
         row.AdjustTo(-StagedPerDeal);
         TradeSession.deal.UpdateCurrencyCount(); // what the dialog keeps current: the currency row must be set before the deal runs
+        if (emptied) currency?.thingsColony.Clear();
         int quoted = Mathf.Abs(currency?.CountToTransfer ?? 0); // the quote the trader would have paid, before any cap inside TryExecute
         bool ok = TradeSession.deal.TryExecute(out bool traded);
         TradeSession.Close();

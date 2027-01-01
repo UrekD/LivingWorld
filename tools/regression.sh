@@ -15,7 +15,7 @@ G=${RW_GAME_DIR:-$HOME/RimWorld-linux}
 P=${RW_PARALLEL:-4}
 # Every run the suite is bound to report (a plan that is skipped is not in it); the summary walks this list, never the log files, so a run whose launcher died before writing its log still shows.
 scheduled=()
-run() { # name days plan savedata
+run() { # name days plan savedata [game arguments]
   local sd=$PWD/.work/savedata-reg-$1
   mkdir -p "$sd/Config"
   if ! cp "$4/Config/ModsConfig.xml" "$sd/Config/" 2>/dev/null; then
@@ -26,7 +26,7 @@ run() { # name days plan savedata
   scheduled+=("$1")
   while (( $(jobs -rp | wc -l) >= P )); do wait -n; done
   rm -f "$PWD/.work/run/reg-$1.log"
-  RW_GAME_DIR=${GAME:-$G} RW_SAVEDATA=$sd RW_LOG=$PWD/.work/run/reg-$1.log RW_TIMEOUT=900 tools/autotest.sh "$2" "$3" > "$PWD/.work/run/reg-$1.out" 2>&1 &
+  RW_GAME_DIR=${GAME:-$G} RW_SAVEDATA=$sd RW_LOG=$PWD/.work/run/reg-$1.log RW_TIMEOUT=900 tools/autotest.sh "$2" "$3" "${@:5}" > "$PWD/.work/run/reg-$1.out" 2>&1 &
 }
 summary() { # one line per scheduled run: its result line, or "no result" when it left none (a launcher that failed before the log); fails unless every one passed
   local status=0 name line
@@ -61,6 +61,10 @@ run demands 1 demands .work/savedata
 run bandits 3 bandits .work/savedata
 run settings 3 settings .work/savedata
 run diplomacy 5 diplomacy .work/savedata
+run fighter-gear 1 fighter-gear .work/savedata-nodlc
+run fighter-gear-all 1 fighter-gear .work/savedata
+run signposts 1 signposts .work/savedata
+run signposts-bare 1 signposts .work/savedata-nodlc
 run balance 2 balance .work/savedata
 run drugs 2 drugs .work/savedata
 run silent 2 silent .work/savedata
@@ -77,6 +81,14 @@ run warlord 3 warlord .work/savedata # v0.5 tiny-raid fix: WarbandChecks (a 1-pa
 # so it needs no census env here; faction-profile and frontier are staged-record plans on the harness defaults.
 run war-focus 30 war-focus .work/savedata
 run faction-profile 3 faction-profile .work/savedata
+run why 1 why .work/savedata # 0.22 A1: the Why? button's records, letters, culling and reload (Testing/WhyChecks.cs)
+run why-nodlc 1 why .work/savedata-nodlc
+run side 1 side .work/savedata # 0.22 C1: choose a side (Testing/SidesChecks.cs): the letter's choice, the numbers, the gates, the step back, the end, the reload
+run side-nodlc 1 side .work/savedata-nodlc
+run afteryou 1 afteryou .work/savedata # 0.22 B1: the end of the colony and the ruin of a home left (Testing/AfterYouChecks.cs)
+run afteryou-nodlc 1 afteryou .work/savedata-nodlc
+run afteryou-last 1 afteryou .work/savedata -livingworld-afteryou=last # real homes with maps are abandoned (Testing/AfterYouChecks.Last.cs)
+run afteryou-last-nodlc 1 afteryou .work/savedata-nodlc -livingworld-afteryou=last
 run town-page 1 town-page .work/savedata
 run rising 1 rising .work/savedata
 run ruins 1 ruins .work/savedata
@@ -88,10 +100,17 @@ run oath 2 oath .work/savedata
 run oath-nodlc 2 oath .work/savedata-nodlc # without Royalty nobody is sworn, friends of a house stay
 run pollution 1 pollution .work/savedata
 run pollution-nodlc 1 pollution .work/savedata-nodlc
+run landrecovers 1 landrecovers .work/savedata
+run landrecovers-nodlc 1 landrecovers .work/savedata-nodlc
 run ward 2 ward .work/savedata
 run taken 2 taken .work/savedata
 run credits 1 credits .work/savedata
 run leavers 2 leavers .work/savedata
+if [[ -n ${RW_REMEMBER_DIR:-} ]]; then
+  STRICT=1 LIVINGWORLD_REMEMBER=1 run homeward-remember 2 homeward "$RW_REMEMBER_DIR"
+fi
+run homeward 6 homeward .work/savedata
+run homeward-nodlc 6 homeward .work/savedata-nodlc
 run deephistory 1 deephistory .work/savedata
 run bridge 3 bridge .work/savedata
 run secondslot 3 secondslot .work/savedata

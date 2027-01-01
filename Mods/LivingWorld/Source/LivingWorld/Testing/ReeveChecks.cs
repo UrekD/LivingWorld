@@ -51,7 +51,20 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Plan reeveremoval: only the saves for tools/removal-check.sh.</summary>
-        public static void RegisterRemoval() => AutoTest.Checks.Add(RemovalSaves);
+        public static void RegisterRemoval()
+        {
+            if (AutoTest.LoadSaveName == null) AutoTest.Checks.Add(RemovalSaves);
+        }
+
+        internal static List<string> ReturnLoad(string name)
+        {
+            var bad = new List<string>();
+            RemovalLetters.Check(RemovalLetters.Read(name), bad);
+            bool raw = name == "LW-reeve-raw";
+            if (Find.Storyteller.def != (raw ? Reeve.Def : StorytellerDefOf.Cassandra) || (CommerceComps() > 0) != raw)
+                bad.Add($"{name} restored {Find.Storyteller.def?.defName} with {CommerceComps()} commerce components");
+            return bad;
+        }
 
         /// <summary>The storyteller this run selected: the environment's name, or Cassandra (the control arm).</summary>
         private static string ExpectedStoryteller()
@@ -986,6 +999,14 @@ namespace LivingWorld.Testing
                 Save("LW-reeve-baseline-raw");
                 CheckSaved(bad, "LW-reeve-baseline-raw", StorytellerDefOf.Cassandra, "the baseline");
                 Choose(Reeve.Def);
+                Settlement a = Find.WorldObjects.Settlements.First(s => s.Faction != null && !s.Faction.IsPlayer);
+                Settlement b = Find.WorldObjects.Settlements.First(s => s.Faction != null && !s.Faction.IsPlayer && s.Faction != a.Faction);
+                const string body = "Two neighbours have gone to war.";
+                var entry = comp.chronicle.Record(LWChronicleDefOf.LW_WarDeclared, body, a.Faction, b.Faction, a, silent: true);
+                var war = (StandardLetter)LetterMaker.MakeLetter("War declared", body, LetterDefOf.NeutralEvent, new LookTargets(a), a.Faction);
+                Find.LetterStack.ReceiveLetter(war);
+                Why.LinkLetter(war, entry.id);
+                string info = RemovalLetters.Create(a, b, war);
                 Save("LW-reeve-raw");
                 CheckSaved(bad, "LW-reeve-raw", Reeve.Def, "the save that is not prepared");
                 LivingWorldMod.PrepareForRemoval();
@@ -998,7 +1019,7 @@ namespace LivingWorld.Testing
                 CheckSaved(bad, "LW-reeve-again", StorytellerDefOf.Cassandra, "the prepared save with The Reeve chosen again");
                 Choose(StorytellerDefOf.Cassandra);
                 foreach (string name in new[] { "LW-reeve-raw", "LW-reeve" })
-                    File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, name + ".info"), "reeve=1\n");
+                    File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, name + ".info"), info);
                 comp.preparedForRemoval = false;
                 Log.Message($"{Tag}removal saves made");
             }

@@ -13,7 +13,7 @@ namespace LivingWorld.Testing
 {
     /// <summary>
     /// Compat wave D, the half that is not Combat Extended or World Tech Level (specs/compat-wave-d.md, "Tests"): the upstream filters for Combat Extended's headless errors and KCSG's
-    /// link road (u9 to u18), the conflict notice (x1 to x5), Trader Ships (o1, o2), DPA's Analyzer.xml (d1, d2) and RimHUD's value (r1, r2). The groups rw, ts and perf are required when
+    /// link road (u9 to u18), the conflict notice (x1 to x5), Trader Ships (o1, o2), DPA's Analyzer.xml (d1, d2) and RimHUD's value (r1, r2); Mercenaries For Me (m1 to m12) has a file of its own. The groups rw, ts, perf and mfm are required when
     /// their mods are active. Names start with Dw so they never meet the other half's.
     /// </summary>
     public static partial class CompatChecks
@@ -25,6 +25,10 @@ namespace LivingWorld.Testing
             group("rw", DwActive("myszsoda.rimwar") || DwActive("torann.rimwar"), "Rim War not active");
             group("ts", DwActive("ioiqq.traderships.continued"), "Trader Ships (continued) not active");
             group("perf", DwActive("dubwise.dubsperformanceanalyzer.steam") && DwActive("jaxe.rimhud"), "DPA and RimHUD are not both active");
+            group("pillage", DwActive(PillageCompat.PackageId), "VFE Medieval 2 not active");
+            group("mfm", DwActive(MercenariesCompat.PackageId), "Mercenaries For Me not active");
+            group("hospitality", DwActive("orion.hospitality"), "Hospitality not active");
+            group("settlers", DwActive("oskarpotocki.vanillafactionsexpanded.settlersmodule"), "VFE Settlers not active");
         }
 
         static partial void WaveDCasesE2(List<(string group, string name, Func<string> body)> cases)
@@ -45,6 +49,12 @@ namespace LivingWorld.Testing
             cases.Add(("ts", "o2", DwO2));
             cases.Add(("perf", "d2", DwD2));
             cases.Add(("perf", "r2", DwR2));
+            cases.Add(("hospitality", "guests", KnownGuests));
+            cases.Add(("everywhere", "hunt", WarrantHunt));
+            cases.Add(("everywhere", "dismiss", DismissGroup));
+            cases.Add(("settlers", "fee", ProtectionFee));
+            MfmCases(cases);
+            PillageCases(cases);
         }
 
         /// <summary>r1 skips only when the world has no town to make a visitor of.</summary>
@@ -111,6 +121,29 @@ namespace LivingWorld.Testing
             "   at RimWorld.JobGiver_AIFightEnemy.TryGiveJob(Pawn pawn)\n" +
             "   at Verse.AI.ThinkNode_JobGiver.TryIssueJobPackage(Pawn pawn, JobIssueParams jobParams)\n" +
             "   at Verse.AI.ThinkNode_Priority.TryIssueJobPackage(Pawn pawn, JobIssueParams jobParams)\n";
+
+        // A target check from Wait_Combat can reach the same missing headless texture as the think tree.
+        private static void DwWaitCombat()
+        {
+            const string driver = "Verse.AI.JobDriver_Wait.CheckForAutoAttack()";
+            int start = DwJobText.IndexOf("System.Exception:", StringComparison.Ordinal);
+            string text = "Exception in JobDriver tick for pawn Test driver=JobDriver_Wait (toilIndex=0) driver.job=(Wait_Combat (Job_42) Giver = JobGiver_AIDefendPoint [workGiverDef: null])\n"
+                + DwJobText.Substring(start, DwJobText.IndexOf("   at Verse.AI.CastPositionFinder", StringComparison.Ordinal) - start)
+                + "   at " + driver + "\n   at Verse.AI.JobDriver.DriverTickInterval(Int32 delta)\n";
+            string stack = DwStack(new[] { "Verse.AI.JobUtility.TryStartErrorRecoverJob(Pawn pawn, String message, Exception exception, JobDriver concreteDriver)",
+                "Verse.AI.JobDriver.DriverTickInterval(Int32 delta)" }.Concat(DwHarnessFrames).ToArray());
+            void Ours(string message, string trace, string why) =>
+                WChk("u16", AutoTest.UpstreamReason(message, trace) == null, "mistook " + why + " for CE's bounds failure");
+            AutoTest.CeHeadless = false;
+            Ours(text, stack, "a run without a failed readback");
+            AutoTest.CeHeadless = true;
+            WChk("u16", AutoTest.UpstreamReason(text, stack) == DwBoundsReason, "CE's missing texture in Wait_Combat counts against the mod");
+            Ours(text, DwStack(DwHarnessFrames), "an unrelated caller");
+            Ours(text, stack + "\n at LivingWorld.Sieges.End()", "a call from the mod");
+            Ours(DwEdit("u16", text, driver, "LivingWorld.Bridge.ExecuteRaid()"), stack, "an exception in the mod");
+            Ours(DwEdit("u16", text, driver, "Verse.AI.JobDriver_Wait.InitAction()"), stack, "another job failure");
+            Ours(DwEdit("u16", text, "was not cached.", "was invalid."), stack, "a different CE exception");
+        }
 
         // A bullet's tick (ce-normal.log:30971).
         private const string DwBulletText =
@@ -280,6 +313,7 @@ namespace LivingWorld.Testing
                         WChk("u15", r == null, $"CE's bounds failure whose innermost exception is a null reference reads '{r}'");
                         break;
                     case 16:
+                        DwWaitCombat();
                         AutoTest.CeHeadless = true;
                         r = AutoTest.UpstreamReason(DwBulletText, DwStack(DwTickFrames));
                         WChk("u16", r == DwBoundsReason, $"a bullet's bounds failure under the harness's tick driver reads '{r ?? "ours"}'");
@@ -479,6 +513,60 @@ namespace LivingWorld.Testing
                     Type foreign = IncompatibleMods.ForeignWorker(def);
                     WChk("x5", foreign == null, $"{def.defName} reads the foreign worker {foreign?.FullName}");
                 }
+            }
+            return null;
+        }
+
+        // Ask the real pool, before Hospitality randomly thins it. No invitation is pending.
+        private static string KnownGuests()
+        {
+            Map map = Find.AnyPlayerHomeMap;
+            Faction faction = Find.FactionManager.AllFactionsListForReading.First(f => FactionState.IsSimulated(f)
+                && !f.HostileTo(Faction.OfPlayer) && f.def.humanlikeFaction && !f.IsPlayer);
+            var parms = new IncidentParms { target = map, faction = faction };
+            MethodInfo pool = AccessTools.Method("Hospitality.Utilities.SpawnGroupUtility:GetKnownPawns");
+            Pawn pawn = TestPeople.New(faction.def.basicMemberKind ?? faction.RandomPawnKind(), faction, 30f);
+            bool Listed() => ((IEnumerable<Pawn>)pool.Invoke(null, new object[] { parms })).Contains(pawn);
+            LivingWorldComponent world = LivingWorldComponent.Instance;
+            var ward = new WardRecord { pawn = pawn, state = WardState.Coming };
+            var trip = new HomewardTrip { pawn = pawn, launched = SimClock.Now };
+            Caravan caravan = null;
+            Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.KeepForever);
+            try
+            {
+                WChk("guests", Invitations.Current == null && Listed(), "a free adult was not a candidate");
+                (world.lw_ward ??= new()).Add(ward);
+                WChk("guests", !Listed(), "a guest heir was available");
+                world.lw_ward.Remove(ward);
+                (world.lw_homeward ??= new()).Add(trip);
+                WChk("guests", !Listed(), "someone on the way home was available");
+                world.lw_homeward.Remove(trip);
+                Faction.OfPlayer.kidnapped.KidnappedPawnsListForReading.Add(pawn);
+                WChk("guests", !Listed(), "an abductee was available");
+                Faction.OfPlayer.kidnapped.KidnappedPawnsListForReading.Remove(pawn);
+                WChk("guests", Listed(), "release did not restore eligibility");
+                caravan = CaravanMaker.MakeCaravan(new[] { pawn }, faction, map.Tile, true);
+                WChk("guests", !pawn.IsPrisoner && !Listed() && caravan.ContainsPawn(pawn), "a free caravan member was available");
+                caravan.RemovePawn(pawn);
+                caravan.Destroy();
+                caravan = null;
+                WChk("guests", Listed(), "a former traveller was still excluded");
+                pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+                Prisoners.Notify_Captured(pawn, (faction, -1, "Test town"));
+                caravan = CaravanMaker.MakeCaravan(new[] { pawn }, Faction.OfPlayer, map.Tile, true);
+                PrisonerRecord record = Prisoners.RecordOf(pawn);
+                WChk("guests", record != null && pawn.IsPrisonerOfColony && Find.WorldPawns.Contains(pawn) && !Listed()
+                    && caravan.ContainsPawn(pawn) && record == Prisoners.RecordOf(pawn), "a caravan prisoner entered the guest pool or lost custody");
+            }
+            finally
+            {
+                world.lw_ward?.Remove(ward);
+                world.lw_homeward?.Remove(trip);
+                Faction.OfPlayer.kidnapped.KidnappedPawnsListForReading.Remove(pawn);
+                caravan?.RemovePawn(pawn);
+                if (caravan?.Spawned == true) caravan.Destroy();
+                world.prisoners.RemoveAll(r => r.pawn == pawn);
+                Find.WorldPawns.RemoveAndDiscardPawnViaGC(pawn);
             }
             return null;
         }

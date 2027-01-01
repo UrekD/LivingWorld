@@ -118,6 +118,8 @@ namespace LivingWorld
         public static PartyKindDef LW_Merchants;
         public static PartyKindDef LW_Visitors;
         public static PartyKindDef LW_Survivors;
+        /// <summary>One person the colony released, ransomed, freed or sent away, walking home (Story/Homeward.cs).</summary>
+        public static PartyKindDef LW_Homeward;
         public static PartyKindDef LW_KinCollection;
         /// <summary>Brings the heir of a house to the colony and fetches him (Factions/Wards.cs).</summary>
         public static PartyKindDef LW_HeirRiders;

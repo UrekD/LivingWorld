@@ -26,6 +26,8 @@ public static partial class UiTour
         AddFaithPage();
         AddReevePages();
         AddThreatPages();
+        AddV22Pages();
+        AddSignpostPages();
         Recent("visitor-thanks", VisitorThanksPage);
         Recent("raid-cost", RaidCostPage);
         Recent("report-path", p =>

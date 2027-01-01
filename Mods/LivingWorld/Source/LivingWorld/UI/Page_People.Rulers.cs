@@ -230,10 +230,10 @@ public partial class Page_People
         if (personLink && Widgets.ButtonInvisible(person, doMouseoverSound: false))
         {
             if (listed) ScrollToFigure(ruler.Known.id);
-            else if (ruler.Person.Spawned) CameraJumper.TryJumpAndSelect(ruler.Person);
+            else if (ruler.Person.Spawned) MainTabWindow_Chronicle.Jump(ruler.Person);
         }
         if (homeLink && Widgets.ButtonInvisible(home, doMouseoverSound: false))
-            CameraJumper.TryJumpAndSelect(ruler.Home);
+            MainTabWindow_Chronicle.Jump(ruler.Home);
         if (ruler.Heir != null) DrawHeir(comp, row, width, ruler.Heir);
     }
 

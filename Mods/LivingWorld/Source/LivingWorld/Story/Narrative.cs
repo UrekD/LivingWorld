@@ -48,6 +48,7 @@ namespace LivingWorld
         public static void FactionDay(FactionState fs)
         {
             Faction f = fs.faction;
+            if (f.defeated && !SimClock.InHistory) return; // a people that is no more has no succession (the histories of known seeds keep theirs)
             Pawn leader = f.leader;
             int id = leader?.thingIDNumber ?? -1;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -63,7 +64,7 @@ namespace LivingWorld
                 fs.pendingNewHouse = false;
                 ChronicleEventDef nh = LWChronicleDefOf.LW_NewHouse;
                 Log.Record(nh, nh.text.Formatted(fs.house.Named("HOUSE"), f.Name.Named("FACTION"), Rulers.DisplayName(leader).Named("NAME"), fs.pendingOldHouse.Named("OLD"),
-                    fs.pendingOldGenerations.Named("GENERATIONS")).Resolve(), f);
+                    CountLabel.Of("LW_Count_Rulers", fs.pendingOldGenerations).Named("GENERATIONS")).Resolve(), f);
                 LegendRecords.AddRulers(comp, LegendKind.Dynasty, f, detail: fs.house, nameB: fs.pendingOldHouse, outgoingRuler: fs.pendingOutgoing, incomingRuler: fs.pendingIncoming);
                 fs.pendingOutgoing = fs.pendingIncoming = null; // episode consumed even when the record came back null (inert, no ids)
             }

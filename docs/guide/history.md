@@ -1,206 +1,173 @@
-# World history: the Chronicle, Legends and town memory
+# The Chronicle, Legends and town history
 
-The world doesn't start when you land. Kingdoms rise and fall, towns are built and razed, wars come and go — all before your first pawn steps outside. Living World keeps a record of all of it, and you can read it three ways:
-
-- **The Chronicle** — the world's running record: news, factions, wars, people.
-- **Legends** — fame and deeds: what your colony is known for, and what the world remembers about itself.
-- **Town memory** — what individual places remember about you.
-
-Open the whole thing with the **chronicle** button on the main toolbar while on the world map.
-When you land in a new world, the welcome letter lists up to three nearby towns, their distances and how their people
-stand with you. Choose **Open the Chronicle** in the letter to see the **Region** page.
+<a name="world-history-the-chronicle-legends-and-town-memory"></a>
 
 ## The Chronicle
 
-The Chronicle window has these pages: **News, Region, Factions, Relations, Wars, Settlements, Markets, People, Legends**.
-
-Every entry carries a date, and names the factions and the place when there are any to name. Entries that involve your colony are marked. Names are written down as text when an event happens, so a Chronicle entry about a faction, town or person stays readable even after they're gone — a razed town still has its name in the record.
-
-### News
-
-The News page is the feed of recorded events.
-
-- Three filter chips sit above the feed — **Everything**, **Notable** (the default) and **Involving you** — each
-  showing how many entries it would show. Click a chip to switch the filter.
-- The count on the right says how many events are recorded.
-- While nothing shows — the feed is empty or the current filter matches nothing — a hint line says what fills the
-  feed and that the filter picks what shows.
-- An **orange bar** marks a major event; a **blue bar** marks one that involves you.
-- Same-day repulses of one faction group into a single counted row ("4 attacks by the faction driven off"); click it
-  to show or hide the individual lines.
-- Hover an entry to read its full text; click it to jump the camera to where it happened.
-
-As the Chronicle fills up, even major news can drop out. Entries involving your colony stay.
-Use **Export legends** if you want to keep a copy of the news as it stands today.
-
-### Letters: digests and following
-
-World news reaches you as letters. In the mod settings you choose the policy:
-
-- **World news letters** — *off* (chronicle only), *digest* (the default), or *every notable event*.
-- **Digest every … days** — choose from 1 to 15 days. The default is 5.
-
-The digest is headed "Travellers bring news from across the world", or "Travellers and radio chatter bring news…" while your colony has a comms console with power. It lists the most relevant events first, six at most, and says how many more wait in the Chronicle. If several towns were raided the same period, repeated raids on one town are grouped into a single line naming the attacker, and a new raid on a town notes when it was last reported. A raid line offers a **View raid** choice naming the town and the date, which opens that town's incident history — every recorded raid, attack, capture, reclaim and razing there, each one clickable to jump to the place.
-
-You can **follow** factions, towns and people (the pin button next to their names — on faction cards, on town rows in the diplomacy dialog, on the People page, and on the Region page). With the digest on, notable news matching a followed target gets its own letter instead of waiting for the digest — three per day at most; other notable news stays in the digest, and smaller news is in the Chronicle only. With letters off, following sends none. There's a limit on how many things you can follow; the game tells you when you hit it.
-
-Plans for a nearby fair follow **World news letters**. If the next digest would arrive on or after the expected
-opening, you get a separate letter in time to set out.
-
-Choose **Involving you** or **Everything** to find quieter news, including expected arrivals, the home
-towns of prisoners and tribute paid to you. A caravan returning after at least five days can bring up to
-two reports of events elsewhere that no letter covered. You get these messages at most once a day.
+Click the quill on the bottom bar. The welcome letter in a new world also opens **Region** and lists up to three nearby towns with distances and relations.
 
 ### Region
 
-The Chronicle opens on **Region**. The first lines tell you how many towns are hungry, which war
-has lasted longest and which peoples are in a dark age.
+- Check hunger, the longest war and factions in a dark age. [The Reeve](trade.md#the-reeve) also shows how to attract visitors.
+- **Open matters** lists orders, requests, danger and deadlines. The tab counts them. Click **Show all** for the full list.
+- The landing anniversary recap picks the biggest event of the past year at home, nearby and farther away, where recorded.
+- **Followed** gives the latest entry for each place, faction or person you pinned. Lost contacts show as “gone”. **Near you, the last 30 days** covers local events.
 
-- **Open matters** — Check deadlines here. The tab counts open matters. Choose **Show all** for the full list.
-- **Yearly recap** — Read the biggest events of the past year in your colony, nearby and around the world.
-- **Followed** — the latest entry for each thing you follow. Targets that no longer exist are shown as "(gone)".
-- **Near you, the last 30 days** — recent entries from your region.
+### News
+
+Choose **Everything**, **Notable** (default) or **Involving you**. The counts show how many entries match. The last filter includes expected arrivals, prisoners' origins and tribute received.
+
+Hover for the full text or click to jump to the place. Orange marks major news, blue marks colony involvement. Click a group of attacks by the same faction repelled in one day to expand or fold it.
+
+Dated entries keep names even after a town or faction falls. The Chronicle protects events marked as involving you. Other news, even major news, can eventually drop out. [Export](#export-legends) to keep a copy.
+
+### Why?
+
+Click **Why?** beside a news entry, on a war's card or in a letter. It shows what was known at the decision, even if conditions changed later.
+
+| Decision | What to look for |
+|---|---|
+| War declaration | A ruler's vow, disputed towns, relative strength, goodwill and the last cause of a grudge. Grudges range from slight to bitter. Declaring war creates a plain one, taking or destroying a town a strong one. |
+| Ruler's goal | Temperament, a weaker enemy, a claim or a grudge |
+| Raid | Who called for it, which town sent it and why. A reprisal can name a deed, vow, hostage or tribute dispute, its planned date and delays caused by a truce or storyteller. The storyteller can also request a raid and leave the choice of town to the world. |
+| Taking a side or stepping back | The declaration and, when stepping back, your earlier choice |
+
+The newest 400 explanations can survive, each only as long as its entry. Older saves can say “Not recorded before 0.22.”
+
+### Letters, digests and following
+
+Under [News settings](settings.md#news), choose the Chronicle alone, a digest every 1–15 days (default 5), or separate letters for selected events. A powered console adds radio chatter to the travellers' reports.
+
+The digest lists up to six items by relevance and counts the rest. Repeated raids on one town share a line naming the attackers. A later raid can mention the previous report. Choose **View raid** for that town's dated attacks, captures, recoveries and destruction. Click a record to jump there.
+
+Pin a faction, town or person on its card, town list, **People** or **Region**. A message tells you when you reach the limit. In digest mode, notable news about favourites can arrive early, up to three letters a day. Smaller news stays in the Chronicle. Turning off world news letters silences follow letters too.
+
+A nearby fair can get a separate letter if the digest would come too late. Caravans returning after at least five days may report up to two events no letter covered, once a day at most.
 
 ### Wars
 
-See [Wars](wars.md#where-you-see-them) for the causes, battles and endings of wars. Use **Focus**
-to follow one war and see which towns have come under attack more than once.
+Open [Wars → Focus](wars.md#where-you-see-them) for repeated attacks, battles and outcomes. Compare the factions under **Relations**.
 
 ## Legends
 
-The Legends page has two views, switched at the top: **The colony** and **The world**.
-
 ### Your colony's legend
 
-The header shows your colony's renown and its tier, from "unknown to the world" up to "legendary". Hover it for what renown does: friendly neighbours visit more often, and merchants who know you place orders more readily.
+Open **Legends → The colony**. Hover over [renown](../FAQ.md#how-is-renown-counted-and-what-does-it-do) to see how it affects visits and orders.
 
-Below it:
-
-- **Colony deeds at places** — the towns your colony has made history at, each with a **Show town** button that jumps to it on the world map.
-- **Everyone with deeds** — the people of your colony (and visitors) remembered for something: breaking a siege, slaying a warlord, breaking a bandit camp, building a road, bringing war dead home, taking in a refugee from a sacked town, teaching abroad, studying abroad, and more. Dead people are marked "(dead)". A deed earned together — breaking a bandit camp as a group — is one colony entry
-naming every participant, and it shows under each participant as well. Colonists without deeds yet are listed at the end.
-- If nothing has happened yet, the page says the colony's legend is yet to be written, with a hint that your
-  colonists' deeds write it; a fresh colony with people but no deeds gets the same hint.
+- **Colony deeds at places → Show town** jumps to a site. Check **Records** there for the date.
+- **Everyone with deeds** lists [notable acts](../FAQ.md#what-counts-as-a-deed) by colonists and visitors, marking the dead. A shared deed names everyone once and appears under each participant. Colonists without deeds come last.
 
 ### The world's legend
 
-The world view shows the timeline of the whole world, with modes **Timeline, Peoples, Wars, Places, Ages**.
+Under **The world**, switch between **Timeline**, **Peoples**, **Wars**, **Places** and **Ages**. Milestones survive after ordinary news expires.
 
-- The **Timeline** lists the records newest first, of every kind. In **Peoples**, each header leads with the faction's name, then the year it first entered the record and, for a faction that has since fallen, the year it fell — click a header to collapse its list. The people a record names is a small icon in their faction's colours; click it to open their card on the Factions page. A ruined town's place jumps to the ruin on the world map.
-- The filters sit behind one **Filters** button, which counts what is filtered and lights up while it counts. Inside: era / peoples / wars / places / rulers chips (Timeline mode), a faction filter (fallen factions are marked "(fallen)"), a year range (when the world spans more than one year — it stays inside the earliest and latest years the record holds), and a **Major only** checkbox (only the biggest records: ages, collapses, rises and falls — not the dark ages in between).
-- **What this means for you now** — a short panel tying world events to your colony: a war between two living factions, towns now held by another faction (who held them first, who holds them now and, when a fall is recorded, why the first holder fell), the nearest ruin site and its distance, grudges held against your colony, or a pointer to a war or fall record worth knowing about.
-
-Legends outlive the news: when old entries leave the Chronicle, the milestones that matter — the rise and fall of peoples, collapses, ages, dark ages, wars, dynasties and ruins — stay in Legends and in exports.
+- **Timeline** starts with the newest records. **Filters** shows how many limits are active. Choose a subject, faction (including fallen ones) or year range. **Major only** keeps great changes such as collapses, rises and falls. Clear it to see individual dark ages.
+- In **Peoples**, fold each faction by its heading. Look for its first recorded year, fall, restored founders and changes of ruling house. Click a living faction's coloured icon for its card.
+- **What this means for you now** links the past to current wars, occupied towns, grudges against you and nearby ruins. Check who first held a town and why they lost it.
 
 ### Export legends
 
-The **Export legends** button writes your world's story out as a self-contained web page (with a plain-text twin) into a Legends folder inside your save-data folder, and a message names the files. The separate **Open folder** button opens that folder on Windows; elsewhere the button reads **Show folder** and displays the folder's location in a message. The export covers factions, wars, settlements, famous figures, your colony's deeds, and the chronicle year by year — with the legend milestones in one block at the head of the chronicle section.
+**Export legends** writes a web page and plain text to `<save data folder>/LivingWorld/Legends/`. They cover factions, wars, towns, figures, deeds, milestones and surviving news by year. The message names both files. **Open folder** opens the directory on Windows. Elsewhere **Show folder** displays its path.
 
 ## Towns and places remember you
 
-Select a town on the world map — its inspect pane carries a **Town** tab. Three summary lines stay at the
-top: the town and its prosperity, its food, and garrison with unrest (plus *under siege* or *asks you for aid* when
-either is true). Below, the rows fold into two groups you open as needed: **Market** and **History & people**.
+Select a town on the world map and open **Town**. Check prosperity, food, pollution where applicable, the garrison, unrest, siege and aid notices. Expand **Market** for goods or **History & people** for local events.
 
-- The town remembers your last caravan trade with it: the date, and what has changed since — if the town has changed hands, the owner at that exchange beside the current owner, and whether the sack damage visible then has since shown up or faded away.
-- **Later recorded here** — the most recent surviving record of a big change to the town: growth, shrinking, famine, plunder, capture, reclaiming or liberation.
+Compare ownership and damage now with your last caravan trade. **Later recorded here** shows the latest surviving major change, such as a famine, capture or liberation. Towns can keep four recent recovery dates for announced famines. [Experimental road rows](settings.md#experimental) separate shipments from merchant arrivals.
 
-Open **Story** on a town's tab or a ruin row in Legends. You can also click a town's name on the **Settlements**
-and **Markets** pages, in diplomacy or in a faction profile. Under **Wars → Focus**, click a town attacked more
-than once to read its story while it still stands. Each highlighted faction name opens its own card.
-Highlighted people lead to the People page. The list of your colonists from that town is plain text.
+### Reading a town's story
 
-Events at the same moment can share a line. Consecutive plunders, repelled attacks, famines, blights and fairs
-can each be grouped, even in the newest six lines. A change of hands breaks a run. In a long section, attacks by
-different enemies can count together, and the hard years can count repelled attacks together across other events.
-Older lines are summarized by year when at least three remain after setting aside the newest six and any opening
-founding line. A ruin's lifetime needs a founding, resettlement or arrival in the Chronicle. An arrival legend alone
-doesn't give a lifetime.
+Click **Story** on the tab, a town name in **Settlements**, **Markets**, diplomacy or a faction profile, or a ruin's story in Legends. **Wars → Focus** also links surviving towns attacked repeatedly. Highlighted factions and people open their pages. Your colonists from the town appear as plain text.
 
-Select a ruin to see the old town's name. If the town is in Legends, send a caravan and choose
-**Explore the ruin**. Vehicle caravans cannot enter. The site must be clear of other settlements on
-the same or neighbouring tiles and free of any active quest. Only one caravan can claim the trip.
+Events at one moment can share a line. Repeated attacks, famines, blights and fairs can appear together, even across attackers. A change of owner breaks a run. In a long history repelled attacks can count together across other events. The story keeps the founding and six newest lines, then groups older news by year if at least three lines remain. A ruin needs a founding, resettlement or arrival in the Chronicle to show its lifetime. A legend alone isn't enough.
 
-The order reads **Explore the ruin (may be defended)** if outlaws could be there. A town that
-fell silent has no outlaws; see [When the dead walk](#when-the-dead-walk) for the dead that may walk in its houses.
-Plants can grow in the houses after two full years. Some graves may be open after five, and trees may grow after
-fifteen if the biome supports them. With major threats enabled, eligible ruins have a one-in-four chance of outlaws.
-They need a reachable house, a suitable hostile faction and an adult colonist in the caravan who can fight.
+### Exploring ruins
 
-After the last caravan leaves and the map closes, the Chronicle lists the goods carried away. **Already explored**
-appears as a disabled caravan option.
+Select a ruin for its name. **Records** can show its destruction and later resettlement. If Legends records the site, send one caravan on foot and choose **Explore the ruin**. An active quest or settlement on or next to the site can block entry.
 
-Open the ruin's **Records** tab: "Recorded at this site" shows the record of its destruction, and of a resettlement if one followed.
+**May be defended** warns of possible outlaws. With major threats on, the chance is one in four if there's a reachable house, a suitable enemy faction and a fighting adult colonist. A town that fell silent has no outlaws.
+
+Plants can enter houses after two years, graves may open after five, and trees may grow after fifteen where the biome allows. Once the last caravan leaves and the map closes, the Chronicle lists the goods taken. **Already explored** means you can't return for more.
 
 ### When the dead walk
 
-With **Anomaly in towns** and major threats on, the dead can walk in the houses of a town lost to
-plague or [infected meals](trade.md#infected-meals). A larger, richer caravan can meet more of them.
-In the first year expect 3 to 30. After a year about half remain. After five years none still walk.
-Waiting on the map won't wear them out. You can retreat to the edge of the map.
+With *Anomaly in towns* and major threats on, plague or [infected meals](trade.md#infected-meals) can leave walking dead in a silent town. A larger, richer caravan may meet more. Expect 3–30 in the first year, roughly half after a year and none after five. Waiting inside won't thin them out. Retreat to the map edge if needed.
 
-If the town was within 8 tiles of your colony when it fell, the dead may come to you once.
-The range rises to 15 tiles if your meals caused the fall. They head for the nearest colony.
-The storyteller decides whether to let them arrive three to eight days later. Exploring the ruin
-doesn't stop them.
-
-For 30 days, visitors and merchants from nearby towns can tell you about the fall.
+If the town fell within eight tiles of a colony, the dead may also head once for your nearest home. The range is 15 tiles if your meals caused the fall. The storyteller can let them arrive three to eight days later. Exploring won't prevent it. Nearby visitors and merchants may speak of the fall for 30 days.
 
 ## People from a town
 
-On **People**, look under **Rulers and heirs** for [ruling houses](rulers.md#ruling-houses-and-guest-heirs).
-With *Notable people* on, the page also shows the age of visiting travellers and merchants, when they
-first and last came and who knows them.
+Select a colonist or prisoner for their home town, its current owner, fall, outbreaks, plague in the last 15 days or a drug epidemic. Colonists can grieve a sack, conquest or destruction and take heart when you help home.
 
-Inspect a colonist or prisoner to see their home town, if known. The line can name a new owner, say the town
-has fallen or tell of a current outbreak, plague in the last 15 days or a drug epidemic. Even travellers passing through can bring
-news from home. **War at home** means a hostile band is marching on the town or besieging it, or a battle
-was fought there in the last 15 days.
+**People** lists [rulers and heirs](rulers.md#ruling-houses-and-guest-heirs). With *Notable people*, check a merchant or traveller's age, first and last visits and acquaintances where known. A familiar face can return with a later group from that town. Frequent traders can become richer merchant princes. Warlords can grow in power. An adult child may succeed a retiring parent.
 
-Colonists who give up, are left behind or are banished can return to a home town their people still hold.
-They wait if the gates are shut. A message tells you when they settle there. With *Notable people* on,
-look on **People** for former colonists, including those who stayed with their captors. Visitors may
-speak of someone you banished for up to 30 days.
+### Visitors and family
+
+On a merchant's or traveller's first visit, try **Ask about home** for a dated report or **Ask where they're from** for a town. Even passers-by can bring news. Hunger, war, a sack or a fair can affect visitors' mood. Friends may greet each other. A starving town's visitors may offer to buy ten meals for one and a half times the value of your ten cheapest, rounded. If that price changes before you agree, they ask again. If meals run short or payment won't fit, retry before expiry. A visitor from a sacked town may ask to stay.
+
+A humanlike recruit from another faction's town has about a 60% chance of leaving a parent there with *Notable people* on. A living parent of that faction takes precedence. A parent can visit with the town's visitors. Both remember the reunion. If the town falls, the parent may flee or die.
+
+Choose **People → Invite** on a known parent's row. The child must be a free colonist at a surface home. You need *Parties on the world map*, an open town in range, a walking route and a nonhostile faction able to send visitors with at least zero goodwill. Only one invitation can stand. It waits 15 days for visitors to set out. Departure starts a 20-day wait before another invitation to that parent. A reunion restarts it.
+
+### Prisoners and the walk home
+
+A faction may offer silver for a captive. Check **News → Involving you** for origins. A captive you freely release may return with a gift. A death in custody can leave a grudge.
+
+Look under **Groups on the move → Visitors** for someone going home. Released or ransomed prisoners, freed slaves and colonists who give up or are banished can walk to a town their faction still holds. People left behind may also return home. With no route, parties off or a release from a caravan, the return can resolve at once.
+
+A prisoner returned for silver or peace walks out from the cell door. You get the silver or the peace at once and keep it, even if the walk is interrupted. If you arrest them again on the way, the journey waits. Anyone too ill to walk or sealed in goes straight home.
+
+**People** also remembers prisoners who were ransomed, returned for peace or escaped, normally the last 12. You see the day, the silver and how you treated them. They owe you no gift and no help. Those you returned may come back with visitors. Those who escaped or were treated badly may come with a raid, in place of one of its fighters.
+
+Payment and release take effect immediately. The town learns of a walker's return on arrival. A prisoner who walks home usually earns another 3 goodwill, sometimes 4 below natural goodwill. Permanent enemies give none.
+
+At shut gates walkers wait up to five days. If the town stays shut or falls, they try the nearest open town of their faction. After two changes of course, or with nowhere to go, they make their own way. Check **People** for former colonists, including those who joined their captors. Visitors may remember a banishment for 30 days.
+
+### Sending a colonist away
+
+For **Send abroad**, select a reachable, open town with at least +25 goodwill. Leave another adult home. Each faction can have one teaching or study trip at a time.
+
+- In a less advanced town, teach for ten days with Intellectual or Crafting 6 or better. Gain goodwill and fame. Wait 30 days between lessons for that faction.
+- In a more advanced town, study for 15 days. Pick someone capable of the subject.
+- If home comes under attack and the trip is short enough, a colonist may ask to defend it. They strengthen the defence but risk wounds or death. Refusal can upset them for a season.
+
+**Fighter contracts** come from visitors whose town faces a march or siege or saw battle in the past 15 days. They can hire a healthy fighter if another adult stays. The letter shows the chances and one way to improve them.
+
+- Weapon, skill, armour, health, hunger, rest and mood count, both here and when a colonist defends a former home. What counts is their state at the battle. Change their gear, then open the letter again.
+- **Send somebody else...** lists everyone who can go, with their chances and how much they help the garrison: about +20, +40 or +60. The pay is the same.
+- With a bolt-action rifle, a flak vest and Shooting 8, about 70% return unhurt with extra loot, 25% wounded with pay and 5% die with half pay sent home. Unarmed with Melee 3, it's 44, 38 and 18%. In marine armour with a charge rifle and Shooting 12, it's 85, 14 and 1%.
+
+If the employer turns hostile or loses the town first, the fighter returns unpaid.
+
+Pregnant colonists can't start these trips or fighter contracts. While carried by a party, work, ageing, health changes and rot pause. Trips already under way continue if you turn off *Colonists abroad*.
 
 ### Survivors and mourners
 
-Both visits need **Notable people** and **Parties on the world map**.
+Both need *Notable people* and *Parties on the world map*.
 
-- **Survivors.** When another faction captures or razes a nearby town, or a town falls silent,
-  up to two people you know may come with up to two companions. Their people must be at peace with
-  you. Only one group travels at a time and they set out at least 15 days apart.
-  They wait outside for a day. You can take in the people you know, feed everyone and send them on,
-  or send them on empty-handed. Allow one full meal per person. Forbidden meals don't count.
-  They cannot come in during an attack. If you leave them waiting, they all move on.
-  Those you take in keep the fallen town as their home town. The others look for a friendly town to settle in.
-- **Mourners.** With *Return the war dead* on, bury a colonist at home within 15 days of death.
-  Two mourners may come from a town at peace with you within 40 tiles, sometimes including a parent.
-  Shut gates can delay the visit. If they spend about two hours by the grave, they leave jade worth
-  about 100 silver and you can gain 10 goodwill.
+- **Survivors** may flee a nearby capture, razing or silent town. Up to two people you know and two companions can come from a faction at peace with you. One group travels at a time, at least 15 days apart. They wait a day and cannot enter during an attack. Admit familiar faces, feed everyone one unforbidden meal each or send them on. Silence sends them on too. Recruits remember home. Others seek a friendly town.
+- **Mourners** need *Return the war dead*. Bury a colonist at home within 15 days of death. Two people, sometimes a parent, may visit from a nonhostile town within 40 tiles. Shut gates can delay them. After about two hours by the grave they may leave jade worth around 100 silver and earn you 10 goodwill.
 
 ## The end credits
 
-When you win, **The world, on this day** follows the game's own words if there are at least two things to tell.
-In up to twelve lines you can read what became of your colonists' home towns, who is still away or held
-captive, how far your name travelled, what towns you held or ruined, and which feuds and wars outlasted the game.
+On victory, **The world, on this day** follows the credits when at least two stories remain. Up to twelve lines cover home towns, absent or captive colonists, renown, conquests, feuds and wars.
+
+## When your colony ends
+
+Losing your last people or abandoning your last home, even with a caravan away, leaves a record in Legends, the Chronicle and towns within 25 tiles. It can name the colony, date, occupier and up to eight people, including the buried and kidnapped. Loading an older save doesn't reconstruct a fall before 0.22.
+
+An abandoned surface home leaves a named ruin. Legends records abandonment or destruction and who was responsible. Explorers find no goods. With another home, the colony continues. Moving tiles doesn't end it. A departing gravship leaves no ruin.
 
 ## History before landing
 
-A new game generates the world's past before you land. The setting **History before landing** (0–100 years, default 30) decides how much; its tooltip notes that large worlds and long histories take longer to generate, and that rulers die, peoples fall and rise, and ages come and go. While it runs, a window says "Generating world history…" with a year counter and a progress bar.
+A new world normally generates 30 years while you choose a site. [Scale settings](settings.md#scale) control the length, timing and time estimate. **Next** waits for generation. The same seed and settings reproduce the past. Generating after landing keeps new towns and factions away from your colony. Adding the mod after landing skips prehistory entirely.
 
-By default this happens while you choose the landing site, with the world map in view. Next waits until the history is done. Its dates count back from the day your colony lands, whichever tile you pick. If you choose the classic ideoligion mode afterwards, the faiths of that past are dropped from the towns and the Chronicle. Going back and generating the same seed with the same settings gives the same past again. With the setting off, the past is generated after you land; it is the same too, except that new towns and peoples keep away from your colony.
-
-- The dates you read on the landing page can still change: once you land they move by up to 56 days, together, so that the past ends on your first day.
-- The seasons of the past do not move with them: a town can start with another season's food in store, a famine can carry a date in an unlikely season, and a yearly fair may come twice or be left out once.
+Dates shift together by up to 56 days to end on landing day. Seasons stay put. Food stores and famine dates can seem out of season, and a fair may repeat or skip a year. Choosing classic Ideology afterwards removes the generated faiths from towns and news.
 
 ### Time-lapse and Skip
 
-The replay is only for **Generate the history while choosing the landing site**. With it off, history runs after the colony lands and no pre-landing replay is recorded. **History time-lapse** sets how much you see: Light (default) replays the key events, Full every recorded one, Off shows only a progress window. When the map redraws slowly, Full falls back to Light.
+Only history made on the site screen has a replay. Watch towns rise, fall and change hands. Roads and ruins show their final state. Move the camera or pick a tile to stop following events.
 
-When generation is done, the replay shows towns appear, fall and change hands, and the view turns to each event until you move it or pick a tile. Each text stays long enough to read it slowly. **Back**, **Forward** and **To the end** show another moment on the map, turn the view to it again and pause there until you press **Play**. The left and right arrow keys and the space bar do the same as Back, Forward and Pause/Play. In a long history one step covers several events and names the weightiest: Light needs at most 21 steps, Full plays through in five minutes at most. Roads and ruins stay as they are at the end. **Skip** ends the replay; pressed while the history still generates, it leaves the replay out.
+**Back**, **Forward** and **To the end** centre the chosen moment and pause. Press **Play** to resume. Arrow keys step through events and Space pauses or plays. Long histories group events and show the most important one. Light takes up to 21 steps. Full runs up to five minutes.
 
-While the history generates, the time left stands next to the progress bar (**Show the estimated time remaining**, on by default).
-
-What you get: towns and factions with founding dates, rulers who came and went, peoples risen and fallen, wars, dark ages and ruins. All of it can be read in the Chronicle and in Legends once your colony has landed.
-
-Adding the mod to an existing save generates no prehistory: a world already in motion is left as it is.
+**Skip** during generation speeds it up and omits the replay. During replay it ends the show. Your world's history stays intact.

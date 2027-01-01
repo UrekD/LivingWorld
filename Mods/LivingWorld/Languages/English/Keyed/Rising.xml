@@ -4,8 +4,8 @@
   <LW_Rising_Line>{TOWN} may rise against {OCCUPIER} at {LINE} unrest (now {NOW}).</LW_Rising_Line>
   <LW_Rising_Preview>With your silver, {TOWN} may rise against {OCCUPIER} at {LINE} unrest (now {NOW}), in about {DAYS}. Closed gates can delay it. If the town has not risen within {LIMIT} of delivery, the silver is lost. If it rises, the occupiers bear a grudge and goodwill with {FOUNDERS} changes by {GAIN}. {OUTCOME}</LW_Rising_Preview>
   <LW_Rising_Loss>If the town rises, goodwill with {OCCUPIER} changes by {LOSS}.</LW_Rising_Loss>
-  <LW_Rising_Fall>If the rising succeeds, {OCCUPIER} will lose their last settlement and fall.</LW_Rising_Fall>
-  <LW_Rising_Sure>They will decide on arrival. If they refuse, the silver comes back.</LW_Rising_Sure>
+  <LW_Rising_Fall>If the rising succeeds, {OCCUPIER} will lose its last settlement and fall.</LW_Rising_Fall>
+  <LW_Rising_Sure>The faction decides when the envoy arrives. If it refuses, the silver comes back.</LW_Rising_Sure>
   <LW_Rising_NoHope>{TOWN} is too calm to rise. Silver would change nothing.</LW_Rising_NoHope>
   <LW_Rising_Already>Your silver is already at work in {TOWN}.</LW_Rising_Already>
   <LW_Rising_PaidLabel>Rising backed: {0}</LW_Rising_PaidLabel>

@@ -1087,6 +1087,7 @@ namespace LivingWorld.Testing
             float before = BTreasury(x.p) + b.reward;
             Messages.Clear();
             Prisoners.AcceptRansom(w.pawn, 100, Prisoners.RecordOf(w.pawn).capturedTick);
+            HomewardChecks.Abandon(w.pawn);
             string stands = "LW_BountyStands".Translate(b.name.Named("NAME"), b.posterName.Named("POSTER")).Resolve();
             BExpect("b16", !x.comp.bounties.Contains(b) && System.Math.Abs(BTreasury(x.p) - before) < 0.01f, $"a ransom: listed {x.comp.bounties.Contains(b)}, treasury {BTreasury(x.p)}/{before}");
             BExpect("b16", BHandLetters().Count == 0 && BMsg(stands) == 0, $"a ransom: letters {BHandLetters().Count}, 'stands' messages {BMsg(stands)}");

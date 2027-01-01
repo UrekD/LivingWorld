@@ -48,8 +48,8 @@ namespace LivingWorld
                 Sickness.Begin(s, share, pollution: pollution);
                 return;
             }
-            float lost = s.population * share;
-            s.population = Mathf.Max(Tuning.T.minPopulation, s.population - lost);
+            float lost = Mathf.Min(s.population * share, Mathf.Max(0f, s.population - Tuning.T.minPopulation));
+            s.population -= lost;
             s.prosperity = Mathf.Clamp01(s.prosperity - 0.12f);
             s.garrison *= 0.85f;
             Record(comp, LWChronicleDefOf.LW_Plague, s.Settlement, Mathf.RoundToInt(lost), pollution);
@@ -79,7 +79,7 @@ namespace LivingWorld
             Map home = Neighbourhood.Home;
             if (home == null || Find.WorldGrid.ApproxDistanceInTiles(home.Tile, st.Tile) > Neighbourhood.Radius(home.Tile, FairInviteRange)) return;
             Record(comp, LWChronicleDefOf.LW_GreatFair, st, 0);
-            if (st.Faction.HostileTo(Faction.OfPlayer)) return;
+            if (st.Faction.HostileTo(Faction.OfPlayer) || Sides.ShutTo(st.Faction)) return;
             Find.LetterStack.ReceiveLetter("LW_FairLabel".Translate(st.Label), (LivingWorldMod.Settings.marketPrices ? "LW_FairText" : "LW_Audit_FairOff")
                 .Translate(st.Label.Named("SETTLEMENT"), st.Faction.NameColored.Named("FACTION"),
                 GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(st.Tile)).Named("DATE"), 7.Named("DAYS"), Mathf.RoundToInt((1f - FairPriceMultiplier(true)) * 100f).Named("PCT")), LetterDefOf.PositiveEvent, st, st.Faction);

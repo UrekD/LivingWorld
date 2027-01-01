@@ -1100,6 +1100,8 @@ namespace LivingWorld.Testing
             DExpect("d8", WarDead.Return(r.id, car, x.t), "the return was refused");
             DExpect("d8", !a.FeudOpen && a.status == FigureStatus.Active, $"the avenger: feud open {a.FeudOpen}, {a.status}");
             DExpect("d8", HChronicle(comp, "LW_FeudLaidToRest") == laid + 1, "the oath laid down is not in the chronicle");
+            ChronicleEntry home = comp.chronicle.entries.FindLast(e => e.defName == "LW_WarDeadReturned"), rested = comp.chronicle.entries.FindLast(e => e.defName == "LW_FeudLaidToRest");
+            DExpect("d8", home != null && rested != null && home.id < rested.id, $"the oath's end (entry {rested?.id}) is told before the return that brought it (entry {home?.id})");
             DExpect("d8", comp.feudEnded.ContainsKey(a.homeId), "no cooldown for the avenger's town");
             DExpect("d8", WarDead.LastFeudRest == FeudRest.Ended, $"LastFeudRest {WarDead.LastFeudRest}");
             DExpect("d8", !Feuds.Hunters.ContainsKey(a.pawn) && hunted.needs.mood.thoughts.memories.Memories.Any(m => m.def == LWThoughtDefOf.LW_FeudOver),
@@ -1254,6 +1256,18 @@ namespace LivingWorld.Testing
             DExpect("d13", !comp.warDead.Contains(r3) && WarDead.StatEnded == ended + 1 && BMsg(lapsed) == 1, $"a lapsed request: left {comp.warDead.Contains(r3)}, StatEnded {ended} -> {WarDead.StatEnded}, {BMsg(lapsed)} messages");
             WarDead.DailyCheck(comp);
             DExpect("d13", WarDead.StatEnded == ended + 1 && BMsg(lapsed) == 1, "a lapsed request ended twice");
+            // Raised from the dead, captured and recruited: one of the colony's own, whose body their old people do not ask for.
+            Figure w4 = DW(x, FigureRole.Traveller);
+            DKill(w4, colonist);
+            DExpect("d13", w4.status == FigureStatus.Dead && ResurrectionUtility.TryResurrect(w4.pawn), $"precondition: the figure is {w4.status} or did not rise");
+            WarDead.DailyCheck(comp);
+            w4.pawn.guest.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+            DExpect("d13", w4.status == FigureStatus.Captured, $"raised and captured, the figure is {w4.status}");
+            w4.pawn.guest.SetGuestStatus(null);
+            w4.pawn.SetFaction(Faction.OfPlayer);
+            DExpect("d13", w4.status == FigureStatus.Joined, $"raised and recruited, the figure is {w4.status}");
+            DKill(w4, null);
+            DExpect("d13", WarDead.For(w4.pawn) == null, "the old people ask for the body of a colonist");
         }
 
         /// <summary>The way into enemy country.</summary>

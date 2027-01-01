@@ -106,6 +106,7 @@ internal static partial class ThreatMapChecks
         if (Done || elapsed < 10) return false;
         try
         {
+            HelpMaps.TestSide = side; // a load clears it
             Watch();
             if (Now < wake) return false;
             if (playing == null)
@@ -178,6 +179,10 @@ internal static partial class ThreatMapChecks
 
     private static int townId = -1, turn, lame = -1, aims, raided, entries;
     private static readonly List<int> colonists = new List<int>();
+    /// <summary>The side the next caravan comes in on; far from the pack in every scene that asks for no other.</summary>
+    private static HelpSide? side = HelpSide.Far;
+
+    private static void ComeIn(HelpSide? on) => HelpMaps.TestSide = side = on;
 
     private static readonly SettlementTierDef TopTier = DefDatabase<SettlementTierDef>.AllDefsListForReading.MaxBy(d => d.order);
 
@@ -185,6 +190,7 @@ internal static partial class ThreatMapChecks
     private static void StageTown(bool largest = false, Predicate<Faction> of = null, Predicate<Settlement> at = null)
     {
         Comp.lw_townThreats = null;
+        ComeIn(HelpSide.Far);
         List<CompSettlementLife> fits = Comp.activeSettlements.Where(s =>
         {
             Settlement town = s.Settlement;
@@ -209,11 +215,12 @@ internal static partial class ThreatMapChecks
         (aims, raided) = (0, Raids());
     }
 
-    /// <summary>A pack at the staged town: in its warning (below 0), or so far into its fight.</summary>
-    private static TownThreat Pack(float share)
+    /// <summary>A pack at the staged town: in its warning (below 0), or so far into its fight. The same <paramref name="number"/> rolls the same strengths.</summary>
+    private static TownThreat Pack(float share, int number = -1)
     {
         CompSettlementLife life = Life;
         TownThreat r = TownThreats.Start(Comp, life, TownThreatKind.Manhunters, Now, near: false) ?? throw new InvalidOperationException("the game has no pack for this town");
+        if (number >= 0) r.id = number;
         if (share >= 0f)
         {
             TownThreats.BeginFight(r, life, Now);
@@ -289,7 +296,7 @@ internal static partial class ThreatMapChecks
         Expect(Mathf.Abs(life.garrison - (full - threat.loseGarrison * done)) < 0.5f, Invariant($"the garrison is {life.garrison:F1}, not {full - threat.loseGarrison * done:F1}"));
         // A former colonist stands in the place of a stranger and may be worth less. KCSG's buildings can bring guards of their own on top of the points.
         Expect(Mathf.Abs(r.defencePower - points) <= dearest * (1 + formers) + (layout ? 0.25f * points : 0f), Invariant($"defenders of {r.defencePower:F0} stand for {points:F0} points, more than one person ({dearest:F0}) off"));
-        Expect(attackers.Count == 60 || Mathf.Abs(r.attackPower - wanted) <= beast, Invariant($"a pack of {r.attackPower:F0} for {wanted:F0} points, more than one animal ({beast:F0}) off"));
+        Expect(HelpMaps.TestPack != null || attackers.Count == 60 || Mathf.Abs(r.attackPower - wanted) <= beast, Invariant($"a pack of {r.attackPower:F0} for {wanted:F0} points, more than one animal ({beast:F0}) off"));
         Expect(defenders.All(p => Lorded(p) || p.GetLord()?.LordJob is LordJob_ManTurrets), "a defender is neither under the lord that holds the town nor at a mortar");
         Expect(defenders.All(p => p.mindState.duty is not { wanderRadius: > Region.GridSize }), "a defender strolls farther than the game can handle");
         Expect(all.All(p => Defends(p) || p.Downed || !TownMaps.IsDefender(p, faction)), "one of the town stands on the map and is not in the record");
@@ -301,7 +308,7 @@ internal static partial class ThreatMapChecks
         Expect(gear.Count == 0, "the bodies bear gear: " + string.Join(", ", gear));
         Expect(done < 0.5f || bodies.Count > 0, "half the fight is over and nobody lies there");
         Pawn[] ours = Colonists(map).ToArray();
-        Expect(ours.Length == colonists.Count && ours.All(p => p.Position.DistanceTo(r.pack) > p.Position.DistanceTo(r.rect.CenterCell)), "the colony's people came in on the side of the pack, or not all");
+        Expect(ours.Length == colonists.Count && (r.side != HelpSide.Far || ours.All(p => p.Position.DistanceTo(r.pack) > p.Position.DistanceTo(r.rect.CenterCell))), "the colony's people came in on the side of the pack, or not all");
         foreach (Pawn p in ours) p.drafter.FireAtWill = false; // the stray shots are played in threats-join
         Log.Message(Invariant($"{T}{id}: {Town.Label} ({faction.def.defName}, {life.Tier.defName}), grounds {r.rect.Width}x{r.rect.Height} on {map.Size.x}, {defenders.Count} defenders ({defenders.Count(p => !Lorded(p))} at mortars) {r.defencePower:F0} of {points:F0}, {attackers.Count} {r.animal} {r.attackPower:F0} of {wanted:F0}, {bodies.Count} bodies, {map.listerThings.GetThingsOfType<Building_Door>().Count(d => d.Faction == faction)} doors"));
         return map;
@@ -352,7 +359,7 @@ internal static partial class ThreatMapChecks
         if (map == null) return Invariant($"a record without a map, threat {r.threatId} {r.result}, closed {r.closed}, left {r.attackersLeft:F3} and {r.defendersLeft:F3}, scar {r.scar:F3}");
         int Down(Func<Pawn, bool> side) => map.mapPawns.AllPawnsSpawned.Count(p => p.Downed && side(p));
         TownThreat t = Threat;
-        return Invariant($"map {r.mapId} threat {r.threatId} {r.kind} {r.animal} {r.result} driven={r.driven}, attackers {Standing(map, Attacks).Count}+{Down(Attacks)} of {r.attackers.Count} ({r.attackPower:F1}), defenders {Standing(map, Defends).Count}+{Down(Defends)} of {r.defenders.Count} ({r.defencePower:F1}), under the lord {map.mapPawns.AllPawnsSpawned.Count(p => Defends(p) && Lorded(p))}, colonists {Colonists(map).Count()}, buildings {r.buildings}, grounds {r.rect}, pack {r.pack}, garrison {Life.garrison:F2}/{r.garrison:F2}/{Life.mapGarrison:F2}, goodwill {Town.Faction.PlayerGoodwill}, sides {r.attack:F2}/{r.defence:F2}, damage {r.damageByColony:F1}/{r.damageByTown:F1}, contact {r.contactTick}, left {r.left} of {r.progress:F3}, threat {t?.phase} {t?.fightTick}-{t?.endTick} since {t?.begunTick} visited={t?.visited}, let go {r.forgiven} in {r.blasts.Count} explosions, {r.helpers.Count} helpers");
+        return Invariant($"map {r.mapId} threat {r.threatId} {r.kind} {r.animal} {r.result} driven={r.driven}, attackers {Standing(map, Attacks).Count}+{Down(Attacks)} of {r.attackers.Count} ({r.attackPower:F1}), defenders {Standing(map, Defends).Count}+{Down(Defends)} of {r.defenders.Count} ({r.defencePower:F1}), under the lord {map.mapPawns.AllPawnsSpawned.Count(p => Defends(p) && Lorded(p))}, colonists {Colonists(map).Count()}, buildings {r.buildings}, grounds {r.rect}, pack {r.pack}, garrison {Life.garrison:F2}/{r.garrison:F2}/{Life.mapGarrison:F2}, goodwill {Town.Faction.PlayerGoodwill}, sides {r.attack:F2}/{r.defence:F2}, damage {r.damageByColony:F1}/{r.damageByTown:F1}, contact {r.contactTick}, left {r.left} of {r.progress:F3}, threat {t?.phase} {t?.fightTick}-{t?.endTick} since {t?.begunTick} visited={t?.visited}, let go {r.forgiven} in {r.blasts.Count} explosions, {r.helpers.Count} helpers, {r.entries} came in, the last {r.side}");
     }
 
     /// <summary>One of the colony's people loses their legs and lies there; <see cref="Watch"/> lets them lie.</summary>
@@ -505,6 +512,14 @@ internal static partial class ThreatMapChecks
         Turned("visited", () => threat.visited = true, () => threat.visited = false);
         Turned("slot", () => Comp.lw_helpMaps = [new HelpMap { townId = -5, mapId = -5 }], () => Comp.lw_helpMaps = null);
         Turned("hostile", () => SetGoodwill(Town.Faction, -80, FactionRelationKind.Hostile), () => SetGoodwill(Town.Faction, 60));
+        Expect(HelpMaps.CannotJoin(Comp, caravan, Town) == null, $"the caravan cannot join: '{HelpMaps.CannotJoin(Comp, caravan, Town)}'");
+        War war = null;
+        Turned("shut", () =>
+        {
+            war = SidesChecks.StandAgainst(Comp, Town.Faction);
+            Expect(HelpMaps.CannotJoin(Comp, caravan, Town) is { } said && said == Sides.InspectLine(Town), $"the button at a town that is shut by the side taken says '{HelpMaps.CannotJoin(Comp, caravan, Town)}'");
+        }, () => Comp.wars.Remove(war));
+        Expect(HelpMaps.CannotJoin(Comp, caravan, Town) == null, "after the step back the caravan cannot join");
         Turned("few defenders", () => life.garrison = 0f, () => life.garrison = full);
         Turned("no attackers", () => threat.animal = "LW_NoSuchBeast", () => threat.animal = animal);
         WorldParty band = null;

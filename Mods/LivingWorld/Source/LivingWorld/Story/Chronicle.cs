@@ -86,7 +86,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref tile, "tile", PlanetTile.Invalid);
             Scribe_Values.Look(ref involvesPlayer, "player");
             Scribe_Values.Look(ref placeName, "place");
-            Scribe_Collections.Look(ref figures, "figures", LookMode.Value);
+            if (figures != null || Scribe.mode != LoadSaveMode.Saving) Scribe_Collections.Look(ref figures, "figures", LookMode.Value); // most news name nobody
         }
     }
 
@@ -243,6 +243,15 @@ namespace LivingWorld
             return ownLetter && e.def.letterDef != null;
         }
 
+        /// <summary>The entry's own letter (the game's StandardLetter, as before), remembered by its ID: its Why? is the entry's (Story/Why.cs), and a declaration offers its two sides on it (Story/Sides.cs).</summary>
+        private static void Send(ChronicleEntry e, TaggedString label, LetterDef def)
+        {
+            Letter letter = LetterMaker.MakeLetter(label, Roots.Display(e), def, new LookTargets(e.Target));
+            Find.LetterStack.ReceiveLetter(letter);
+            Why.LinkLetter(letter, e.id);
+            Sides.Notify_Letter(e, letter);
+        }
+
         internal void CancelFair(int townId)
         {
             foreach (ChronicleEntry e in entries)
@@ -261,13 +270,13 @@ namespace LivingWorld
                     + (long)LivingWorldMod.Settings.digestDays * GenDate.TicksPerDay;
                 if (nextIssue >= e.fairOpeningTick)
                 {
-                    Find.LetterStack.ReceiveLetter(e.def.LabelCap, Roots.Display(e), LetterDefOf.NeutralEvent, new LookTargets(e.Target));
+                    Send(e, e.def.LabelCap, LetterDefOf.NeutralEvent);
                     return;
                 }
             }
-            if (GetsOwnLetter(e, policy))
+            if (GetsOwnLetter(e, policy) || Sides.WantsOwnLetter(e))
             {
-                Find.LetterStack.ReceiveLetter(e.def.LabelCap, Roots.Display(e), e.def.letterDef, new LookTargets(e.Target));
+                Send(e, e.def.LabelCap, e.def.letterDef ?? LetterDefOf.NeutralEvent);
                 return;
             }
             if (e.def.importance >= ChronicleImportance.Notable) pendingDigest.Add(e.id);
@@ -313,7 +322,7 @@ namespace LivingWorld
                 if (followLettersToday >= Tuning.T.followLettersPerDay) continue; // the digest has it (a silent entry: the chronicle tab)
                 followLettersToday++;
                 if (queued >= 0) pendingDigest.RemoveAt(queued);
-                Find.LetterStack.ReceiveLetter("LW_FollowLetterLabel".Translate(key.label), Roots.Display(e), e.def.letterDef ?? LetterDefOf.NeutralEvent, new LookTargets(e.Target));
+                Send(e, "LW_FollowLetterLabel".Translate(key.label), e.def.letterDef ?? LetterDefOf.NeutralEvent);
             }
             followCandidates.Clear();
         }
@@ -362,7 +371,7 @@ namespace LivingWorld
             int max = Tuning.T.digestMaxLines;
             int hidden = news.Count;
             var visiblePlunders = new List<ChronicleEntry>();
-            List<int> incidentKeys = null;
+            List<int> incidentKeys = null, wars = null;
             var sb = new StringBuilder((Neighbourhood.HasRadio ? "LW_DigestIntroRadio" : "LW_DigestIntro").Translate().Resolve());
             for (int i = 0; i < rows.Count && i < max; i++)
             {
@@ -380,6 +389,7 @@ namespace LivingWorld
                         incidentKeys.Add(latest.id);
                     }
                 }
+                if (Why.AsksInDigest(latest)) (wars ??= new List<int>()).Add(latest.id);
                 sb.Append("\n\n• ").Append(line);
                 hidden -= plunders?.Count ?? 1;
             }
@@ -389,6 +399,7 @@ namespace LivingWorld
             var issue = LetterMaker.MakeLetter("LW_DigestLabel".Translate(), sb.ToString(), LetterDefOf.NeutralEvent, new LookTargets(news[0].Target));
             if (incidentKeys != null) DigestIncidentHistory.Bind(this, issue, incidentKeys);
             stack.ReceiveLetter(issue);
+            Why.LinkDigest(issue, wars); // the wars on it answer Why?, each under its own name
             if (visiblePlunders.Count > 0 && WasReceived(stack, issue))
                 foreach (ChronicleEntry raid in visiblePlunders)
                     plunderReports[raid.worldObjectId] = new PlunderReport { entryId = raid.id, issuedAbs = issueAbs };
@@ -498,7 +509,7 @@ namespace LivingWorld
         }
 
         /// <summary>Ids other records point at: the figures' deeds, the digest queue, the wars', tributaries' and pending
-        /// revenges' own entries; a prune never takes them (the rest are kept by <see cref="Prune"/> itself).</summary>
+        /// revenges' own entries, and the landing's, which alone tells the years of history (<see cref="ReportFile"/>); a prune never takes them (the rest are kept by <see cref="Prune"/> itself).</summary>
         internal HashSet<int> ProtectedIds()
         {
             var ids = new HashSet<int>(pendingDigest);
@@ -517,6 +528,8 @@ namespace LivingWorld
                 if (r.chronicleId >= 0) ids.Add(r.chronicleId);
             foreach (PendingRevenge r in comp.revenge)
                 if (r.causeId >= 0) ids.Add(r.causeId);
+            foreach (ChronicleEntry e in entries)
+                if (e.def == LWChronicleDefOf.LW_StoryBegins) ids.Add(e.id);
             return ids;
         }
 
@@ -545,7 +558,11 @@ namespace LivingWorld
             foreach (List<int> ids in new[] { notables, majors })
                 foreach (int id in ids)
                     if (gone.Count < drop) gone.Add(id);
-            if (gone.Count > 0) entries.RemoveAll(e => gone.Contains(e.id));
+            if (gone.Count > 0)
+            {
+                entries.RemoveAll(e => gone.Contains(e.id));
+                Why.Notify_Pruned(gone);
+            }
             Recount();
             int left = minor ? minorCount : MajorCount;
             int retryAbove = left > cap ? kept + cap : 0;
@@ -601,6 +618,7 @@ namespace LivingWorld
         internal void RollbackAfter(int lastId)
         {
             entries.RemoveAll(e => e.id > lastId);
+            Why.RollbackAfter(lastId);
             pendingDigest.RemoveAll(id => id > lastId);
             followCandidates.RemoveAll(id => id > lastId);
             PrunePlunderReports();

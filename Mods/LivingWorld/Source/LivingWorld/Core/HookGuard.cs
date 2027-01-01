@@ -101,7 +101,7 @@ namespace LivingWorld
         };
 
         /// <summary>Every hook the guard watches (<see cref="ReportFile"/>).</summary>
-        internal static IEnumerable<Hook> All => new[] { Keep, Redress, LordGone, PawnLost, RuinStays, HelpCheck, HelpVerdict, StorytellerSave, StorytellerValue }.Concat(Past.Select(p => p.hook));
+        internal static IEnumerable<Hook> All => new[] { Keep, Redress, LordGone, PawnLost, RaidLord, CaptiveRoll, RuinStays, HelpCheck, HelpVerdict, StorytellerSave, StorytellerValue }.Concat(Past.Select(p => p.hook));
 
         /// <summary>Asks the hooks of <see cref="Past"/> and puts a silent one on again.</summary>
         internal static void AskPast()

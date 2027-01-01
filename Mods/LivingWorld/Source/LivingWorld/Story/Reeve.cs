@@ -341,7 +341,7 @@ namespace LivingWorld
             PlanetLayer layer = at.Layer;
             foreach (CompSettlementLife s in comp.activeSettlements)
             {
-                if (s.Settlement.Tile.Layer != layer || Find.WorldGrid.ApproxDistanceInTiles(at, s.Settlement.Tile) > range) continue;
+                if (!s.Active || s.Settlement.Tile.Layer != layer || Find.WorldGrid.ApproxDistanceInTiles(at, s.Settlement.Tile) > range) continue;
                 if (reach.Count >= maxTowns || factions.Add(s.Settlement.Faction.loadID) && factions.Count > maxFactions) return false;
                 reach.Add(s);
             }

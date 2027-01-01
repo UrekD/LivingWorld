@@ -22,9 +22,19 @@ namespace LivingWorld
         public int lw_rescuePawn = -1;
         /// <summary>The reprisal for a tribute that was not paid (Story/Demands.cs).</summary>
         public bool lw_tribute;
+        // The Why? of the raid (Story/Why.cs), kept here from the moment it was decided until a band carries it: when it was scheduled, for when,
+        // how often a truce or the storyteller's pacing put it off, and the ruler's vow it serves (the ruler's name then, and since when).
+        public int lw_scheduledTick = -1, lw_firstFire = -1, lw_deferTruce, lw_deferPacing, lw_vowSince = -1;
+        public string lw_vowRuler;
 
         public void ExposeData()
         {
+            Scribe_Values.Look(ref lw_scheduledTick, "lw_whyAt", -1);
+            Scribe_Values.Look(ref lw_firstFire, "lw_whyFire", -1);
+            Scribe_Values.Look(ref lw_deferTruce, "lw_whyTruce", 0);
+            Scribe_Values.Look(ref lw_deferPacing, "lw_whyPacing", 0);
+            Scribe_Values.Look(ref lw_vowSince, "lw_whyVow", -1);
+            Scribe_Values.Look(ref lw_vowRuler, "lw_whyRuler");
             Scribe_Values.Look(ref factionId, "faction", -1);
             Scribe_Values.Look(ref homeId, "home", -1);
             Scribe_Values.Look(ref fireTicks, "fire");
@@ -93,6 +103,7 @@ namespace LivingWorld
             {
                 if (r.factionId != f.loadID) continue;
                 r.queued = false;
+                if (until > r.fireTicks) r.lw_deferTruce++;
                 r.fireTicks = System.Math.Max(until, r.fireTicks);
             }
         }
@@ -131,16 +142,49 @@ namespace LivingWorld
         {
             if (!CanSchedule(f)) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            comp.revenge.Add(new PendingRevenge
+            int now = Find.TickManager.TicksGame;
+            var pending = new PendingRevenge
             {
                 factionId = f.loadID,
                 homeId = homeId,
-                fireTicks = Find.TickManager.TicksGame + (int)(GenDate.TicksPerDay * Rand.Range((float)MinDelayDays, 12f)),
+                fireTicks = now + (int)(GenDate.TicksPerDay * Rand.Range((float)MinDelayDays, 12f)),
                 causeId = causeId,
                 figureId = figureId,
-            });
+            };
+            // The Why? facts of the raid, set after the draw: the decision's moment and the date it gave (Story/Why.cs).
+            pending.lw_scheduledTick = now;
+            pending.lw_firstFire = pending.fireTicks;
+            comp.revenge.Add(pending);
             Demands.WithdrawTribute(onlyUnbacked: true);
             return true;
+        }
+
+        /// <summary>The vendetta just scheduled (Rulers.DailyCheck) serves the ruler's vow against the colony: the Why? names the vow, its date and the ruler.</summary>
+        internal static void MarkVow(int vowSince, string ruler)
+        {
+            List<PendingRevenge> list = LivingWorldComponent.Instance.revenge;
+            if (list.Count == 0) return;
+            PendingRevenge last = list[list.Count - 1]; // Schedule appended it
+            last.lw_vowSince = vowSince;
+            last.lw_vowRuler = ruler;
+        }
+
+        /// <summary>
+        /// The Why? of the band that carries this vendetta, from what <see cref="Schedule"/> and the deferrals kept on it (never from the day's
+        /// state): the deed it answers, the vow, rescue or tribute it serves, its avenger, the town, when it was decided and for when, the deferrals.
+        /// In order of weight: the cap keeps the first ones.
+        /// </summary>
+        internal static void Explain(WhyDraft why, PendingRevenge q, bool led)
+        {
+            if (q.causeId >= 0) why.Add(WhyKind.Cause, q.causeId);
+            if (q.lw_vowSince != -1) why.Add(WhyKind.Vow, Faction.OfPlayer.loadID, q.lw_vowSince, (byte)RulerGoalKind.Avenge, q.lw_vowRuler);
+            else if (q.lw_rescuePawn >= 0) why.Add(WhyKind.Rescue, name: Hostages.NameOf(q));
+            else if (q.lw_tribute) why.Add(WhyKind.Tribute);
+            if (led && q.figureId >= 0 && Figures.ById(q.figureId) is Figure avenger) why.Add(WhyKind.Avenger, avenger.id, name: avenger.name);
+            if (q.lw_scheduledTick != -1 && q.lw_firstFire != -1)
+                why.Add(WhyKind.Scheduled, b: q.lw_scheduledTick, v: (q.lw_firstFire - q.lw_scheduledTick) / (float)GenDate.TicksPerDay);
+            if (q.lw_deferTruce > 0) why.Add(WhyKind.Deferred, 1, v: q.lw_deferTruce);
+            if (q.lw_deferPacing > 0) why.Add(WhyKind.Deferred, 2, v: q.lw_deferPacing);
         }
 
         /// <summary>A blood feud ended: its pending return raid is called off, also one already handed to the storyteller.</summary>
@@ -271,10 +315,12 @@ namespace LivingWorld
             return q;
         }
 
-        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): it cannot have brought the avenger.</summary>
-        public static void Notify_RaidFiredByVanilla(IncidentParms parms, Faction asked)
+        /// <summary>Vanilla ran a storyteller raid itself (no war band took it): it cannot have brought the avenger. Returns the chronicle entry the vendetta answered, or -1.</summary>
+        public static int Notify_RaidFiredByVanilla(IncidentParms parms, Faction asked)
         {
-            if (parms.questTag == QuestTag && asked != null && TakeQueued(asked) is PendingRevenge r) SettleReturn(r.figureId, null);
+            if (parms.questTag != QuestTag || asked == null || TakeQueued(asked) is not PendingRevenge r) return -1;
+            SettleReturn(r.figureId, null);
+            return r.causeId;
         }
 
         /// <summary>The queued vendetta's band set out. A feud's return is marked on its raid until it is settled (<see cref="TakeReturn"/>); one that left without the avenger is given back at once.</summary>
@@ -403,6 +449,7 @@ namespace LivingWorld
                     || queue.Any(q => Tagged(q) && q.FiringIncident.parms.target == map))
                 {
                     r.fireTicks = now + GenDate.TicksPerDay * 3;
+                    r.lw_deferPacing++;
                     comp.revenge.Add(r);
                     continue;
                 }

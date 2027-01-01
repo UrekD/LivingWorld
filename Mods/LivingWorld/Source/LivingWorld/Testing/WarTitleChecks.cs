@@ -208,6 +208,16 @@ namespace LivingWorld.Testing
                 Expect(WarTitles.Shown(comp).GetValueOrDefault(yearsB) == YearsTitle(yearsB, "Five"), "the Wars page kept a title after the chronicle forgot the town");
                 yearsB.battles = 0;
                 Expect(!WarTitles.Shown(comp).ContainsKey(yearsB), "the Wars page kept a title after the war's state changed");
+                // A war joined for an ally has the declaration of the other: the export tells a capture under the war of its two sides only.
+                var led = W(13056, a, b, "Vale League", "River Compact", 13064, 2, -1 * y, 1);
+                var joined = W(13057, c, b, "Ash Coast", "River Compact", 13064, 2, -1 * y, 1);
+                ChronicleEntry taken = Cap(13065, c, b, 13064, "Saltford");
+                (taken.text, taken.ticksAbs) = ("Ash Coast captured Saltford.", (int)(landingOffset - y * 3 / 2));
+                comp.chronicle = new ChronicleLog { entries = new() { taken } };
+                comp.wars = new() { led, joined };
+                var telling = LegendsExport.Build(comp).sections.First(s => s.id == "wars").blocks.Where(bl => bl.items.Any(i => i.text.Contains("captured Saltford"))).ToList();
+                Expect(telling.Count == 1 && telling[0].lines.Any(l => l.Contains("Ash Coast")) && !telling[0].lines.Any(l => l.Contains("Vale League")) && !telling[0].heading.Contains("Vale League"),
+                    $"the capture of Saltford stands under {telling.Count} wars: {string.Join(" | ", telling.Select(bl => bl.heading))}");
                 // A war declared in the hours between New Year at longitude 0 and at the colony: the export's title and date name one year.
                 long hours = GenDate.LocalTicksOffsetFromLongitude(homeLon);
                 if (hours == 0) Log.Message(Tag + "the colony lies in the time zone of longitude 0, no New Year case for the export");

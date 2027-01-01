@@ -61,8 +61,11 @@ namespace LivingWorld
             ("LW_Settings_Faiths", "faiths", new[] { "ideology", "religion", "beliefs" }),
             ("LW_Settings_FaithSpread", "faithSpread", new[] { "ideology", "religion", "convert", "preacher" }),
             ("LW_Settings_Xenotypes", "xenotypes", new[] { "biotech", "genes", "peoples", "pollution", "waste" }),
+            ("LW_Settings_LandRecovers", "landRecovers", new[] { "biotech", "pollution", "waste", "recover", "clean", "land" }),
             ("LW_Settings_NpcVisitors", "npcVisitors", new[] { "visitors", "pilgrims", "travellers" }),
             ("LW_Settings_HistoryBeforeLanding", "historyBeforeLanding", new[] { "history", "landing", "generate", "choosing" }),
+            ("LW_Settings_HistoryTimeLapse", "historyTimeLapse", new[] { "history", "landing", "time-lapse", "timelapse", "replay" }),
+            ("LW_Settings_HistoryTimeLapseYears", "historyTimeLapseYears", new[] { "history", "time-lapse", "timelapse", "redraw" }),
             ("LW_Settings_HistoryEta", "historyEta", new[] { "history", "eta", "time remaining", "estimate" }),
             ("LW_Settings_ShowRobberyReports", "showRobberyReports", new[] { "robberies", "thefts", "reports" }),
             ("LW_Settings_ShowRoadHistory", "showRoadHistory", new[] { "road history", "history rows", "dated rows" }),
@@ -91,11 +94,12 @@ namespace LivingWorld
         /// <summary>The live values the formatted labels and the DLC suffixes read; any change is a new revision.</summary>
         private readonly record struct LiveState(int DigestDays, int MaxParties, int PartyCount, float BanditFrequency, float ThreatFrequency,
             int HistoryYears, bool DevMode, float Pace, float WarBandHours, float MerchantHours, int ProgramState,
-            bool Ideology, bool Biotech, bool Classic, bool? CeAmmo, bool? CeStrength, bool? WtlActive, bool? KcsgActive);
+            bool Ideology, bool Biotech, bool Classic, bool? CeAmmo, bool? CeStrength, bool? WtlActive, bool? KcsgActive,
+            bool LegendMoved, bool BeforeLanding, HistoryTimeLapseMode TimeLapse);
 
         /// <summary>The settings fields the gates and the stored choices read, exactly.</summary>
         private readonly record struct GateState(bool Economy, bool Diplomacy, bool Warfare, bool Parties, bool Roads,
-            bool Figures, LetterPolicy Letters, bool Faiths, bool FaithSpread, bool Xenotypes, bool HireBands,
+            bool Figures, LetterPolicy Letters, bool Faiths, bool FaithSpread, bool Xenotypes, bool LandRecovers, bool HireBands,
             bool RoadContracts, bool QuestsReadWorld, bool DrugEpidemics, bool SilentTowns, bool AnomalyTowns, bool TownPatients, bool PurchaseOrders, bool Bounties, bool WarDead, bool Abroad,
             bool NpcVisitors, bool RaidsAsWarBands, bool RequestedCaravansWalk, bool TownThreats, bool Ideology, bool Biotech, bool Classic);
 
@@ -153,12 +157,13 @@ namespace LivingWorld
             LivingWorldSettings s = LivingWorldMod.Stored;
             return new LiveState(s.digestDays, s.maxParties, WorldParty.All.Count, s.BanditCampFrequency, s.TownThreatFrequency,
                 s.historyYears, Prefs.DevMode, s.pace, s.warBandMaxHours, s.merchantMaxHours, (int)Current.ProgramState,
-                ideology, biotech, classic, ce.ammo, ce.strength, WtlCompat.CachedActive, KcsgCompat.CachedActive);
+                ideology, biotech, classic, ce.ammo, ce.strength, WtlCompat.CachedActive, KcsgCompat.CachedActive,
+                s.LegendMoved, s.historyBeforeLanding, s.historyTimeLapse);
         }
 
         private static GateState GateNow(LivingWorldSettings s, bool ideology, bool biotech, bool classic) =>
             new(s.simulateEconomy, s.simulateDiplomacy, s.simulateWarfare, s.worldParties, s.roads, s.figures,
-                s.letterPolicy, s.faiths, s.faithSpread, s.xenotypes, s.hireWarBands, s.roadContracts,
+                s.letterPolicy, s.faiths, s.faithSpread, s.xenotypes, s.landRecovers, s.hireWarBands, s.roadContracts,
                 s.questsReadWorld, s.drugEpidemics, s.silentTowns, s.anomalyTowns, s.townPatients, s.purchaseOrders, s.bounties, s.warDead, s.abroad, s.npcVisitors,
                 s.raidsAsWarBands, s.requestedCaravansWalk, s.townThreats, ideology, biotech, classic);
 
@@ -173,7 +178,7 @@ namespace LivingWorld
                 string label = key.Translate().Resolve();
                 // The DLC rows carry the same "needs" suffix the window's grey row shows.
                 if (key is "LW_Settings_Faiths" or "LW_Settings_FaithSpread" && !ModsConfig.IdeologyActive) label += Suffix("Ideology");
-                if (key == "LW_Settings_Xenotypes" && !ModsConfig.BiotechActive) label += Suffix("Biotech");
+                if (key is "LW_Settings_Xenotypes" or "LW_Settings_LandRecovers" && !ModsConfig.BiotechActive) label += Suffix("Biotech");
                 rows.Add(new Row(key, binding, label, aliases, LiveLabel(key)));
             }
             cachedByKey = new Dictionary<string, Row>(rows.Count, StringComparer.Ordinal);
@@ -192,14 +197,14 @@ namespace LivingWorld
         /// stay out of the language cache, resolved once per search revision into the snapshot.</summary>
         private static Func<string> LiveLabel(string key) => key switch
         {
-            "LW_Settings_DigestDays" => () => "LW_Settings_DigestDays".Translate(LivingWorldMod.Stored.digestDays),
+            "LW_Settings_DigestDays" => () => CountLabel.Of("LW_Settings_DigestDays", LivingWorldMod.Stored.digestDays).StripTags(),
             "LW_Settings_MaxParties" => () => Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null
                 ? "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, LivingWorldMod.Stored.maxParties)
                 : "LW_Settings_MaxParties".Translate(LivingWorldMod.Stored.maxParties),
             "LW_Settings_BanditCampFrequency" => () => "LW_Settings_BanditCampFrequency".Translate(LivingWorldMod.Stored.BanditCampFrequency.ToString("0.##")),
             "LW_Settings_TownThreatsFrequency" => () => "LW_Settings_TownThreatsFrequency".Translate(LivingWorldMod.Stored.TownThreatFrequency.ToString("0.#")),
-            "LW_Settings_HistoryYears" => () => "LW_Settings_HistoryYears".Translate(Mathf.Min(LivingWorldMod.Stored.historyYears,
-                Prefs.DevMode ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears)),
+            "LW_Settings_HistoryYears" => () => CountLabel.Of("LW_Settings_HistoryYears", Mathf.Min(LivingWorldMod.Stored.historyYears,
+                Prefs.DevMode ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears)).StripTags(),
             "LW_Settings_Pace" => () => "LW_Settings_Pace".Translate(LivingWorldMod.Stored.pace.ToStringPercent()),
             "LW_Settings_WarBandHours" => () => "LW_Settings_WarBandHours".Translate(Mathf.RoundToInt(LivingWorldMod.Stored.warBandMaxHours)),
             "LW_Settings_MerchantHours" => () => "LW_Settings_MerchantHours".Translate(Mathf.RoundToInt(LivingWorldMod.Stored.merchantMaxHours)),
@@ -227,7 +232,7 @@ namespace LivingWorld
                 Row row = rows[i];
                 string liveText = row.Live?.Invoke() ?? string.Empty;
                 liveTexts[i] = liveText;
-                if (MatchesRow(row, liveText, query)) matched.Add(row.Key);
+                if (MatchesRow(row, liveText, query) && (query == null || Drawn(row.Key, live))) matched.Add(row.Key);
             }
             snapshot = new Snapshot
             {
@@ -242,6 +247,15 @@ namespace LivingWorld
                 Count = matched.Count,
             };
         }
+
+        /// <summary>Whether the window has the row now: these few come and go with other settings, and a hidden one must not count as found.</summary>
+        private static bool Drawn(string key, in LiveState live) => key switch
+        {
+            "LW_Settings_LegendReset" => live.LegendMoved,
+            "LW_Settings_HistoryTimeLapse" => live.BeforeLanding,
+            "LW_Settings_HistoryTimeLapseYears" => live.BeforeLanding && live.TimeLapse != HistoryTimeLapseMode.Off,
+            _ => true,
+        };
 
         /// <summary>A row matches on one of its aliases, on its live formatted text, or on its cached label when that label
         /// carries no '{' placeholder; a formatted row's '{0}' template is never matched against.</summary>
@@ -310,6 +324,7 @@ namespace LivingWorld
             "LW_Settings_Faiths" => !ideology || classic ? GateDlc : GateNone,
             "LW_Settings_FaithSpread" => !ideology || classic ? GateDlc : s.faiths ? GateNone : GatePrerequisite,
             "LW_Settings_Xenotypes" => biotech ? GateNone : GateDlc,
+            "LW_Settings_LandRecovers" => biotech ? GateNone : GateDlc,
             "LW_Settings_HireBands" => s.simulateDiplomacy && s.worldParties && s.simulateWarfare ? GateNone : GatePrerequisite,
             "LW_Settings_RoadContracts" => s.roads && s.simulateEconomy ? GateNone : GatePrerequisite,
             "LW_Settings_DigestDays" => s.letterPolicy == LetterPolicy.Digest ? GateNone : GateSuperseded,
@@ -344,6 +359,7 @@ namespace LivingWorld
                 case "LW_Settings_FaithSpread":
                     return !ideology ? "LW_Settings_NeedsDlc".Translate("Ideology").Resolve() : "LW_Settings_NeedsNonClassic".Translate().Resolve();
                 case "LW_Settings_Xenotypes":
+                case "LW_Settings_LandRecovers":
                     return "LW_Settings_NeedsDlc".Translate("Biotech").Resolve();
                 case "LW_Settings_HireBands":
                     return Needs("LW_Settings_Diplomacy", "LW_Settings_Parties", "LW_Settings_Warfare");
@@ -453,6 +469,7 @@ namespace LivingWorld
                 "LW_Settings_Faiths" => s.faiths,
                 "LW_Settings_FaithSpread" => s.faithSpread,
                 "LW_Settings_Xenotypes" => s.xenotypes,
+                "LW_Settings_LandRecovers" => s.landRecovers,
                 "LW_Settings_HireBands" => s.hireWarBands,
                 "LW_Settings_RoadContracts" => s.roadContracts,
                 "LW_Settings_QuestsReadWorld" => s.questsReadWorld,

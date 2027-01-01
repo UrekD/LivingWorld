@@ -705,6 +705,11 @@ namespace LivingWorld
                 Lose(comp, w);
                 return false;
             }
+            if (RememberMeCompat.Returned(steward)) // they rule in their own right
+            {
+                w.called = false;
+                return false;
+            }
             w.called = true;
             if (w.state == WardState.Staying) w.untilTick = Now;
             fs.houseLeaderId = steward.thingIDNumber; // else the daily look at the rulers takes this for the succession

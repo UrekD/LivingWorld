@@ -3,6 +3,118 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.22.0] - 2027-01-02
+
+**Why?** shows the reasons behind wars and raids. You can take a side when neighbours go to war, released prisoners walk
+home, and the world remembers a colony that ended.
+
+### Before you update
+- **Keep a copy of your save.** Saves from 0.5.2 on load, and the history in them stays as it is. To go back to 0.21, load
+  that copy with 0.21. A save from 0.22 is not safe in an older version.
+- **Biotech: polluted land on the world map now cleans itself**, also in a running game. Turning it off later does not bring the
+  pollution back. If you want to keep it, turn off **The land recovers** in the mod settings from the main menu, before you
+  load the save. [More](docs/guide/settings.md#pollution)
+- **A colonist already away as a mercenary or defender** gets the new chances below. Look at their weapon and armour before you send the next one.
+- Nothing is made up for the past. Older wars and raids have no reasons, a war that already runs offers no side, prisoners who
+  left earlier are not listed, and a colony that fell earlier gets no entry.
+- To take the mod out, [prepare the save first](README.md#upgrading-or-removing-the-mod). That also removes the mod's own letters.
+
+### The Why? button
+- Click **Why?** on a war, a ruler's new goal or a raid, in the letter or in the Chronicle. It shows what was known at the
+  time: the grudge and where it came from, the towns they both claim, who was stronger, a ruler's vow, the deed a raid answers.
+- A raid that only your storyteller sent says so. Your own choice of a side has its reasons too.
+- The newest 400 explanations are kept, each as long as its entry in the Chronicle.
+- War letters still open from before 0.22 have the button too. It says that the reasons were not recorded.
+
+### Choose a side in a war
+- When two peoples at peace with you declare war and both have a town near one of your homes, the letter offers
+  **Stand with …** for either of them. You see the price before you agree: about +20 goodwill with your side, and -40 to -50
+  and a grudge with the other. Close the letter to stay out.
+- Until the war ends, the other side's merchants stay away and its towns let you in neither to visit nor to trade. Gifts still pass. If your choice
+  made them hostile, they may raid you for it.
+- **Step back** on the war's card ends it early, for about -20 goodwill and a grudge with the side you leave.
+
+### People who leave walk home
+- Prisoners you release or ransom, slaves you free and colonists you banish walk to their home town on the world map, if
+  their people still hold it. The town hears of them when they arrive. A released or ransomed prisoner who gets there usually
+  earns you 3 more goodwill.
+- A prisoner returned for silver or peace walks out of the cell. You are paid at once, whatever happens on the way.
+- Who cannot walk, or has no way home, is home at once as before. At shut gates they wait, then try another town.
+- **Chronicle → People** remembers prisoners who were ransomed, returned for peace or who escaped, normally the last 12. You see where they
+  went, what you were paid and how you treated them. Some come back, with visitors or with a raid.
+
+### Sending a fighter
+- Weapon, skill, armour, health, hunger, rest and mood now decide how a mercenary contract or the defence of a former home town ends.
+  The letter shows the chances and one way to improve them. **Weak or badly armed fighters die more often than before.**
+- **Send somebody else...** lists all your fighters with their chances and how much each helps the town. The pay is the same.
+
+Chances in percent to come home **unhurt / wounded / dead**:
+
+| | Before, everyone | Unarmed, Melee 3 | Bolt-action rifle, flak vest, Shooting 8 | Charge rifle, marine armour, Shooting 12 |
+|---|---:|---:|---:|---:|
+| The town holds, and every contract | 70 / 25 / 5 | 44 / 38 / 18 | 70 / 25 / 5 | 85 / 14 / 1 |
+| A former home town falls | 35 / 49 / 16 | 42 / 39 / 19 | 55 / 33 / 12 | 63 / 28 / 9 |
+
+### The world after you
+- When your last people are gone or you abandon your last home, the Legends, the Chronicle and the towns around you
+  remember the colony: its name, the day, who held the map and up to eight names.
+- A home you abandon leaves a ruin with its name. A caravan can explore it, but finds no goods there.
+
+### The land recovers (Biotech)
+- Polluted tiles slowly clean themselves, first where it is warm and wet. A wholly polluted tile looks clean after about 5 years in a
+  rainforest, 10 in a temperate forest and 40 in tundra. A town whose land recovers gets its harvest back.
+- Your own tile and towns where at least half the people are Wasters are left alone. If World Pollution Decay is active, that mod does it instead.
+
+### Helping a town against animals
+- Your caravan often comes in close to the fight now, sometimes at the side of the town, sometimes on its far side as before. Where the land leaves
+  no room, it comes in on another side, or stays outside. The first message says where.
+- Recognised training on town targets costs no goodwill. [What counts](docs/guide/wars.md#joining-the-defence)
+
+### Trade
+- A merchant prince's extra silver is really in the packs, so you can trade for it. Their people pay for it, and a poor people brings less.
+- Hungry visitors pay one and a half times the value of the meals they take, rounded, and ask again if the price has changed.
+- Traders you met on the road bring to your gate the ordinary goods they had left, as far as these fit on their pack animals.
+  The rest goes back to their town.
+- Offers and requests say first who wants what, then the price, the deadline and the penalty.
+- An order stays open when you answer its letter after the merchant has left. Packing help leaves out what a town refuses.
+- Towns trade only with towns their merchants can reach, and along a chain of finished roads also farther away.
+- With market prices off, weapons worth too little to arm a town stay on sale when you sell medicine
+  reserved for plague patients in the same deal.
+
+### Easier to find
+- Ten short hints stand where you look, such as who would march against an enemy and for how much, what the white
+  bar on a town means, or which relative you could invite.
+- New icons. Click a town in the Chronicle to see it on the map. Pages, stocks and war fronts stay up to date through the day.
+- A selected town names its polluted land before the goods it is short of.
+
+### Repairs
+- A former colonist or a colonist's relative can no longer end up as a body in a ruin, or vanish when the game picks them for a fight
+  that never starts or for sale by merchants on the road.
+- A raid that is tired of war, lost its home or swore revenge keeps its courage when you load a save.
+- Sales, gifts and ransoms count once, also when you save in between. So do a prisoner's death and a drug epidemic.
+- A town closed to you in a war no longer invites you to its fair. An ally that sends nobody says so.
+- A prisoner who once went home for ransom no longer brings the price of a famous warlord.
+- Raids, visitors and people on their way home come even when the world map is full, up to five times the limit you set.
+- Many smaller texts.
+
+### Other mods
+- **Vanilla Factions Expanded - Medieval 2:** pillagers set out from a town of their clan. You see them coming and can meet them on the road.
+- **Mercenaries For Me (Continued):** a squad hired against you marches from a town of the faction that paid, with a warning. The warning says
+  "maybe" when that mod could make it stronger on arrival. An heir who is your guest cannot be rented out.
+- **Simple Warrants:** its hunters still come for the one they want, at once.
+- **Trading Control:** traders and visitors you send away leave in order, and their silver goes home with them.
+- **Hospital:** patients come neither from factions you refuse nor with plague when you refuse it, nor while their enemies are your guests.
+- **Hospitality:** captives are no longer in the guest list.
+- **Eternal Pawns:** it leaves people Living World still needs alone, when it brings veterans back and in its yearly pass.
+- **Dynamic Trade Interface:** its trade window keeps the button for orders.
+- **Remember Me?:** a colonist who returns and becomes a ruler keeps their name and seat. Nobody takes their place in a group of visitors.
+- **World Tech Level:** tribute goods that a lower level no longer allows go back to the town instead of being lost.
+
+### Known problems
+- With Vanilla Factions Expanded - Settlers, handing in a living bounty prisoner can count as a loss or an escape.
+
+Joining a town's defence goes back to an idea by Chris_::;[NOR] (Steam). Thank you!
+
 ## [0.21.0] - 2026-12-31
 
 Saves from 0.5.2 on load as they are, and the history in them stays the same.

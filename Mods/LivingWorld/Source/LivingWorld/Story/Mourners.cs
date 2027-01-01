@@ -394,7 +394,8 @@ namespace LivingWorld
                 if (kin != null)
                 {
                     people.Add(kin.pawn);
-                    if (Figures.Swap(lord, people[0], kin.pawn, asTrader: false)) people.RemoveAt(0);
+                    Pawn stranger = people.Find(p => p != kin.pawn && !RememberMeCompat.Returned(p));
+                    if (Figures.Swap(lord, stranger, kin.pawn, asTrader: false)) people.Remove(stranger);
                     else
                     {
                         people.Remove(kin.pawn);

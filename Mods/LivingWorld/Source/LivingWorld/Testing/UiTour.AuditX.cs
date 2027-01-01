@@ -119,7 +119,7 @@ public static partial class UiTour
                         throw new InvalidOperationException("X1 stale choice consumed guard");
                     CloseDialogs();
                     call.OpenLetter();
-                    if (!call.Choices.First().disabled) throw new InvalidOperationException("X1 full cap offered guard");
+                    if (!call.Choices.First().disabled) throw new InvalidOperationException("X1 hard stop offered guard");
                 }
                 finally { foreach (var party in fill) party.Disband(); }
                 if (Abroad.CannotGo(call) is string reason) throw new InvalidOperationException("X1 retry blocked " + reason);

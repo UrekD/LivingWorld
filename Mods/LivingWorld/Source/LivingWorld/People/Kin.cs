@@ -76,10 +76,7 @@ namespace LivingWorld
                     break;
                 }
             if (f == null || !(TestAlways || Rand.Chance(0.35f))) return false;
-            Pawn stand = null;
-            foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && p.Spawned && !p.mindState.wantsToTradeWithColony && (stand == null || p.ageTracker.AgeBiologicalYears > stand.ageTracker.AgeBiologicalYears)) stand = p;
-            if (stand == null || !Figures.Swap(lord, stand, f.pawn, asTrader: false)) return false;
+            if (!Figures.Swap(lord, Figures.GivesWay(lord), f.pawn, asTrader: false)) return false;
             f.visits++;
             StatVisits++;
             Reunite(f.pawn, child, home, invited: false);
@@ -112,8 +109,9 @@ namespace LivingWorld
             }
         }
 
-        /// <summary>The nearest living town of the same people, by Kin's raze rule (null when there is none).</summary>
-        internal static Settlement NearestOwnTown(PlanetTile from, PlanetLayer layer, int excludedId, Faction people, bool requireOpen = true)
+        /// <summary>The nearest living town of the same people, by Kin's raze rule (null when there is none); with <paramref name="reachable"/> the
+        /// nearest one a road leads to.</summary>
+        internal static Settlement NearestOwnTown(PlanetTile from, PlanetLayer layer, int excludedId, Faction people, bool requireOpen = true, bool reachable = false)
         {
             if (people == null || !from.Valid || layer == null) return null;
             Settlement refuge = null;
@@ -127,6 +125,7 @@ namespace LivingWorld
                 float distance = Find.WorldGrid.ApproxDistanceInTiles(from, town.Tile);
                 if (refuge == null || distance < nearest || distance == nearest && town.ID < refuge.ID)
                 {
+                    if (reachable && !Find.WorldReachability.CanReach(from, town.Tile)) continue;
                     refuge = town;
                     nearest = distance;
                 }

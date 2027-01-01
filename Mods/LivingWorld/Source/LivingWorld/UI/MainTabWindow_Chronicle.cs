@@ -108,6 +108,16 @@ namespace LivingWorld
                 Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
         }
 
+        /// <summary>A row's jump to the world. The Chronicle closes: the game does that only on the way from a map, and left open it
+        /// covers the place and holds back the town's tabs.</summary>
+        internal static void Jump(GlobalTargetInfo target)
+        {
+            if (!target.IsValid) return;
+            MainTabWindow_Chronicle source = CaptureSourceTab();
+            CameraJumper.TryJumpAndSelect(target);
+            EscapeSourceTab(source);
+        }
+
         public void SelectPage(int index)
         {
             current = Mathf.Clamp(index, 0, pages.Count - 1);
@@ -292,15 +302,19 @@ namespace LivingWorld
             GUI.color = Color.white;
             Text.Font = GameFont.Small;
             float textWidth = row.width - 20f - indent;
+            // The Why? button sits at the row's right end, on the date line, when the entry has an answer; the text makes room for it.
+            var whyAt = new Rect(row.xMax - Dialog_Why.ButtonWidth - 10f, row.y + 1f, Dialog_Why.ButtonWidth, 20f);
+            bool why = Dialog_Why.Button(whyAt, e);
+            if (why) textWidth -= Dialog_Why.ButtonWidth + 6f;
             string text = Roots.Display(e);
             Widgets.Label(new Rect(row.x + 10f + indent, row.y + 16f, textWidth, row.height - 14f), fullText ? text : text.Truncate(textWidth));
             if (Mouse.IsOver(row))
             {
                 Widgets.DrawHighlight(row);
-                TooltipHandler.TipRegion(row, text);
+                if (!why || !Mouse.IsOver(whyAt)) TooltipHandler.TipRegion(row, text); // the button has its own tip
             }
             if (Widgets.ButtonInvisible(row, doMouseoverSound: false) && (jumpTarget ?? e.Target) is { IsValid: true } target)
-                CameraJumper.TryJumpAndSelect(target);
+                MainTabWindow_Chronicle.Jump(target);
         }
 
         internal static bool PassesNotableFilter(ChronicleEntry entry) =>
@@ -649,7 +663,7 @@ namespace LivingWorld
                 if (PlayerDiplomacy.EnvoyTo(f) is WorldParty envoy) mood += "\n" + PlayerDiplomacy.EnvoyStatus(envoy);
                 string relText = rel + "\n" + mood;
                 Widgets.Label(relRect, relText);
-                TooltipHandler.TipRegion(relRect, relText);
+                Signposts.RelationTip(relRect, relText, f);
                 Text.Font = GameFont.Small;
                 if (button && Widgets.ButtonText(dipRect, "LW_Dipl_Button".Translate(), doMouseoverSound: false))
                     Find.WindowStack.Add(new Dialog_Diplomacy(f));
@@ -827,7 +841,7 @@ namespace LivingWorld
                 if (s.HasEconomyProfile)
                     Widgets.Label(new Rect(cx, row.y, row.width - cx, rowH), NeedsSummary(s).Truncate(row.width - cx));
                 if (Mouse.IsOver(row)) Widgets.DrawHighlight(row);
-                if (Widgets.ButtonInvisible(row, doMouseoverSound: false)) CameraJumper.TryJumpAndSelect(s.Settlement);
+                if (Widgets.ButtonInvisible(row, doMouseoverSound: false)) MainTabWindow_Chronicle.Jump(s.Settlement);
             }
             Widgets.EndScrollView();
         }

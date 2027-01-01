@@ -66,7 +66,10 @@ namespace LivingWorld
                 return p.Destroyed;
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
-            Envoys.Apply(comp, p.Faction, comp.FactionById(p.targetFactionId), (EnvoyMission)p.mission, byEnvoy: true);
+            // The town may have changed hands while they walked: its new owner signs nothing for the people they were sent to.
+            Faction recipient = comp.FactionById(p.targetFactionId);
+            if (p.Destination is Settlement town && WorldParty.Owned(town, recipient))
+                Envoys.Apply(comp, p.Faction, recipient, (EnvoyMission)p.mission, byEnvoy: true);
             p.TurnBack();
             return false;
         }

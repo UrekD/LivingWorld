@@ -64,6 +64,8 @@ public static partial class UiTour
     internal static string tooltipTip, tooltipContains;
     internal static int tooltipHovered, tooltipPainted, tooltipRegistered;
     private static bool tooltipLocked;
+    private static string tooltipHeld; // stays on the screen after its first paint, until the page is closed
+    private static string tooltipPointer, tooltipOther; // where the mouse was at the last draw, and what was painted instead
     private const float TooltipWaitSeconds = 30f;
     private static float tooltipArmedAt;
 
@@ -71,7 +73,7 @@ public static partial class UiTour
     {
         if (tooltipPainted != 0) { nextFrame = null; return; }
         if (tooltipRegistered == 0) tourPendingReason = $"no drawn cell carried the awaited tip '{tooltipContains ?? tooltipTip}'";
-        else tourPendingReason = $"the awaited tip registered {tooltipRegistered}x and was hovered {tooltipHovered}x but never painted";
+        else tourPendingReason = $"the awaited tip registered {tooltipRegistered}x and was hovered {tooltipHovered}x but never painted; {tooltipPointer}; painted instead: {tooltipOther ?? "nothing"}";
         if (Time.realtimeSinceStartup - tooltipArmedAt < TooltipWaitSeconds) { nextFrame = AwaitTooltip; return; }
         throw new TimeoutException($"tooltip: {tourPendingReason} (somebody at the mouse or another window in front does this too)");
     }
@@ -180,25 +182,40 @@ public static partial class UiTour
         [HarmonyPostfix, HarmonyPatch(typeof(TooltipHandler), nameof(TooltipHandler.TipRegion), typeof(Rect), typeof(TipSignal))]
         private static void Hover(Rect rect, TipSignal tip)
         {
-            if (Event.current.type != EventType.Repaint || !Matches(tip.text)) return;
+            if (Event.current.type != EventType.Repaint || tooltipTip == null && tooltipContains == null) return;
+            string text = tip.text.NullOrEmpty() ? tip.textGetter?.Invoke() : tip.text;
+            if (!Matches(text)) return;
             tooltipRegistered++;
             // Every cell of a table carries the awaited text: stay on the first one, or they drag the mouse to and fro and no tooltip delay ever ends.
             if (tooltipTip == null && !tooltipLocked)
             {
                 tooltipLocked = true;
-                tooltipContains = tip.text.Split('\n')[0].Split('(')[0]; // without the goodwill, which may move meanwhile
+                tooltipContains = text.Split('\n')[0].Split('(')[0]; // without the goodwill, which may move meanwhile
                 Log.Message($"[LivingWorld:ui] tooltip: hovering \"{tooltipContains}\"");
             }
             tooltipHovered++;
-            if (Verse.Mouse.IsOver(rect)) return;
+            bool over = Verse.Mouse.IsOver(rect);
+            tooltipPointer = over ? "the mouse is on it" : OffRegion(rect);
+            if (over) return;
             Vector2 at = GUIUtility.GUIToScreenPoint(rect.center);
             InputSystem.QueueMouseMove(new Vector2(at.x, Screen.height - at.y));
+        }
+
+        private static string OffRegion(Rect rect)
+        {
+            WindowStack windows = Find.WindowStack;
+            Vector2 mouse = Event.current.mousePosition;
+            return $"the mouse at {mouse} (input {Input.mousePosition}) is off {rect}: inside {rect.Contains(mouse)}, drawn by {windows.currentlyDrawnWindow?.GetType().Name ?? "no window"}, "
+                + $"on top there {windows.GetWindowAt(UI.MousePosUIInvertedUseEventIfCan)?.GetType().Name ?? "no window"}, gets input {windows.CurrentWindowGetsInput}, "
+                + $"scroll views {string.Join("/", Widgets.mouseOverScrollViewStack)}, windows {string.Join(" ", windows.Windows.Select(w => w.GetType().Name + w.windowRect))}";
         }
 
         [HarmonyPostfix, HarmonyPatch(typeof(ActiveTip), "DrawInner")]
         private static void Painted(Rect bgRect, string label)
         {
-            if (Event.current.type != EventType.Repaint || tooltipHovered == 0 || !Matches(label)) return;
+            if (Event.current.type != EventType.Repaint || tooltipTip == null && tooltipContains == null) return;
+            if (!Matches(label)) tooltipOther = label;
+            if (tooltipHovered == 0 || !Matches(label)) return;
             if (++tooltipPainted != 1) return;
             var min = GUIUtility.GUIToScreenPoint(bgRect.min);
             var max = GUIUtility.GUIToScreenPoint(bgRect.max);
@@ -206,7 +223,7 @@ public static partial class UiTour
             if (min.x < 0 || min.y < 0 || max.x > Screen.width || max.y > Screen.height
                 || Text.CalcHeight(label, bgRect.width - 8f) > bgRect.height - 8f)
                 nextFrame = () => throw new InvalidOperationException("tooltip does not fit on screen");
-            else if (waitingForRepaint) MarkReady();
+            else if (waitingForRepaint && tourPage == null) MarkReady(); // a page checks its texts first
             tooltipTip = tooltipContains = null;
             tooltipLocked = false;
         }

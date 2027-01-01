@@ -245,10 +245,12 @@ namespace LivingWorld
             }
             StatPeace++;
             TheyRememberCompat.Known(prisoner);
-            Prisoners.ReturnHome(comp, r, f);
-            Prisoners.SetNews(r, CaptiveNews.Released);
+            Settlement town = Prisoners.AskingTown(r, f); // the offer named it, perhaps in place of a home that fell
             Prisoners.Drop(comp, r, f, HostageEnd.Peace);
-            MessageLines.Send("LW_HostagePeaceDone".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN"), r.homeName.Named("HOME")), prisoner, MessageTypeDefOf.PositiveEvent);
+            Homeward.Part("known person", () => Figures.RegisterOnceHeld(r, f, FigureRole.Returned, entry: r.leftEntry, receivingTown: town)); // before they may be home at once
+            Homeward.SendOff(r, f, town, HomewardReason.Peace);
+            string home = town != null && town.ID != r.homeId ? town.Label : r.homeName;
+            MessageLines.Send("LW_HostagePeaceDone".Translate(f.NameColored.Named("FACTION"), prisoner.Named("PAWN"), home.Named("HOME")), prisoner, MessageTypeDefOf.PositiveEvent);
         }
 
         // ---- Rescue ----
@@ -429,14 +431,14 @@ namespace LivingWorld
                     }
                     break;
                 case HostageEnd.Escaped:
-                    Prisoners.Record(comp, LWChronicleDefOf.LW_HostageEscaped, r, f, 0);
+                    r.leftEntry = Prisoners.Record(comp, LWChronicleDefOf.LW_HostageEscaped, r, f, 0);
                     break;
                 case HostageEnd.Sold:
                     Prisoners.Record(comp, LWChronicleDefOf.LW_HostageSold, r, f, 0);
                     Diplomacy.AddGrudge(comp.StateFor(f), Faction.OfPlayer, 25f, "LW_Grudge_HostageSold".Translate(r.name).Resolve());
                     break;
                 case HostageEnd.Peace:
-                    Prisoners.Record(comp, LWChronicleDefOf.LW_HostagePeace, r, f, 0);
+                    r.leftEntry = Prisoners.Record(comp, LWChronicleDefOf.LW_HostagePeace, r, f, 0);
                     break;
             }
         }

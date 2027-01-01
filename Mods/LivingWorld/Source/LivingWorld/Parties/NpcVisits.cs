@@ -253,7 +253,7 @@ namespace LivingWorld
                 StatPilgrimFaults++;
                 LWLog.Warning($"traveller arrival effects failed: {e.GetBaseException().Message}");
             }
-            if (!NextStop.NpcVisit(p) || !Rand.Chance(NextStop.Chance)
+            if (!NextStop.NpcVisit(p) || p.OwnedOrigin == null || !Rand.Chance(NextStop.Chance)
                 || !NextStop.TryGo(p, at?.GetComponent<CompSettlementLife>())) p.TurnBack();
             return false;
         }

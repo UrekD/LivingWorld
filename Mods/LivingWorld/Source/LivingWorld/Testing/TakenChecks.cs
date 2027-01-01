@@ -117,6 +117,7 @@ namespace LivingWorld.Testing
             Case("taken elsewhere during the roll", TransferDuringRoll);
             Case("the dice were quicker", DiceQuicker);
             Case("silent hook", SilentHook);
+            Case("the town is razed", Razed); // last: it takes a town from the world
         }
 
         private static IEnumerable<string> Finish()
@@ -1003,6 +1004,55 @@ namespace LivingWorld.Testing
             }
         }
 
+        private static List<Pawn> raidersSeen;
+
+        private static void ObserveRaiders(IEnumerable<Pawn> allRaiders) => raidersSeen = allRaiders.ToList();
+
+        /// <summary>The game destroys the town itself: whom the attack freed is neither a raider nor the one its tale is about.</summary>
+        private static void Razed()
+        {
+            Settlement town = Town(2, f => FactionState.IsSimulated(f));
+            Faction foe = town.Faction;
+            Pawn first = CarryOff(town), second = CarryOff(town);
+            Relate(foe, FactionRelationKind.Hostile, -100); // so that the attack's own change is put back
+            var tales = new HashSet<Tale>(Find.TaleManager.AllTalesListForReading);
+            var revenge = Comp.revenge.ToList();
+            var harmony = new Harmony("LivingWorld.Testing.Raiders");
+            var target = AccessTools.Method(typeof(IdeoUtility), nameof(IdeoUtility.Notify_PlayerRaidedSomeone));
+            var observe = AccessTools.Method(typeof(TakenChecks), nameof(ObserveRaiders));
+            TributaryChecks.Assault attack = null;
+            try
+            {
+                attack = TributaryChecks.Attack(town);
+                people.Add(attack.colonist);
+                raidersSeen = null;
+                harmony.Patch(target, prefix: new HarmonyMethod(observe));
+                Tributaries.TestChoice = HoldChoice.Raze; // no dialog, and nothing is held
+                try { SettlementDefeatUtility.CheckDefeated(town); }
+                finally
+                {
+                    Tributaries.TestChoice = null;
+                    harmony.Unpatch(target, observe);
+                }
+                Expect(town.Destroyed && first.Map == attack.map && second.Map == attack.map, "the town was not razed with both captives free on its map: the case proves nothing");
+                Expect(raidersSeen != null && raidersSeen.Contains(attack.colonist), "the attacker is no raider");
+                Expect(raidersSeen?.Contains(first) != true && raidersSeen?.Contains(second) != true, "the freed captives count as raiders of their own prison");
+                Tale tale = Find.TaleManager.AllTalesListForReading.FirstOrDefault(t => t.def == TaleDefOf.CaravanAssaultSuccessful && !tales.Contains(t));
+                Expect(tale?.Concerns(attack.colonist) == true, "the tale of the assault is not about the attacker");
+                foreach (Pawn p in new[] { first, second })
+                {
+                    p.DeSpawn();
+                    GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(Home.Center, Home, 20), Home);
+                }
+                Look();
+            }
+            finally
+            {
+                Comp.revenge.RemoveAll(r => !revenge.Contains(r));
+                if (attack != null) TributaryChecks.Leave(attack);
+            }
+        }
+
         /// <summary>What the game does every tick of an attack, up to the point where it would destroy the town.</summary>
         private static void Ask(Settlement town)
         {
@@ -1562,7 +1612,8 @@ namespace LivingWorld.Testing
             Faction foe = town.Faction;
             TakenRecord r = Asked(town);
             Pawn p = r.pawn;
-            string last = "LW_Taken_LastWord".Translate(p.Named("PAWN"), town.Label.Named("TOWN"), foe.Name.Named("FACTION"), r.price.Named("AMOUNT"), CountLabel.Days(15).Named("DAYS")).Resolve();
+            string last = "LW_Taken_LastWord".Translate(p.Named("PAWN"), town.Label.Named("TOWN"), foe.Name.Named("FACTION"), r.price.Named("AMOUNT"), CountLabel.Days(15).Named("DAYS")).Resolve()
+                + "\n\n" + "LW_Sign_Free".Translate(town.Label.Named("TOWN"), p.Named("PAWN")).Resolve();
             ChoiceLetter_TakenRansom price = LetterOf(p);
             r.end -= 26 * DayTicks;
             Day();

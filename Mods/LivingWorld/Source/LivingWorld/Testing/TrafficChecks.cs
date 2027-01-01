@@ -238,6 +238,8 @@ internal static class TrafficChecks
             ("inert at Normal with visitors off: the day's deals and Rand draws equal the pre-traffic rule", CheckInertNormal),
             ("party cap: a typed value above 300 survives the slider and the save", CheckCapEntry),
             ("road range: linked pair trades at 19 tiles, unlinked does not, gated by level and history", CheckRoadRange),
+            ("road range: towns joined through a third one trade", CheckRoadChain),
+            ("a buyer no one can walk to does not block the next best one", CheckUnreachable),
             ("pair cap, goodwill, Chronicle, pruning", CheckEffects),
             ("faith cap shared with trade holds", CheckFaithCap),
             ("fault: path budget exhausted", CheckPathBudget),
@@ -582,10 +584,6 @@ internal static class TrafficChecks
         LivingWorldComponent comp = Comp;
         RoadState st = Roads.State;
         Expect(st != null, "roads have no state");
-        // a pair the save already joined would fail "unlinked" for the wrong reason
-        bool NoRoute(CompSettlementLife x, CompSettlementLife y) => st.RouteFor(Roads.PairKey(x.Settlement.ID, y.Settlement.ID)) == null;
-        if (!FindPair(false, 15f, 19.5f, false, out CompSettlementLife a, out CompSettlementLife b, NoRoute) && !FindPair(true, 15f, 19.5f, false, out a, out b, NoRoute))
-            Skip("no two active towns 15 to 19.5 tiles apart without a route between them");
         using var pins = new Pins(WorldTraffic.Busy);
         var found = new List<CompSettlementLife>();
         bool Has(CompSettlementLife from, CompSettlementLife to)
@@ -593,6 +591,10 @@ internal static class TrafficChecks
             Trade.Candidates(comp, from, found);
             return found.Contains(to);
         }
+        // a pair the save already joined, directly or through other towns, would fail "unlinked" for the wrong reason
+        bool NoRoute(CompSettlementLife x, CompSettlementLife y) => st.RouteFor(Roads.PairKey(x.Settlement.ID, y.Settlement.ID)) == null && !Has(x, y);
+        if (!FindPair(false, 15f, 19.5f, false, out CompSettlementLife a, out CompSettlementLife b, NoRoute) && !FindPair(true, 15f, 19.5f, false, out a, out b, NoRoute))
+            Skip("no two active towns 15 to 19.5 tiles apart without a route between them");
         var route = new RoadRoute { id = -777001, factionId = a.Settlement.Faction.loadID, builderId = a.Settlement.ID, otherId = b.Settlement.ID, def = "DirtPath", state = RouteState.Finished };
         float d = Find.WorldGrid.ApproxDistanceInTiles(a.Settlement.Tile, b.Settlement.Tile);
         Expect(!Has(a, b), $"an unlinked pair {d:F1} tiles apart is a trade candidate");
@@ -634,6 +636,115 @@ internal static class TrafficChecks
         }
         finally { st.Drop(route); }
         Expect(st.RouteFor(Roads.PairKey(a.Settlement.ID, b.Settlement.ID)) == null || st.RouteFor(Roads.PairKey(a.Settlement.ID, b.Settlement.ID)) != route, "the test route was not removed");
+    }
+
+    /// <summary>Food is plentiful everywhere but in the given towns, which have none, and the seller has nothing else to sell.</summary>
+    private sealed class FoodMarket : IDisposable
+    {
+        private readonly List<(CompSettlementLife town, float[] stock)> was = new();
+
+        internal FoodMarket(CompSettlementLife seller, params CompSettlementLife[] buyers)
+        {
+            CommodityDef food = LWDefOf.LW_Food;
+            foreach (CompSettlementLife s in Comp.activeSettlements)
+            {
+                was.Add((s, s.stock));
+                s.stock = s == seller ? new float[s.stock.Length] : (float[])s.stock.Clone();
+                s.stock[food.index] = buyers.Contains(s) ? 0f : s.TargetStock(food) * (s == seller ? 5f : 100f);
+            }
+            Trade.CachePrices(Comp);
+        }
+
+        public void Dispose()
+        {
+            foreach ((CompSettlementLife town, float[] stock) in was) town.stock = stock;
+            Trade.CachePrices(Comp);
+        }
+    }
+
+    /// <summary>A road is only built where goods already move, so towns beyond 14 tiles are joined through a town between them.</summary>
+    private static void CheckRoadChain()
+    {
+        LivingWorldComponent comp = Comp;
+        RoadState st = Roads.State;
+        Expect(st != null, "roads have no state");
+        using var pins = new Pins(WorldTraffic.Busy);
+        var found = new List<CompSettlementLife>();
+        CompSettlementLife between = null;
+        float Apart(CompSettlementLife x, CompSettlementLife y) => Find.WorldGrid.ApproxDistanceInTiles(x.Settlement.Tile, y.Settlement.Tile);
+        bool Joinable(CompSettlementLife x, CompSettlementLife y)
+        {
+            if (Sickness.Shut(x) || Sickness.Shut(y)) return false;
+            Trade.Candidates(comp, x, found);
+            if (found.Contains(y)) return false;
+            between = comp.activeSettlements.FirstOrDefault(t => t != x && t != y && Usable(t) && Apart(x, t) <= Trade.MaxRange && Apart(t, y) <= Trade.MaxRange);
+            return between != null;
+        }
+        if (!FindPair(false, 15f, 19.5f, true, out CompSettlementLife a, out CompSettlementLife c, Joinable) && !FindPair(true, 15f, 19.5f, true, out a, out c, Joinable))
+            Skip("no two towns 15 to 19.5 tiles apart with a third one between them");
+        RoadRoute Link(int id, CompSettlementLife x, CompSettlementLife y) => new() { id = id, factionId = x.Settlement.Faction.loadID,
+            builderId = x.Settlement.ID, otherId = y.Settlement.ID, def = "DirtPath", state = RouteState.Finished };
+        RoadRoute first = Link(-777003, a, between), second = Link(-777004, c, between);
+        bool Sells() => Trade.FindDeal(comp, a, out CompSettlementLife to, out CommodityDef good, out _) && to == c && good == LWDefOf.LW_Food;
+        using var market = new FoodMarket(a, c);
+        Expect(!Sells(), "a town beyond 14 tiles got the deal without a road");
+        st.Add(first);
+        st.Add(second);
+        try
+        {
+            Expect(Sells(), $"two towns {Apart(a, c):F1} tiles apart, joined by roads through a third one, do not trade at Busy");
+            pins.S.worldTraffic = WorldTraffic.Normal;
+            Expect(!Sells(), "the chain of roads applied at Normal");
+            pins.S.worldTraffic = WorldTraffic.Busy;
+            foreach (RoadRoute part in new[] { first, second })
+            {
+                part.decaying = true;
+                Expect(!Sells(), "a chain with a decaying road counted as a link");
+                part.decaying = false;
+            }
+        }
+        finally
+        {
+            st.Drop(first);
+            st.Drop(second);
+        }
+    }
+
+    /// <summary>The best offer comes from across the water: the deal goes to the next best town, not to nobody.</summary>
+    private static void CheckUnreachable()
+    {
+        LivingWorldComponent comp = Comp;
+        using var pins = new Pins(WorldTraffic.Normal);
+        var found = new List<CompSettlementLife>();
+        CompSettlementLife seller = null;
+        List<CompSettlementLife> buyers = null;
+        foreach (CompSettlementLife s in comp.activeSettlements)
+        {
+            if (!Usable(s) || s.Settlement.Faction.def.permanentEnemy || Sickness.Shut(s)) continue;
+            comp.spatial.Near(s.Settlement.Tile, Trade.MaxRange, found);
+            buyers = found.Where(t => t != s && Usable(t) && !Sickness.Shut(t) && !t.Settlement.Faction.def.permanentEnemy
+                && !t.Settlement.Faction.HostileTo(s.Settlement.Faction)
+                && Find.WorldGrid.ApproxDistanceInTiles(s.Settlement.Tile, t.Settlement.Tile) <= Trade.MaxRange
+                && Find.WorldReachability.CanReach(s.Settlement.Tile, t.Settlement.Tile)).Take(2).ToList();
+            if (buyers.Count < 2) continue;
+            seller = s;
+            break;
+        }
+        if (seller == null) Skip("no town with two friendly towns in reach");
+        using var market = new FoodMarket(seller, buyers[0], buyers[1]);
+        Expect(Trade.FindDeal(comp, seller, out CompSettlementLife best, out _, out _) && buyers.Contains(best), "neither hungry town got the deal");
+        CompSettlementLife next = buyers.First(t => t != best);
+        PlanetTile island = best.Settlement.Tile;
+        int[] fields = HarmonyLib.AccessTools.FieldRefAccess<WorldReachability, Dictionary<PlanetLayer, int[]>>("layerFields")(Find.WorldReachability)[island.Layer];
+        int field = fields[island.tileId];
+        try
+        {
+            fields[island.tileId] = int.MaxValue;
+            Expect(!Find.WorldReachability.CanReach(seller.Settlement.Tile, island), "the town is still in reach: the case proves nothing");
+            Expect(Trade.FindDeal(comp, seller, out CompSettlementLife to, out CommodityDef good, out float amount) && to == next && good == LWDefOf.LW_Food && amount > 0f,
+                "a better offer from a town out of reach blocked the deal with the next one");
+        }
+        finally { fields[island.tileId] = field; }
     }
 
     private static void CheckEffects()
@@ -764,7 +875,7 @@ internal static class TrafficChecks
         if (deals == 0) Skip("no deal was found in three days of rolls, so equality proves nothing here");
     }
 
-    /// <summary>Trade.DailyStep and FindDeal before the traffic setting existed, recording deals instead of sending them.</summary>
+    /// <summary>Trade.DailyStep and FindDeal before the traffic setting existed (but for towns out of reach, which no longer bid), recording deals instead of sending them.</summary>
     private static void PreTrafficDailyStep(LivingWorldComponent comp, float pace, List<string> deals)
     {
         var near = new List<CompSettlementLife>();
@@ -788,7 +899,7 @@ internal static class TrafficChecks
                 float d = Find.WorldGrid.ApproxDistanceInTiles(tile, to.Settlement.Tile);
                 if (d > Trade.MaxRange) continue;
                 Faction tf = to.Settlement.Faction;
-                if (tf.HostileTo(f) || tf.def.permanentEnemy) continue;
+                if (tf.HostileTo(f) || tf.def.permanentEnemy || !Find.WorldReachability.CanReach(tile, to.Settlement.Tile)) continue;
                 foreach (CommodityDef c in Commodities.All)
                 {
                     float surplus = s.Stock(c) - s.TargetStock(c) * 1.1f;
@@ -806,7 +917,7 @@ internal static class TrafficChecks
                     }
                 }
             }
-            if (best != null && Find.WorldReachability.CanReach(tile, best.Settlement.Tile)) deals.Add($"{s.Settlement.ID}>{best.Settlement.ID}:{bestGood.defName}:{bestAmount:R}");
+            if (best != null) deals.Add($"{s.Settlement.ID}>{best.Settlement.ID}:{bestGood.defName}:{bestAmount:R}");
         }
     }
 

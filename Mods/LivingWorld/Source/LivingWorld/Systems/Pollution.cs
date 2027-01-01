@@ -15,12 +15,17 @@ namespace LivingWorld
         private static float OnTile(CompSettlementLife s) =>
             s.Settlement?.Tile is { Valid: true } at && at.Layer != null && at.Tile is { } tile ? Mathf.Clamp01(tile.pollution) : 0f;
 
-        /// <summary>Daily in live play: a town seen for the first time (a new world, an old save, a new town) takes its land as it is.</summary>
+        /// <summary>Daily in live play: a town seen for the first time (a new world, an old save, a new town) takes its land as it is. While the
+        /// land recovers, a town's memory follows it down: new waste on recovered land must hurt again.</summary>
         internal static void DailyStep(LivingWorldComponent comp)
         {
             if (!Dlc.Xenotypes) return;
+            bool follow = LandRecovery.On;
             foreach (CompSettlementLife s in comp.activeSettlements)
+            {
                 if (s.knownPollution < 0f) s.knownPollution = OnTile(s);
+                else if (follow && s.knownPollution > OnTile(s)) s.knownPollution = OnTile(s);
+            }
         }
 
         /// <summary>Waster majority: Waster is the dominant people at a share of at least half.</summary>

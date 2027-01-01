@@ -115,6 +115,9 @@ namespace LivingWorld.Testing
             string line = Pollution.InspectLine(s);
             Expect(bad, line != null && line.Contains("50% less food"), $"the full-pollution line is {line ?? "null"}");
             Expect(bad, line != null && s.InspectLines().Any(l => l.text == line), "the town tooltip lacks the pollution line");
+            string defenders = TownMaps.DefendersLine(s);
+            var rows = s.InspectLines().Select(l => l.text).ToList();
+            Expect(bad, defenders == null || rows.IndexOf(line) < rows.IndexOf(defenders), "the pollution line stands behind the town's defenders, where a full pane drops it");
             string atThreshold = Shocks.PlagueText(s.Settlement, 2, Tuning.T.pollutionChronicle);
             string belowThreshold = Shocks.PlagueText(s.Settlement, 2, Tuning.T.pollutionChronicle - 0.01f);
             Expect(bad, atThreshold.Contains("has been polluted"), "the chronicle does not name 20% pollution");

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.BaseGen;
 using RimWorld.Planet;
 using Verse;
 using Verse.AI.Group;
@@ -41,6 +42,7 @@ namespace LivingWorld.Testing
             ran = true;
             Case("R1", R1);
             Case("R2", R2);
+            Case("dead slaves", DeadSlaves);
             Case("existing map", ExistingMap);
             Case("R3", R3);
             Case("R6", R6);
@@ -48,6 +50,7 @@ namespace LivingWorld.Testing
             Case("R8", R8);
             Case("R9", R9);
             Case("R10", R10);
+            Case("ambushed order", AmbushedOrder);
             Case("entry recovery", EntryRecovery);
             Case("split goods", SplitGoods);
             Case("R11", R11);
@@ -130,6 +133,61 @@ namespace LivingWorld.Testing
                 Expect("existing map", pawn.Spawned && building.Spawned, "a prior occupant or powered building vanished");
             }
             finally { CleanupFixture(f); }
+        }
+
+        // Give the game's display step one outdoor spot and a certain draw, regardless of the town's ideology.
+        private static Pawn displayCandidate;
+
+        private static void PickCandidate(ref PawnGenerationRequest __0)
+        {
+            if (__0.KindDef != PawnKindDefOf.Slave) return;
+            __0.Faction = displayCandidate.Faction;
+            __0.MinChanceToRedressWorldPawn = 1f;
+            __0.RedressValidator = p => p == displayCandidate;
+        }
+
+        private static void DeadSlaves()
+        {
+            if (!ModsConfig.IdeologyActive) return;
+            Map map = fixture.map;
+            IntVec3 spot = map.AllCells.First(c => c.Standable(map) && !c.Roofed(map) && !c.CloseToEdge(map, 2)
+                && GenAdj.AdjacentCellsAndInside.All(offset => (c + offset).GetEdifice(map) == null));
+            Faction faction = Find.FactionManager.GetFactions(allowNonHumanlike: false).First(f => !f.IsPlayer);
+            Pawn former = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer);
+            former.records.RecordsTickMothballed(GenDate.TicksPerDay);
+            former.SetFaction(faction);
+            Pawn relative = TestPeople.New(PawnKindDefOf.Colonist, faction);
+            relative.relations.AddDirectRelation(PawnRelationDefOf.Parent, fixture.caravan.PawnsListForReading.First());
+            var target = AccessTools.Method(typeof(PawnGenerator), nameof(PawnGenerator.GeneratePawn), new[] { typeof(PawnGenerationRequest) });
+            var rig = new Harmony(LivingWorldStartup.HarmonyId + ".ruin");
+            Map previous = BaseGen.globalSettings.map;
+            int before = BaseGen.symbolStack.Count;
+            try
+            {
+                BaseGen.globalSettings.map = map;
+                rig.Patch(target, prefix: new HarmonyMethod(typeof(RuinChecks), nameof(PickCandidate)));
+                foreach (Pawn p in new[] { former, relative })
+                {
+                    Find.WorldPawns.PassToWorld(p);
+                    displayCandidate = p;
+                    string who = p == former ? "former colonist" : "colonist's relative";
+                    Expect("dead slaves", PawnUtility.EverBeenColonistOrTameAnimal(p) == (p == former)
+                        && !Figures.ShouldKeep(p) && Find.WorldPawns.GetSituation(p) == WorldPawnSituation.Free, $"no free {who}");
+                    new SymbolResolver_TerrorBuildings().Resolve(new ResolveParams
+                        { rect = CellRect.SingleCell(spot), faction = faction, settlementDontGeneratePawns = true });
+                    Expect("dead slaves", !p.Dead && Find.WorldPawns.Contains(p), $"the ruin took the {who}");
+                }
+                Expect("dead slaves", BaseGen.symbolStack.Count == before, "the ruin ordered a corpse for display");
+            }
+            finally
+            {
+                rig.Unpatch(target, HarmonyPatchType.Prefix, rig.Id);
+                displayCandidate = null;
+                BaseGen.globalSettings.map = previous;
+                while (BaseGen.symbolStack.Count > before) BaseGen.symbolStack.Pop().resolveParams.singleThingToSpawn?.Destroy();
+                foreach (Pawn p in new[] { former, relative })
+                    if (!p.Destroyed) p.Destroy();
+            }
         }
 
         private static void R2()
@@ -680,6 +738,49 @@ namespace LivingWorld.Testing
                 CleanupCaravan(second);
                 CleanupFixture(f);
                 Expect("R10", AutoTest.ErrorCount == errors, "the two-caravan case logged an error");
+            }
+        }
+
+        /// <summary>An ambush ends the caravan; the group that leaves the map is a new one, and explores the ruin it set out for.</summary>
+        private static void AmbushedOrder()
+        {
+            Fixture f = null;
+            Caravan first = null, other = null, formed = null;
+            int errors = AutoTest.ErrorCount;
+            try
+            {
+                f = MakeUnopenedFixture();
+                var around = new List<PlanetTile>();
+                Find.WorldGrid.GetTileNeighbors(f.ruin.Tile, around);
+                PlanetTile beside = around.First(t => !Find.World.Impassable(t) && Find.WorldReachability.CanReach(t, f.ruin.Tile));
+                Caravan LeavesMap()
+                {
+                    Caravan caravan = MakeCaravan(f.ruin);
+                    caravan.Tile = beside;
+                    var kept = new RetainedCaravanData(Neighbourhood.Home) { destinationTile = f.ruin.Tile };
+                    AccessTools.FieldRefAccess<RetainedCaravanData, CaravanArrivalAction>("arrivalAction")(kept) = new RuinCaravanArrivalAction(f.ruin);
+                    kept.Notify_CaravanFormed(caravan);
+                    return caravan;
+                }
+                first = MakeCaravan(f.ruin);
+                RuinExpedition order = RuinExpeditions.Begin(first, f.ruin);
+                other = LeavesMap();
+                Expect("ambushed order", order != null && order.caravanId == first.ID && !RuinExpeditions.CanVisit(other, f.ruin),
+                    "the order passed on while its caravan still exists");
+                CleanupCaravan(first);
+                formed = LeavesMap();
+                Expect("ambushed order", order.State == RuinExpeditionState.Outbound && order.caravanId == formed.ID
+                    && formed.pather is { Moving: true, ArrivalAction: RuinCaravanArrivalAction action } && action.StillValid(formed, f.ruin.Tile).Accepted,
+                    $"the group lost its order in an ambush (order {order.State} of {order.caravanId}, group {formed.ID}, moving {formed.pather.Moving})");
+                Expect("ambushed order", !RuinExpeditions.CanVisit(other, f.ruin), "the ruin was open to another caravan while the group is on its way");
+            }
+            finally
+            {
+                CleanupCaravan(first);
+                CleanupCaravan(other);
+                CleanupCaravan(formed);
+                CleanupFixture(f);
+                Expect("ambushed order", AutoTest.ErrorCount == errors, "the ambush case logged an error");
             }
         }
 

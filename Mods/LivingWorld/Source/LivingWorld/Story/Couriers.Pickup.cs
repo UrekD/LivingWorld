@@ -88,7 +88,21 @@ namespace LivingWorld
             return false;
         }
 
-        private static bool TermsValid(WorldParty p, out Corpse body)
+        /// <summary>How often a body's mass was worked out, for tests.</summary>
+        internal static int StatWeighed;
+
+        private static float Weigh(Corpse body)
+        {
+            StatWeighed++;
+            return body.GetStatValue(StatDefOf.Mass);
+        }
+
+        private static bool TermsValid(WorldParty p, out Corpse body) =>
+            TermsHold(p, out body) && Weigh(body) <= p.courier.massKg; // a lighter body still fits
+
+        // All the terms but the mass, for every step of a kin party on its way here: working out a mass goes over all the
+        // body wears. CheckLocal weighs it every 250 ticks and ArriveKin before anyone is sent in.
+        private static bool TermsHold(WorldParty p, out Corpse body)
         {
             CourierLoad c = p.courier;
             WarDeadRecord r = Record(p);
@@ -98,7 +112,7 @@ namespace LivingWorld
                 p.Faction?.loadID == c.carrierFactionId && p.Origin is { Spawned: true } origin && origin.Faction == p.Faction &&
                 LivingWorldComponent.WorldObjectById(c.townId) is Settlement town && WarDead.AcceptsAt(r,town) &&
                 Relations(town.Faction,p.Faction,c.Kin) && Comp.FactionById(c.requesterId) == town.Faction &&
-                Exact(c,body) && !body.IsForbidden(Faction.OfPlayer) && body.GetStatValue(StatDefOf.Mass) <= c.massKg && // a lighter body still fits
+                Exact(c,body) && !body.IsForbidden(Faction.OfPlayer) &&
                 Colony(c) is Map map && (body.Spawned ? body.Map == map && body.Position == c.pickupCell :
                     Cargo(c) == body || Collector(c)?.carryTracker?.CarriedThing == body);
         }

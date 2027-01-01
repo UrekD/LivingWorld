@@ -30,16 +30,24 @@ namespace LivingWorld
         public int armsNotedA, armsNotedB;
         /// <summary>The colony has armed both sides (noted once).</summary>
         public bool armsBoth;
+        /// <summary>The side the colony stands on (Story/Sides.cs): a faction id, -1 for none; since when, and until when if the colony stepped back before the end (-1: it stood to the end).</summary>
+        public int playerSide = -1, playerSideSince = -1, playerSideUntil = -1;
+        /// <summary>The ID of the declaration's letter while it offers the choice (-1: none).</summary>
+        public int sideLetterId = -1;
 
         public bool Active => !ended;
 
         internal string DurationText(int throughTick, bool shortForm = true)
         {
             long ticks = (long)throughTick - startTicks;
+            if (ticks < GenDate.TicksPerDay) return "LW_Wars_ShortDuration".Translate().RawText; // the game would write "0h"
             return ticks > int.MaxValue
                 ? "LW_Wars_LongDuration".Translate(ticks / GenDate.TicksPerYear).RawText
                 : ((int)ticks).ToStringTicksToPeriod(allowSeconds: false, shortForm: shortForm);
         }
+
+        /// <summary>Its first day is still the day of the calendar, by the date the page itself shows for it.</summary>
+        internal bool BeganToday => (long)SimClock.Now - startTicks < GenDate.TicksPerDay && FactionProfile.DateAt(startTicks) == FactionProfile.DateAt(SimClock.Now);
 
         public bool Involves(int factionId) => factionA == factionId || factionB == factionId;
 
@@ -77,6 +85,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref armsNotedA, "armsNotedA");
             Scribe_Values.Look(ref armsNotedB, "armsNotedB");
             Scribe_Values.Look(ref armsBoth, "armsBoth");
+            Scribe_Values.Look(ref playerSide, "playerSide", -1);
+            Scribe_Values.Look(ref playerSideSince, "playerSideSince", -1);
+            Scribe_Values.Look(ref playerSideUntil, "playerSideUntil", -1);
+            Scribe_Values.Look(ref sideLetterId, "sideLetter", -1);
         }
     }
 }

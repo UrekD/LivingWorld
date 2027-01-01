@@ -453,10 +453,7 @@ namespace LivingWorld
             bool vendetta = false;
             if (!r.captive || r.captiveCauseVerified)
                 ReturnEffect("vendetta", 0x4c570c0c, () => vendetta = Revenge.CancelCause(comp, r.factionId, r.vendettaCause));
-            Figure avenger = null;
-            FeudRest rest = FeudRest.None;
-            ReturnEffect("feud", 0x4c570c0d, () => rest = Feuds.Notify_BodyReturned(comp, r.factionId, r.name, out avenger));
-            LastFeudRest = rest;
+            // Told before the oath it lays to rest.
             ReturnEffect("chronicle", 0x4c570c0e, () =>
             {
                 ChronicleEventDef def = LWChronicleDefOf.LW_WarDeadReturned;
@@ -466,6 +463,10 @@ namespace LivingWorld
                     Faction.OfPlayer, f, town, silent: true);
                 Figures.AddDeed(Figures.ById(r.figureId), e);
             });
+            Figure avenger = null;
+            FeudRest rest = FeudRest.None;
+            ReturnEffect("feud", 0x4c570c0d, () => rest = Feuds.Notify_BodyReturned(comp, r.factionId, r.name, out avenger));
+            LastFeudRest = rest;
             if (personal) ReturnEffect("carrier deed", 0x4c570c0f, () =>
             {
                 Pawn carrier = owner.IsFreeColonist ? owner : BestCaravanPawnUtility.FindBestNegotiator(caravan);

@@ -100,7 +100,7 @@ public static partial class UiTour
         };
     }
 
-    private static void MealPage(TourPage p, bool shut)
+    private static void MealPage(TourPage p, bool shut, bool tab = true)
     {
         var settings = LivingWorldMod.Stored;
         bool enabled = settings.anomalyTowns;
@@ -120,17 +120,21 @@ public static partial class UiTour
         s.foodBanUntil = shut ? SimClock.Now + 56 * GenDate.TicksPerDay : 0;
         if (shut)
         {
-            p.Need(Sickness.TabLine(s), GreyOutbreak.BanLine(s));
+            p.Need(GreyOutbreak.BanLine(s));
+            if (tab) p.Need(Sickness.TabLine(s));
             p.Verify = () => p.Require(s.CompInspectStringExtra().Contains("LW_Grey_Inspect".Translate().Resolve()), "missing outbreak notice");
         }
         else
         {
             var fixture = new AgencyChecks.TradeMemoryFixture(s);
             p.Undo(fixture.Dispose);
-            p.Need(GreyOutbreak.TabLine(s));
-            p.Verify = () => p.Require(p.Buttons.Contains(GreyOutbreak.WarnLabel(s.Settlement)), "no warning button");
+            if (tab)
+            {
+                p.Need(GreyOutbreak.TabLine(s));
+                p.Verify = () => p.Require(p.Buttons.Contains(GreyOutbreak.WarnLabel(s.Settlement)), "no warning button");
+            }
         }
-        InspectWorld(p, s.Settlement, true);
+        InspectWorld(p, s.Settlement, tab);
     }
 
     private static void SickTownPage(TourPage p, bool shut, bool tab)

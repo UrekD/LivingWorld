@@ -121,6 +121,7 @@ public static partial class UiTour
                 new("Faiths", s => ref s.faiths, "Ideology"),
                 new("FaithSpread", s => ref s.faithSpread, "Ideology"),
                 new("Xenotypes", s => ref s.xenotypes, "Biotech"),
+                new("LandRecovers", s => ref s.landRecovers, "Biotech"),
             },
             new Toggle[]
             {

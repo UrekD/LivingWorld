@@ -204,6 +204,7 @@ namespace LivingWorld.Testing
             Add("tribute: goods g7 preview is the payment", GoodsPreview);
             Add("tribute: goods g8 preview reads only", GoodsReadsOnly);
             Add("tribute: goods g9 cargo fixed", GoodsCargoFixed);
+            Add("tribute: goods g10 what cannot be made", GoodsNotMade);
             Add("tribute: delivery", Delivery);
             Add("tribute: pods", PodsCase);
             Add("tribute: colony gone", ColonyGone);
@@ -968,10 +969,19 @@ namespace LivingWorld.Testing
         private static void LastTown()
         {
             const string c = "last town";
-            int defeated = Chronicle(LWChronicleDefOf.LW_FactionDefeated);
+            int defeated = Chronicle(LWChronicleDefOf.LW_FactionDefeated), lastId = Comp.chronicle.entries.LastOrDefault()?.id ?? -1;
             Case x = Start(c, t => SettlementOps.SettlementCount(t.Faction) == 1 && !Tributaries.WasClient(t.Faction), pump: true);
             if (x == null) return;
             ExpectDone(x);
+            // The colony's victory, not that of the faction made for the town a moment ago.
+            string client = ClientOf(x.record)?.Name ?? "?";
+            List<ChronicleEntry> told = Comp.chronicle.entries.Where(e => e.id > lastId && e.factionA == x.old.loadID && e.def != null
+                && (e.def == LWChronicleDefOf.LW_FactionDefeated || e.def == LWChronicleDefOf.LW_RulerFell)).ToList();
+            Expect(c, told.Count > 0 && told.All(e => e.factionB == Faction.OfPlayer.loadID && e.text.Contains(Faction.OfPlayer.Name) && !e.text.Contains(client)), $"the fall is not told as the colony's: {string.Join(" | ", told.Select(e => e.text))}");
+            LegendRecord fall = Comp.legends.FindLast(l => l.kind == LegendKind.Fall && l.factionA == x.old.loadID);
+            Expect(c, fall?.factionB == Faction.OfPlayer.loadID && fall.detail == nameof(FallCause.Conquered), $"the legend of the fall says {fall?.detail} by {fall?.factionB}");
+            string took = Comp.chronicle.entries.FindLast(e => e.def == LWChronicleDefOf.LW_PlayerTookTown)?.text;
+            Expect(c, took == "LW_PlayerTookLastTown".Translate(Faction.OfPlayer.Name.Named("COLONY"), x.town.Label.Named("SETTLEMENT"), x.old.Name.Named("FACTION")).Resolve(), $"a people that is no more will want its town back: {took}");
             Expect(c, x.old.defeated && Chronicle(LWChronicleDefOf.LW_FactionDefeated) == defeated + 1, "the old masters were not defeated, or not chronicled once");
             Expect(c, x.record.reconquestWarId < 0 && Diplomacy.ActiveWar(Comp, ClientOf(x.record), x.old) == null, "a war with a defeated faction was started");
             Tributaries.Release(x.record);
@@ -3289,6 +3299,16 @@ namespace LivingWorld.Testing
                 Expect(c, HistoryTotals.Captures == capturesBefore + 1, $"the capture counted {HistoryTotals.Captures - capturesBefore} times");
                 Expect(c, !Said("LW_TributaryAttacked_Plundered".Translate(r.townName, foe.faction.Name)) && !Said("LW_TributaryAttacked_Repelled".Translate(r.townName, foe.faction.Name)), "a town that was taken said it was plundered or held out");
                 Expect(c, Lost() == lostBefore && OfWars() == warsBefore, $"the battle of a town that fell sent {Lost() - lostBefore} letters of its loss and {OfWars() - warsBefore} of its wars (the reconcile has the one letter)");
+                // Until the reconcile the record still says held: the town takes no command any more.
+                string noLonger = "LW_Tributary_NoLongerApplies".Translate().Resolve();
+                int released = Chronicle(LWChronicleDefOf.LW_TributaryReleased), goodwill = ClientOf(r).PlayerGoodwill;
+                TributeRate rate = r.rate;
+                r.rateDays = Tuning.T.tributeIntervalDays;
+                Expect(c, r.state == TributaryState.Held && Tributaries.Gizmos(x.town).Count() == (TributaryHistory.Command(x.town) == null ? 0 : 1), $"a town lost a moment ago ({r.state}) still offers the commands of a free town");
+                Expect(c, Tributaries.CannotGift(r, x.town) == noLonger && Tributaries.CannotAskGoods(r, x.town) == noLonger, $"a lost town can be given a gift or asked for goods: '{Tributaries.CannotGift(r, x.town)}', '{Tributaries.CannotAskGoods(r, x.town)}'");
+                Tributaries.SetRate(r, rate == TributeRate.Heavy ? TributeRate.Light : TributeRate.Heavy);
+                Tributaries.Release(r); // a confirmation opened before the fall
+                Expect(c, r.rate == rate && r.state == TributaryState.Held && Chronicle(LWChronicleDefOf.LW_TributaryReleased) == released && ClientOf(r).PlayerGoodwill == goodwill, $"a lost town was released or its rate changed ({r.state}, {r.rate})");
                 Tributaries.Reconcile(Comp);
                 Expect(c, r.state == TributaryState.Lost && Lost() == lostBefore + 1, $"the town is {r.state}, {Lost() - lostBefore} letters for its loss");
                 Tributaries.Reconcile(Comp);
@@ -3767,6 +3787,7 @@ namespace LivingWorld.Testing
                 }
                 var purchases = PurchaseOrderChecks.RemovalFixture(bad); // a merchant's open order, its letters and a delivered stack
                 // (specs/orders.md, R)
+                var walker = HomewardChecks.RemovalWalker(bad, out string walkerInfo, s.Faction, comp.FactionById(r.oldFactionId)); // someone on the way home (specs/homeward.md)
                 var invitation = BridgeChecks.InviteRemovalFixture(bad, s.Faction, out string inviteInfo);
                 // The arrivals cleanup removes map things and lords created after its snapshot. Take it after the saved invitation visit.
                 var arrivals = BridgeChecks.ArrivalRemovalFixture(bad); // a merchant party held at the colony's door, its letter in the
@@ -3775,10 +3796,11 @@ namespace LivingWorld.Testing
                 bad.AddRange(purchases());
                 bad.AddRange(arrivals());
                 bad.AddRange(invitation());
+                bad.AddRange(walker());
                 if (r.payments != 1 || WorldParty.All.Any(p => p.kind == LWPartyDefOf.LW_Tribute)) bad.Add($"removal: the tribute on the road was not delivered by the preparation ({r.payments} payments, {WorldParty.All.Count(p => p.kind == LWPartyDefOf.LW_Tribute)} convoys left)");
                 if (!comp.preparedForRemoval) bad.Add("removal: the save was taken without the preparation setting its flag");
                 GameDataSaveLoader.SaveGame("LW-removal");
-                File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal.info"), info + inviteInfo);
+                File.WriteAllText(Path.Combine(GenFilePaths.SavedGamesFolderPath, "LW-removal.info"), info + inviteInfo + walkerInfo);
                 Log.Message($"{Tag}removal saves made: {s.Label} is the free town of {ClientOf(r)?.Name} (tribute on the road: {onRoad != null}, payments {r.payments})");
             }
             catch (Exception e)

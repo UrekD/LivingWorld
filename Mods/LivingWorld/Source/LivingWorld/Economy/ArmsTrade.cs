@@ -162,6 +162,17 @@ namespace LivingWorld
             return f;
         }
 
+        /// <summary>The deal arms the town (<see cref="Notify_Deal"/>'s own conditions): what it hands over goes into use and is not for sale again. Medicine kept for the sick (<paramref name="reserved"/>) arms nobody.</summary>
+        internal static bool Counts(CompSettlementLife origin, Faction traderFaction, List<(CommodityDef, float, float)> moves, float reserved)
+        {
+            if (!LivingWorldMod.Settings.armsTrade || SimClock.InHistory || origin is not { Active: true }
+                || Buyer(origin, traderFaction) is not { } buyer || LivingWorldComponent.Instance is not { } comp
+                || CountedValue(moves, reserved) < Tuning.T.armsMinValue) return false;
+            var wars = new List<War>();
+            QualifyingWars(comp, buyer, wars);
+            return wars.Count > 0;
+        }
+
         /// <summary>
         /// A finished deal (or gift) with a trader of <paramref name="origin"/>'s market. Counts only at war: supply on the town,
         /// the wars' ledgers, grudge and goodwill with the buyer's enemies, and the chronicle.
@@ -332,6 +343,7 @@ namespace LivingWorld
             text += "\n" + (room >= Tuning.T.armsMinValue
                 ? "LW_Arms_TooltipRoom".Translate(town, Mathf.RoundToInt(room / 10f) * 10)
                 : "LW_Arms_TooltipFull".Translate(town));
+            text += "\n" + "LW_Arms_TooltipMin".Translate(Mathf.CeilToInt(Tuning.T.armsMinValue));
             if (c == LWDefOf.LW_Medicine) text += "\n" + "LW_Arms_TooltipMedicine".Translate();
             return text;
         }

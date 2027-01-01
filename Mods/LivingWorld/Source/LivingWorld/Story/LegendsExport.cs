@@ -450,13 +450,15 @@ namespace LivingWorld
                     if (w.factionA >= 0) AddLink(b.links, Q(w.nameA ?? "?"), FactionAnchor(w.factionA));
                     if (w.factionB >= 0) AddLink(b.links, Q(w.nameB ?? "?"), FactionAnchor(w.factionB));
                     if (w.chronicleId >= 0 && byCause.TryGetValue(w.chronicleId, out List<ChronicleEntry> course))
-                        foreach (ChronicleEntry e in course) b.Add(Line(e), Weight(e));
+                        foreach (ChronicleEntry e in course)
+                            // A war joined for an ally has the declaration of the other: a battle stands under the war of its two sides.
+                            if (w.Between(e.factionA, e.factionB) || !wars.Exists(o => o != w && o.chronicleId == w.chronicleId && o.Between(e.factionA, e.factionB))) b.Add(Line(e), Weight(e));
                 }
             }
 
             private static List<ChronicleEventDef> PlaceDefs() => new List<ChronicleEventDef>
             {
-                LWChronicleDefOf.LW_SettlementFounded, LWChronicleDefOf.LW_RuinResettled, LWChronicleDefOf.LW_SettlementCaptured, LWChronicleDefOf.LW_SettlementReclaimed, LWChronicleDefOf.LW_SettlementRazed,
+                LWChronicleDefOf.LW_SettlementFounded, LWChronicleDefOf.LW_RuinResettled, LWChronicleDefOf.LW_SettlementCaptured, LWChronicleDefOf.LW_SettlementReclaimed, LWChronicleDefOf.LW_SettlementRazed, LWChronicleDefOf.LW_PlayerDestroyedSettlement,
                 LWChronicleDefOf.LW_SettlementPlundered, LWChronicleDefOf.LW_AttackRepelled, LWChronicleDefOf.LW_TownLiberated, LWChronicleDefOf.LW_RisingBacked, LWChronicleDefOf.LW_Rebellion,
             };
 
@@ -487,6 +489,17 @@ namespace LivingWorld
                     p.other = s;
                     p.name = Q(s.Label);
                 }
+                // The entry of a town the colony destroyed has no name of it; the legend of its ruin does.
+                foreach (LegendRecord r in comp.legends)
+                    if (r.kind == LegendKind.Ruin && r.tile >= 0 && !r.place.NullOrEmpty() && places.TryGetValue(new PlanetTile(r.tile), out Place fallen)
+                        && fallen.live == null && fallen.other == null && !fallen.history.Exists(e => !e.placeName.NullOrEmpty())) fallen.name = Q(r.place);
+                // A ruin whose fall is no entry of those kinds (the colony's own home) is known by its record in the legends.
+                foreach (DestroyedSettlement ruin in Find.WorldObjects.DestroyedSettlements)
+                {
+                    if (RuinExpeditions.FindLegend(comp, ruin, RuinExpeditions.FindRecord(comp, ruin.ID)?.legendId ?? -1) is not { } legend || legend.place.NullOrEmpty()) continue;
+                    if (!places.TryGetValue(ruin.Tile, out Place p)) places[ruin.Tile] = p = new Place { tile = ruin.Tile };
+                    if (p.live == null && p.other == null) p.name = Q(legend.place);
+                }
                 ruins = 0;
                 foreach (Place p in places.Values)
                 {
@@ -496,17 +509,20 @@ namespace LivingWorld
                 return places;
             }
 
-            /// <summary>"Founded by X" from the chronicle (a ruin resettled: "Resettled by X"); null when it names nobody known.</summary>
+            /// <summary>"Founded by X" from the chronicle (a ruin resettled: "Resettled by X"); null when it names nobody known. Of the
+            /// town that stands there, not of one before it on the tile.</summary>
             private string FoundedLine(Place p, out int factionId)
             {
                 factionId = -1;
-                foreach (ChronicleEntry e in p.history)
+                int standing = (p.live?.Settlement ?? p.other)?.ID ?? -1;
+                List<ChronicleEntry> own = standing < 0 ? p.history : p.history.FindAll(e => e.worldObjectId == standing);
+                foreach (ChronicleEntry e in own)
                     if (e.defName == LWChronicleDefOf.LW_SettlementFounded.defName && comp.FactionById(e.factionA) is Faction founders)
                     {
                         factionId = founders.loadID;
                         return Q("LW_Export_PlaceFounded".Translate(Q(founders.Name)));
                     }
-                foreach (ChronicleEntry e in p.history)
+                foreach (ChronicleEntry e in own)
                     if (e.defName == LWChronicleDefOf.LW_RuinResettled.defName && comp.FactionById(e.factionA) is Faction settlers)
                     {
                         factionId = settlers.loadID;
@@ -583,7 +599,7 @@ namespace LivingWorld
                     ("LW_Export_Figures_Warlords", new[] { FigureRole.Warlord }),
                     ("LW_Export_Figures_Merchants", new[] { FigureRole.Merchant }),
                     ("LW_Export_Figures_Kin", new[] { FigureRole.Kin }),
-                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed, FigureRole.Heir, FigureRole.FormerColonist }),
+                    ("LW_Export_Figures_Others", new[] { FigureRole.Traveller, FigureRole.Freed, FigureRole.Heir, FigureRole.FormerColonist, FigureRole.Ransomed, FigureRole.Returned, FigureRole.Escaped }),
                 };
                 foreach ((string key, FigureRole[] roles) in groups)
                 {
@@ -600,7 +616,8 @@ namespace LivingWorld
                         if (FactionLink(f.factionId) is LegendLink home) AddLink(item.links, home.label, home.anchor);
                         if (f.visits > 0) item.notes.Add(Q("LW_People_Visits".Translate(f.visits)));
                         if (f.kills > 0) item.notes.Add(Q("LW_Export_Kills".Translate(f.kills)));
-                        if (f.tradedSilver >= 1f) item.notes.Add(Q("LW_Inspect_Traded".Translate(Mathf.RoundToInt(f.tradedSilver))));
+                        if (f.Traded >= 1f) item.notes.Add(Q("LW_Inspect_Traded".Translate(Mathf.RoundToInt(f.Traded))));
+                        if (LivingWorld.Figures.HeldLine(f) is string held) item.notes.Add(Q(held));
                         foreach (int id in f.deeds)
                             if (comp.chronicle.Get(id) is ChronicleEntry e) item.notes.Add(Line(e));
                     }

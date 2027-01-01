@@ -155,7 +155,7 @@ internal static class FaithSpread
         if (people.leader == p) return 4;
         if (Figures.Of(p) is not { } known) return 1;
         if (comp.ExistingStateFor(people) is { } fs && Houses.For(fs) is { } house && house.heirId == known.id) return 3;
-        return known.role is FigureRole.Freed or FigureRole.FormerColonist ? 1 : 2;
+        return known.OnceHeld || known.role is FigureRole.Freed or FigureRole.FormerColonist ? 1 : 2;
     }
 
     /// <summary>The town's records, in the order in which they came. Sorted anew when somebody came home since; a record never moves to another town.</summary>

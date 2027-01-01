@@ -55,7 +55,7 @@ internal static class Sickness
             return;
         }
         TaggedString text = ShutText(s);
-        if (GreyOutbreak.Banned(s) && !GreyOutbreak.Banned(s, LWDefOf.LW_Food, TradeAction.PlayerBuys))
+        if (!NoTrade(s) && GreyOutbreak.Banned(s) && !GreyOutbreak.Banned(s, LWDefOf.LW_Food, TradeAction.PlayerBuys))
             text += " " + GreyOutbreak.BanLine(s);
         if (held != null) text += "\n\n" + held;
         Find.LetterStack.ReceiveLetter("LW_Sick_ShutLabel".Translate(town.Label.Named("TOWN")),
@@ -69,8 +69,11 @@ internal static class Sickness
         !Shut(s) ? 0 : (int)System.Math.Max(0L, System.Math.Max(Outbreak(s) ? s.greyUntil : 0L,
             Sick(s) ? s.sickSince + (long)Tuning.T.sickDays * GenDate.TicksPerDay : 0L) - SimClock.Now);
 
+    /// <summary>The town does not trade with the colony at all, plague or not.</summary>
+    private static bool NoTrade(CompSettlementLife s) => s.Settlement.Faction.HostileTo(Faction.OfPlayer) || Sides.ShutTo(s.Settlement.Faction);
+
     internal static TaggedString ShutText(CompSettlementLife s) =>
-        (GreyOutbreak.Banned(s) ? "LW_Sick_ShutBanned" : "LW_Sick_ShutText").Translate(s.Settlement.Label.Named("TOWN"), s.Settlement.Faction.NameColored.Named("FACTION"),
+        (NoTrade(s) ? "LW_Sick_ShutNoTrade" : GreyOutbreak.Banned(s) ? "LW_Sick_ShutBanned" : "LW_Sick_ShutText").Translate(s.Settlement.Label.Named("TOWN"), s.Settlement.Faction.NameColored.Named("FACTION"),
             Mathf.RoundToInt(s.sickDead).Named("DEAD"), Mathf.RoundToInt(s.sickPopulation).Named("POP"),
             Tuning.T.sickCureSilver.Named("SILVER"), CountLabel.Days(DaysLeft(s)).Named("DAYS"));
 
@@ -221,6 +224,16 @@ internal static class Sickness
                 if (s.greyUntil > 0 && (!TaintedFood.On || SimClock.Now >= s.greyUntil)) EndHold(s);
                 if (Sick(s)) Step(s, Age(s));
             }
+        }
+    }
+
+    // A plague brought in between two daily steps ends at its own hour, as the letter says. One that ends with a daily step is left to it.
+    internal static void TickEnd(LivingWorldComponent comp)
+    {
+        for (int i = comp.sickTowns.Count - 1; i >= 0; i--)
+        {
+            CompSettlementLife s = comp.sickTowns[i];
+            if (Sick(s) && s.Active && SimClock.Now > s.sickSince + (long)Tuning.T.sickDays * GenDate.TicksPerDay) Step(s, Age(s));
         }
     }
 

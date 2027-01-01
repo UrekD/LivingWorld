@@ -389,7 +389,7 @@ namespace LivingWorld
             // A battle can itself write history. Complete the envoy's deed before sending the band.
             bool march = comp.CanAllocate && WorldParty.Owned(target?.Settlement, enemy) && Military.CanLaunchBand(ally, from, target) && !Military.HeldByThreat(target);
             if (march) Military.Attack(comp, a, from, target, from.garrison * 0.6f);
-            Letter(p, "LW_Dipl_CallYesLabel", march ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
+            Letter(p, march ? "LW_Dipl_CallYesLabel" : "LW_Dipl_CallYesNoArmyLabel", march ? "LW_Dipl_CallYesText" : "LW_Dipl_CallYesNoArmyText", ally, LetterDefOf.PositiveEvent, 0, enemy,
                 target?.Settlement.Label);
         }
 

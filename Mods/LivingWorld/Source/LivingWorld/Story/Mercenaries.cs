@@ -16,16 +16,25 @@ namespace LivingWorld
         /// <summary>Tests: force the outcome (0 = paid, 1 = wounded, 2 = killed); -1 = roll.</summary>
         public static int TestOutcome = -1;
 
-        /// <summary>Whether the colonist can set out now (healthy, at home, not drafted or busy with a gathering).</summary>
-        public static bool CanGo(Pawn p) => CanTravel(p) && PregnancyUtility.GetPregnancyHediff(p) == null && !p.WorkTagIsDisabled(WorkTags.Violent);
+        public static bool CanGo(Pawn p) => TravelBlocker(p, true) == null;
+        public static bool CanTravel(Pawn p) => TravelBlocker(p, false) == null;
 
-        /// <summary><see cref="CanGo"/> without the violence clause: whoever can walk away for days (a teacher, a student).</summary>
-        public static bool CanTravel(Pawn p) => p != null && p.Spawned && !p.Dead && !p.Downed && !p.Drafted && !p.InMentalState && p.GetLord() == null
-            && p.Faction == Faction.OfPlayer && !p.IsQuestLodger() && !p.IsBorrowedByAnyFaction() && p.health.summaryHealth.SummaryHealthPercent > 0.9f;
-
-        /// <summary>0 unhurt (or paid), 1 wounded, 2 killed: <see cref="TestOutcome"/> if set, else two draws,
-        /// the second only when the first said no.</summary>
-        internal static int Roll(float unhurt = 0.7f, float woundedShare = 0.83f) => TestOutcome >= 0 ? TestOutcome : Rand.Value < unhurt ? 0 : Rand.Value < woundedShare ? 1 : 2;
+        // Return a key so scanning candidates and explaining a refusal use exactly the same rules.
+        internal static string TravelBlocker(Pawn p, bool fight)
+        {
+            if (p == null || p.Dead || p.Destroyed || p.Faction != Faction.OfPlayer) return "LW_Travel_Gone";
+            if (!p.Spawned) return p.MapHeld == null ? "LW_Travel_Away" : "LW_Travel_Inside";
+            if (p.Downed) return "LW_Travel_Downed";
+            if (p.Drafted) return "LW_Travel_Drafted";
+            if (p.InMentalState) return "LW_Travel_Mental";
+            if (p.GetLord() != null) return "LW_Travel_Busy";
+            if (p.IsQuestLodger() || p.IsBorrowedByAnyFaction() || MercenariesCompat.HiredByPlayer(p)) return "LW_Travel_Guest";
+            if (p.health.summaryHealth.SummaryHealthPercent <= 0.9f) return "LW_Travel_Health";
+            if (!fight) return null;
+            if (HealthAIUtility.ShouldSeekMedicalRest(p)) return "LW_Travel_Rest";
+            if (PregnancyUtility.GetPregnancyHediff(p) != null) return "LW_Travel_Pregnant";
+            return p.WorkTagIsDisabled(WorkTags.Violent) ? "LW_Travel_Pacifist" : null;
+        }
 
         /// <summary>The colony's best fighter who can be spared (see CanGo; never the last colonist).</summary>
         public static Pawn BestFighter(Map map)
@@ -34,10 +43,15 @@ namespace LivingWorld
             List<Pawn> colonists = map.mapPawns.FreeAdultColonistsSpawned.ToList();
             if (colonists.Count < 2) return null;
             return colonists.Where(CanGo)
-                .OrderByDescending(p => Mathf.Max(p.skills?.GetSkill(SkillDefOf.Shooting)?.Level ?? 0, p.skills?.GetSkill(SkillDefOf.Melee)?.Level ?? 0)).FirstOrDefault();
+                .OrderByDescending(p => FighterRisk.For(p).Unhurt).FirstOrDefault();
         }
 
         public static int PayFor(Map map) => Mathf.RoundToInt(Mathf.Clamp(StorytellerUtility.DefaultThreatPointsNow(map) * 0.8f, 250f, 1200f) / 10f) * 10;
+
+        // The list and the eventual hire both require a member of the same pool as BestFighter.
+        internal static string HireBlocker(Pawn fighter, ICollection<Pawn> adults) =>
+            TravelBlocker(fighter, true) ?? (adults?.Contains(fighter) != true ? "LW_Travel_Adult"
+                : adults.Count < 2 ? "LW_Travel_Last" : null);
 
         /// <summary>The colony agreed: the fighter sets out with a party of the colony to the town.</summary>
         public static WorldParty Hire(Pawn fighter, Faction employer, Settlement town, int pay)
@@ -49,16 +63,19 @@ namespace LivingWorld
             }
             Map map = fighter?.MapHeld;
             // Rechecked at acceptance: someone grown must still stay behind (the letter may have waited a day).
-            bool spare = map != null && map.mapPawns.FreeAdultColonistsSpawned.Any(c => c != fighter);
-            if (!PartyBudget.CanLaunchPlayer(LWPartyDefOf.LW_Envoy) || !CanGo(fighter) || !spare || map?.Parent is not Settlement colony || !WorldParty.Owned(town, employer))
+            string blocker = HireBlocker(fighter, map?.mapPawns.FreeAdultColonistsSpawned);
+            blocker ??= map?.Parent is not Settlement ? "LW_Travel_Away"
+                : !WorldParty.Owned(town, employer) ? "LW_Travel_Town" : null;
+            if (blocker != null)
             {
-                MessageLines.Send("LW_Merc_CannotGo".Translate(fighter.Named("PAWN")), fighter, MessageTypeDefOf.RejectInput, historical: false);
+                MessageLines.Send(blocker.Translate(fighter?.LabelShort ?? "?"), fighter, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
-            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, colony, town);
+            WorldParty p = WorldParty.Launch(LWPartyDefOf.LW_Envoy, Faction.OfPlayer, (Settlement)map.Parent, town);
             p.targetFactionId = employer.loadID;
             p.mission = (byte)EnvoyMission.PlayerMercenary;
             p.pay = pay;
+            p.scaleMercenaryHelp = true;
             p.strength = 30f;
             if (!p.Board(fighter))
             {
@@ -82,11 +99,14 @@ namespace LivingWorld
                 return;
             }
             StatFights++;
-            int roll = Roll();
+            var risk = FighterRisk.For(fighter);
+            int roll = risk.Roll();
             CompSettlementLife town = (p.Destination as Settlement)?.GetComponent<CompSettlementLife>();
+            float help = 0f;
             if (town != null)
             {
-                town.garrison += 40f; // they held the walls with the colony's help
+                help = p.scaleMercenaryHelp ? risk.GarrisonHelp : 40f;
+                town.garrison += help;
                 town.fame = Mathf.Clamp(town.fame + 0.2f, -1f, 1f);
             }
             employer?.TryAffectGoodwillWith(Faction.OfPlayer, 8, canSendMessage: false, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
@@ -109,8 +129,9 @@ namespace LivingWorld
                 p.silver += p.pay + Mathf.RoundToInt(Rand.Range(100f, 400f) / 10f) * 10;
             }
             Legends.Add(fighter, (roll == 2 ? "LW_Deed_MercFell" : "LW_Deed_Merc").Translate(p.Destination?.Label ?? "?").Resolve());
-            Find.LetterStack.ReceiveLetter((roll == 2 ? "LW_Merc_LabelDied" : "LW_Merc_Label").Translate(fighter.LabelShort), key.Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN"),
-                Mathf.RoundToInt(p.silver).Named("SILVER")), roll == 0 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new LookTargets(p), employer);
+            TaggedString text = key.Translate(fighter.Named("PAWN"), (p.Destination?.Label ?? "?").Named("TOWN"), Mathf.RoundToInt(p.silver).Named("SILVER"));
+            if (town != null) text += " " + "LW_Merc_Garrison".Translate(fighter.Named("PAWN"), Mathf.RoundToInt(help).Named("COUNT"));
+            Find.LetterStack.ReceiveLetter((roll == 2 ? "LW_Merc_LabelDied" : "LW_Merc_Label").Translate(fighter.LabelShort), text, roll == 0 ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new LookTargets(p), employer);
         }
 
         /// <summary>No fight: the fighter comes home unpaid, and the colony hears why.</summary>

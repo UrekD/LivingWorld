@@ -87,6 +87,7 @@ namespace LivingWorld.Testing
                 // normal: the first war band's first attempt fails on purpose; the retry must still bring the raid.
                 if (AutoTest.Plan == "normal")
                 {
+                    NaturalMerchant();
                     CheckNormalRaidLords();
                     BeginNormalRaidTracking();
                     Bridge.TestFailNextRaid = true;
@@ -148,6 +149,7 @@ namespace LivingWorld.Testing
             AutoTest.DailyMetrics.Add(() =>
                 $"bridge visitLords={Bridge.StatVisitLords} warBands={Bridge.StatWarBands} merchants={Bridge.StatMerchants} visitors={Bridge.StatVisitors} raidsArrived={Bridge.StatRaidsArrived} tradesArrived={Bridge.StatTradesArrived} visitsArrived={Bridge.StatVisitsArrived} returns={Bridge.StatReturns} parties={WorldParty.All.Count} contexts={LivingWorldComponent.Instance.contexts.Count}");
             AutoTest.Checks.Add(Checks);
+            if (AutoTest.Plan == "normal") AutoTest.Checks.Add(RulerRolls);
         }
 
         private static int freshLeaseCount;
@@ -286,6 +288,11 @@ namespace LivingWorld.Testing
         private static void KeepColony(Map home)
         {
             if (home == null) return;
+            // The unattended colony has provisions for the five-day regression. In extended runs
+            // keep it fed past that point, without changing its wealth, injuries or raid checks.
+            if (AutoTest.Days > 5 && Find.TickManager.TicksGame - AutoTest.StartTick > 5 * GenDate.TicksPerDay)
+                foreach (Pawn p in home.mapPawns.FreeColonistsSpawned)
+                    if (p.needs?.food is { Starving: true } food) food.CurLevelPercentage = 1f;
             SampleThreat(home);
             int raiders = home.mapPawns.AllPawnsSpawned.Count(p => p.Faction != null && p.HostileTo(Faction.OfPlayer) && !p.Downed && !p.IsPrisoner);
             if (raiders == 0) AutoTest.TendColonists(home);
@@ -2272,6 +2279,7 @@ namespace LivingWorld.Testing
                 else if (returning == 0 && refired.Count > 0) yield return "no figure came back for a second visit";
                 else if (returning == 0) yield return "recurring figures SKIP: no figure was free to be called back";
             }
+            if (AutoTest.Plan == "normal" && !merchantReturned) yield return "no merchant returned from the same unrequested source";
             if (AutoTest.Plan == "normal" && returnVisitsPassed != 2)
                 yield return $"recurring traveller: {returnVisitsPassed}/2 checks passed";
             foreach (string p in probeProblems) yield return p;
@@ -2321,7 +2329,8 @@ namespace LivingWorld.Testing
                     told += ctx.newsTold;
                 }
             Log.Message($"[LivingWorld:test] visitor stories: {stories} groups with news from home, {told} told; ruler visits {Figures.StatRulerVisits} (asked {rulerVisitAsked})");
-            // Only if a visit of that faction actually arrived and was considered (it may still be on the road at the end).
+            // Only if a visit of that faction actually arrived and was considered: it may still be on the road at the end, or come from a town out of a ruler's reach.
+            // RulerRolls stages the visit itself and needs no luck.
             if (rulerVisitAsked && Figures.TestRulerVisitEvaluated && Figures.StatRulerVisits == 0) yield return "a ruler visit was forced but never happened";
             if (Bridge.StatTradesArrived > 0 && probeTradeables == 0 && AutoTest.Plan != "spaceports")
             {

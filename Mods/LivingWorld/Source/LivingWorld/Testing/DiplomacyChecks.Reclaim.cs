@@ -55,7 +55,7 @@ namespace LivingWorld.Testing
             public FactionState fs;
             public List<Grievance> grievances;
             public RulerGoalKind goal;
-            public int goalTargetId, goalSince, goalProgress;
+            public int goalTargetId, goalSince, goalProgress, rulerThingId;
             public float warWeariness, treasury, strength;
             public bool defeated;
         }
@@ -311,7 +311,7 @@ namespace LivingWorld.Testing
                 {
                     fs = fs, grievances = fs.grievances.Select(g => new Grievance { otherFactionId = g.otherFactionId, amount = g.amount, reason = g.reason, sinceTicks = g.sinceTicks }).ToList(),
                     goal = fs.goal, goalTargetId = fs.goalTargetId, goalSince = fs.goalSince, goalProgress = fs.goalProgress, warWeariness = fs.warWeariness, treasury = fs.treasury,
-                    strength = fs.strength, defeated = fs.faction.defeated,
+                    strength = fs.strength, defeated = fs.faction.defeated, rulerThingId = fs.rulerThingId,
                 });
             kPairSnaps.Clear();
             foreach ((Faction a, Faction b) in new[] { (kA, kH), (kA, kX), (kH, kX) }) kPairSnaps.Add((a, b, a.GoodwillWith(b), a.RelationKindWith(b)));
@@ -361,6 +361,7 @@ namespace LivingWorld.Testing
                 fs.goalTargetId = s.goalTargetId;
                 fs.goalSince = s.goalSince;
                 fs.goalProgress = s.goalProgress;
+                fs.rulerThingId = s.rulerThingId;
                 fs.warWeariness = s.warWeariness;
                 fs.treasury = s.treasury;
                 fs.strength = s.strength;
@@ -387,6 +388,7 @@ namespace LivingWorld.Testing
             {
                 fs.goal = RulerGoalKind.Hold;
                 fs.goalTargetId = -1;
+                fs.rulerThingId = fs.faction.leader?.thingIDNumber ?? -1; // an heir of this very day has sworn nothing yet
             }
             KSetting(true);
             PutPair(kA, kH, 0, FactionRelationKind.Neutral);

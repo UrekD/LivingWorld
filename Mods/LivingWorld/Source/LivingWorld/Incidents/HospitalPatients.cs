@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -28,34 +29,83 @@ internal static class Patch_Hospital_ValidPatient
     }
 }
 
-// Ordinary patients avoid enemies already on the map. The mass casualty
-// worker skips that check, and discharge ends guest protection before exit.
-[HarmonyPatch]
+// Hospital's mass event skips the ordinary faction and disease checks. It is
+// meant to overwhelm the hospital, so its bed gate and group size stay native.
 internal static class Patch_Hospital_MassCasualty
 {
-    private static MethodInfo TargetMethod() =>
-        AccessTools.TypeByName("Hospital.IncidentWorker_MassCasualtyEvent")?.GetMethod("TryExecuteWorker",
-            BindingFlags.Instance | BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic,
-            null, new[] { typeof(IncidentParms) }, null);
+    internal static void Init(Harmony harmony)
+    {
+        if (ModLister.GetActiveModWithIdentifier("adamas.hospital", ignorePostfix: true) == null) return;
+        try
+        {
+            if (Patch(harmony, AccessTools.TypeByName("Hospital.IncidentWorker_MassCasualtyEvent"))) return;
+        }
+        catch (Exception e)
+        {
+            LWLog.Warning("Hospital mass casualty integration unavailable: " + e.Message);
+            return;
+        }
+        LWLog.Warning("Hospital's mass casualty worker or admission rules changed. Leaving the event alone.");
+    }
 
-    private static bool Prepare() => TargetMethod()?.ReturnType == typeof(bool);
+    internal static bool Patch(Harmony harmony, Type worker)
+    {
+        MethodInfo method = worker?.GetMethod("TryExecuteWorker", BindingFlags.Instance | BindingFlags.DeclaredOnly
+            | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(IncidentParms) }, null);
+        Type mode = worker?.GetNestedType("MCEType");
+        if (!TownPatients.Active || method?.ReturnType != typeof(bool) || mode?.IsEnum != true
+            || !Enum.GetNames(mode).SequenceEqual(new[] { "Pandemic", "Raid", "Crash", "Fire" })
+            || Enum.GetUnderlyingType(mode) != typeof(int) || Enum.GetName(mode, 3) != "Fire"
+            || !Sites(PatchProcessor.GetOriginalInstructions(method), method, out _, out _)) return false;
+        harmony.Patch(method, transpiler: new HarmonyMethod(typeof(Patch_Hospital_MassCasualty), nameof(Transpiler)));
+        return true;
+    }
 
-    // Filter the worker's own shortlist before its empty check and random choice.
-    // Leave an unfamiliar implementation alone.
-    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    // Require one faction shortlist and the exact enum draw. The other integer
+    // draw in this worker sizes the event and must never be redirected.
+    private static bool Sites(List<CodeInstruction> body, MethodBase worker, out int list, out int draw)
+    {
+        MethodInfo shortlist = ((Func<IEnumerable<Faction>, List<Faction>>)Enumerable.ToList).Method;
+        MethodInfo range = ((Func<int, int, int>)Rand.Range).Method;
+        Type mode = worker.DeclaringType.GetNestedType("MCEType");
+        var locals = worker.GetMethodBody().LocalVariables;
+        list = body.FindIndex(i => i.Calls(shortlist));
+        draw = -1;
+        if (list < 0 || body.FindLastIndex(i => i.Calls(shortlist)) != list || body[list].blocks.Count != 0) return false;
+        for (int i = list + 3; i + 1 < body.Count; i++)
+        {
+            if (!body[i].Calls(range) || !body[i - 2].LoadsConstant(0) || !body[i - 1].LoadsConstant(4)
+                || !body[i + 1].IsStloc() || body[i + 1].LocalIndex() >= locals.Count
+                || locals[body[i + 1].LocalIndex()].LocalType != mode) continue;
+            if (draw >= 0 || body[i].blocks.Count != 0 || body[i].labels.Count != 0) return false;
+            draw = i;
+        }
+        return draw >= 0;
+    }
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
     {
         var body = instructions.ToList();
-        MethodInfo list = ((System.Func<IEnumerable<Faction>, List<Faction>>)Enumerable.ToList).Method;
-        int site = body.FindIndex(i => i.Calls(list));
-        if (site < 0 || body.FindLastIndex(i => i.Calls(list)) != site || body[site].blocks.Count != 0) return body;
+        if (!Sites(body, original, out int site, out int draw)) return body;
+        body[draw] = CodeInstruction.Call(typeof(Patch_Hospital_MassCasualty), nameof(EventType));
+        body.Insert(draw, CodeInstruction.LoadArgument(1));
         body.InsertRange(site + 1, new[] { CodeInstruction.LoadArgument(1),
             CodeInstruction.Call(typeof(Patch_Hospital_MassCasualty), nameof(Filter)) });
         return body;
     }
 
+    private static int EventType(int first, int end, IncidentParms parms)
+    {
+        if (Riders.EntryAllowed && !LivingWorldMod.PreparingForRemoval && TownPatients.Active && parms.target is Map map
+            && map.GetComponent(HospitalRoster.Component) is { } hospital && !TownPatients.AllowsPlague(hospital)) first++;
+        return Rand.Range(first, end);
+    }
+
     internal static List<Faction> Filter(List<Faction> choices, IncidentParms parms)
     {
         if (!Riders.EntryAllowed || LivingWorldMod.PreparingForRemoval || parms.target is not Map map) return choices;
+        if (TownPatients.Active && map.GetComponent(HospitalRoster.Component) is { } hospital)
+            choices.RemoveAll(f => !TownPatients.AllowsFaction(hospital, f));
         foreach (var lord in map.lordManager.lords)
             if (lord.faction is Faction group && lord.AnyActivePawn && !group.HostileTo(Faction.OfPlayer)
                 && Bridge.ContextOf(lord) != null)

@@ -96,6 +96,8 @@ namespace LivingWorld
         public int targetFactionId = -1;
         /// <summary>Silver promised for the mission (mercenary contracts).</summary>
         public int pay;
+        /// <summary>Only new mercenary contracts scale help. Trips saved without this flag still give 40.</summary>
+        internal bool scaleMercenaryHelp;
         /// <summary>A second faction the mission is about (the colony's call to arms: the enemy).</summary>
         public int secondFactionId = -1;
         public byte mission;
@@ -115,6 +117,8 @@ namespace LivingWorld
         /// <summary>A colonist abroad on a trip of the colony (Story/Abroad.cs): the tick they reached the town and the tick the stay ends (-1: not there yet), the skill they study, the battle at the town while they were there (the call home), and the war band that was called against (it sends one call).</summary>
         public int lw_abroadSince = -1, lw_abroadUntil = -1;
         public SkillDef lw_abroadSkill;
+        /// <summary>The name of that town when the trip set out, for when it is gone.</summary>
+        internal string lw_abroadTown;
         public AbroadBattle lw_abroadBattle;
         // Actual battle participants for the outcome text; deliberately unsaved.
         [Unsaved] internal Faction lw_battleAttacker, lw_battleOwner;
@@ -272,6 +276,7 @@ namespace LivingWorld
         {
             if (kind?.WorkerReady != true || Camps.IsCamp(this) || Camps.IsClearing(this)
                 || !VisibleOnLayer(this) || !VisibleOnLayer(town)) return false;
+            if (Homeward.Is(this)) return true; // the mark is the point: whoever walks home is seen on the way
             if (courier != null)
             {
                 if (phase != PartyPhase.Outbound || Faction.loadID != courier.carrierFactionId) return false;
@@ -311,6 +316,7 @@ namespace LivingWorld
                 if (kind == null) return base.Label;
                 if (Camps.IsCamp(this)) return Camps.LabelOf(this);
                 if (AnimalsHome.Is(this)) return "LW_HelpAnimals_Label".Translate(AnimalsHome.Who(Passengers));
+                if (Homeward.Is(this)) return Homeward.LabelOf(this);
                 if (kind == LWPartyDefOf.LW_Settlers)
                 {
                     if (mission == Frontier.ScoutMission) return "LW_FrontierScouts".Translate();
@@ -605,6 +611,7 @@ namespace LivingWorld
                 if (Testing.PrisonerChecks.CustodyFault is { } fault)
                     Attempt(() => fault(this, transfer.Manifest.FirstOrDefault().pawn, CustodyBoundary.RemovalNotification), ref transfer.Failure);
                 Attempt(() => HiredBands.Notify_PartyRemoved(this), ref transfer.Failure);
+                Attempt(() => Homeward.Notify_PartyRemoved(this), ref transfer.Failure);
                 Attempt(() => ArrivalHolds.Notify_PartyRemoved(this), ref transfer.Failure);
                 Attempt(() => HospitalityCompat.NotifyInvitationPartyRemoved(this), ref transfer.Failure);
                 if (Testing.AutoTest.Active && deferredParms != null && kind == LWPartyDefOf.LW_WarBand)
@@ -662,7 +669,9 @@ namespace LivingWorld
         internal bool CarryingBody => stock != null && stock.Any(t => t is Corpse);
         internal bool PaidTribute => (kind != null && kind == LWPartyDefOf.LW_Tribute || unresolvedKindName == nameof(LWPartyDefOf.LW_Tribute))
             && (silver > 0 || cargo?.Any(units => units > 0) == true);
-        internal bool BlocksPreparation => duplicatePassenger || HasPassengerStock && (courier != null || HasFreight || kind?.UsableWorker != true || Faction == null)
+        /// <summary>Someone walking home, also when the party's kind is missing or broken (another mod, an old def).</summary>
+        internal bool Walker => Homeward.Is(this) || kind == null && unresolvedKindName == nameof(LWPartyDefOf.LW_Homeward);
+        internal bool BlocksPreparation => duplicatePassenger || HasPassengerStock && (courier != null || HasFreight || kind?.UsableWorker != true && !Walker || Faction == null)
             || silver > 0 && (Faction == null && (kind == null || kind == LWPartyDefOf.LW_Envoy)
                 || kind?.UsableWorker != true && (Faction?.IsPlayer == true || unresolvedKindName == nameof(LWPartyDefOf.LW_Envoy)));
         // An interrupted courier removal also leaves a pending transfer, but its load
@@ -906,7 +915,7 @@ namespace LivingWorld
                 bool protect = stage == null && !pawn.Dead && pawn.Faction?.IsPlayer == true;
                 bool previous = pawn.teleporting;
                 if (protect) pawn.teleporting = true;
-                try { world.worldPawns.PassToWorld(pawn, stage == null ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide); }
+                try { world.worldPawns.PassToWorld(pawn, stage == null && (!Walker || Homeward.TripOf(pawn)?.kept == true) ? PawnDiscardDecideMode.KeepForever : PawnDiscardDecideMode.Decide); }
                 finally
                 {
                     pawn.teleporting = previous;
@@ -1325,6 +1334,12 @@ namespace LivingWorld
             }
             if (kind?.UsableWorker != true)
             {
+                // Nobody can walk them there any more: they are home the instant way (Homeward.Notify_PartyRemoved), not held on the road for ever.
+                if (Walker)
+                {
+                    Disband();
+                    return;
+                }
                 // Keep the party and its cargo until its worker is repaired. A paid request can still go home to the queue.
                 if (phase == PartyPhase.Outbound && deferredParms?.forced == true && CarriesTraderIncident)
                 {
@@ -1453,6 +1468,37 @@ namespace LivingWorld
             }
             CompSettlementLife home = OwnedOrigin?.GetComponent<CompSettlementLife>();
             if (home != null && home.Active) MarketTrade.BiasStock(stock, home);
+        }
+
+        /// <summary>Test-only: sees the pack animals of a group just before they are loaded.</summary>
+        internal static System.Action<List<Pawn>> TestPacks;
+
+        /// <summary>The wares a player caravan saw on the road are the ones at the gate: they replace those the game made for the group's pack animals, so what was
+        /// bought is gone, what was sold is there and a spent purse stays spent. False when nobody looked at them on the way (the game's wares stay).</summary>
+        internal bool HandOverStock(Lord lord)
+        {
+            if (courier != null || stock == null) return false;
+            List<Pawn> carriers = lord.ownedPawns.Where(p => p.GetTraderCaravanRole() == TraderCaravanRole.Carrier).ToList();
+            if (carriers.Count == 0) return false;
+            TestPacks?.Invoke(carriers);
+            foreach (Pawn p in carriers) p.inventory.innerContainer.ClearAndDestroyContents();
+            // Each ware goes to the next animal in turn, and what that one has no room for to another. Only the animals' packs are for sale, so nothing goes to the people:
+            // what no animal takes is back in the town's books, before the party and its stock are gone.
+            CompSettlementLife home = OwnedOrigin?.GetComponent<CompSettlementLife>();
+            int next = 0;
+            foreach (Thing t in stock.Where(t => t is not (Pawn or Corpse)).ToList())
+            {
+                for (int i = 0; i < carriers.Count && stock.Contains(t); i++) stock.TryTransferToContainer(t, carriers[next++ % carriers.Count].inventory.innerContainer);
+                if (!stock.Contains(t)) continue;
+                LWLog.Message($"no pack animal of {lord.faction?.Name}'s merchants has room for {t.LabelCap}; it goes back to {home?.parent.Label ?? "nobody"}");
+                if (home is { initialized: true })
+                {
+                    if (t.def == ThingDefOf.Silver) LivingWorldComponent.Instance.StateFor(Faction).treasury += t.stackCount;
+                    else if (Commodities.Of(t.def) is { silverPerUnit: > 0f } c) home.TradeStock(c, t.MarketValue * t.stackCount / c.silverPerUnit);
+                }
+                t.Destroy();
+            }
+            return true;
         }
 
         public IEnumerable<Thing> ColonyThingsWillingToBuy(Pawn playerNegotiator)
@@ -1683,7 +1729,7 @@ namespace LivingWorld
                 else
                 {
                     // Door workers can wait for days. They snapshot at handover, or removal takes its own manifest.
-                    if (!Survivors.Is(this) && !Wards.Is(this)) SnapshotArrival();
+                    if (!Survivors.Is(this) && !Wards.Is(this) && !Homeward.Is(this)) SnapshotArrival();
                     if (kind.Worker.ArrivedAtDestination(this) && retryRemovalAt < 0) retryRemovalAt = 0;
                 }
                 if (retryRemovalAt >= 0) RetryArrivalRemoval();
@@ -1874,7 +1920,12 @@ namespace LivingWorld
                 Line(Camps.InspectLine(this));
                 return sb.ToString();
             }
-            if (Mathf.RoundToInt(strength) > 0) Line("LW_Party_Strength".Translate(BandSize.Word(strength)));
+            if (Homeward.Is(this) && kind?.UsableWorker == true)
+            {
+                Line(kind.Worker.InspectExtra(this));
+                return sb.ToString();
+            }
+            if (Mathf.RoundToInt(strength) > 0) Line("LW_Party_Strength".Translate(deferredParms != null && deferredDef?.defName == MercenariesCompat.RaidName ? MercenariesCompat.Strength(strength) : BandSize.Word(strength)));
             if (kind?.UsableWorker != true) Line("LW_Party_WorkerUnavailable".Translate());
             if (AwaitingPayment) Line("LW_Audit_Held".Translate(ID.Named("PARTY"), silver.Named("SILVER")));
             bool ownLine = Survivors.Is(this) || Wards.Is(this); // said of the group itself, whoever may know its goal
@@ -1892,6 +1943,7 @@ namespace LivingWorld
                 }
                 if (Riders.RiderOf(this) is { } rider && Bounties.For(rider) is { phase: BountyPhase.Open } bounty)
                     Line((Riders.MeansToLead(this, rider) ? "LW_Audit_RiderAvenger" : "LW_Audit_Rider").Translate(rider.name, bounty.reward, bounty.posterName ?? "?"));
+                Line(Signposts.Trade(this));
                 return sb.ToString();
             }
             if (retryRemovalAt >= 0) return sb.ToString();
@@ -1909,6 +1961,7 @@ namespace LivingWorld
                 if (!ownLine) Line(kind.Worker.InspectExtra(this));
                 Line(Riders.InspectLine(this));
             }
+            Line(Signposts.Trade(this));
             return sb.ToString();
         }
 
@@ -1994,7 +2047,8 @@ namespace LivingWorld
             Scribe_Values.Look(ref destinationTile, "destinationTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref strength, "strength");
             Scribe_Values.Look(ref silver, "silver");
-            Scribe_Defs.Look(ref deferredDef, "deferredDef");
+            if (Scribe.mode == LoadSaveMode.LoadingVars && ModRaids.Gone(Scribe.loader.curXmlParent["deferredDef"]?.InnerText)) deferredDef = null;
+            else Scribe_Defs.Look(ref deferredDef, "deferredDef");
             Scribe_Deep.Look(ref deferredParms, "deferredParms");
             Scribe_Values.Look(ref contextId, "contextId", -1);
             Scribe_Values.Look(ref strengthPaid, "strengthPaid");
@@ -2003,6 +2057,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref departedTicks, "departed", -1);
             Scribe_Values.Look(ref targetFactionId, "targetFaction", -1);
             Scribe_Values.Look(ref pay, "pay");
+            Scribe_Values.Look(ref scaleMercenaryHelp, "lw_scaleMercenaryHelp");
             Scribe_Values.Look(ref secondFactionId, "secondFaction", -1);
             Scribe_Values.Look(ref mission, "mission");
             Scribe_Values.Look(ref population, "population");
@@ -2023,6 +2078,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref lw_abroadSince, "lw_abroadSince", -1);
             Scribe_Values.Look(ref lw_abroadUntil, "lw_abroadUntil", -1);
             Scribe_Defs.Look(ref lw_abroadSkill, "lw_abroadSkill");
+            Scribe_Values.Look(ref lw_abroadTown, "lw_abroadTown");
             Scribe_Values.Look(ref lw_abroadBattle, "lw_abroadBattle");
             Scribe_Values.Look(ref lw_calledHome, "lw_calledHome");
             Scribe_Values.Look(ref lw_threatId, "lw_threatId", -1);

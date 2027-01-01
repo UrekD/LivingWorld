@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld.Testing
 {
     /// <summary>Autotest metrics and invariants for the world simulation.</summary>
-    public static class WorldChecks
+    public static partial class WorldChecks
     {
         private static string snapshot;
         // Test-only round-trip instrumentation: the baseline is taken in BeforeSaveSerialize, after every fixture's own pre-save staging,
@@ -714,6 +714,8 @@ namespace LivingWorld.Testing
                 Log.Message($"[LivingWorld:test] ruler goals: {string.Join(", ", goals.Select(kv => kv.Key + "=" + kv.Value))}");
                 var growth = c.activeSettlements.GroupBy(x => x.growthState).Select(g => g.Key + "=" + g.Count());
                 Log.Message($"[LivingWorld:test] growth states: {string.Join(", ", growth)}");
+                if (AutoTest.Plan == "normal")
+                    foreach (string problem in SeasonalEconomy(c)) yield return problem;
                 if (unrolled > 0) yield return $"{unrolled} rulers without a temperament";
                 Log.Message($"[LivingWorld:test] ruling houses: longest line {maxGenerations}, new houses {c.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_NewHouse)}");
                 if (houseless > 0) yield return $"{houseless} rulers not of their faction's ruling house";

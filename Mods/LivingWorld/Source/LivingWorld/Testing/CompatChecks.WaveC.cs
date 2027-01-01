@@ -34,8 +34,13 @@ namespace LivingWorld.Testing
         private static void RegisterWaveC()
         {
             AutoTest.BeforeSave.Add(WaveBeforeSave);
+            AutoTest.BeforeSave.Add(() =>
+            {
+                if (MercenariesCompat.Active && MfmMarches(capture: true) is string skip) wcProblems.Add("compat (m2): " + skip);
+            });
             AutoTest.BeforeSave.Add(RuntimeIdBeforeSave);
             AutoTest.AfterReload.Add(WaveAfterReload);
+            AutoTest.AfterReload.Add(MfmAfterReload);
             AutoTest.AfterReload.Insert(0, RuntimeIdAfterReload);
             AutoTest.Checks.Add(WaveChecks);
         }
@@ -67,11 +72,13 @@ namespace LivingWorld.Testing
                 ("everywhere", "g3", G3), ("everywhere", "u1", () => U(1)), ("everywhere", "u2", () => U(2)), ("everywhere", "u3", () => U(3)), ("everywhere", "u4", () => U(4)),
                 ("everywhere", "u5", () => U(5)), ("everywhere", "u6", () => U(6)), ("everywhere", "u7", () => U(7)), ("everywhere", "u8", () => U(8)), ("everywhere", "k6f", K6F),
                 ("everywhere", "p1", PerfLogForeignInvokerCase), ("everywhere", "f1", ScatterFinalizerOwnershipCase),
+                ("everywhere", "ep1", VeteranPoolCase), ("everywhere", "dti1", DynamicTradeCase), ("everywhere", "rm1", ReturneeCase),
                 ("everywhere", "u19", VehiclePathTaskCase),
                 ("everywhere", "u20", RoamRaceCase),
                 ("everywhere", "rc1", RuntimeStartupCase), ("everywhere", "rc10a", RuntimeChronicleCase),
                 ("everywhere", "rc8", RuntimeTileCase),
                 ("everywhere", "rc3", RuntimePawnIngressCase),
+                ("everywhere", "rcDaily", RuntimeDailyCase),
                 ("everywhere", "rc11", RuntimeTraceEntryCase), ("everywhere", "rc12", RuntimeTraceBudgetCase),
                 ("classical", "n6", N6),
                 ("gl", "g1", G1), ("gl", "g2", G2),

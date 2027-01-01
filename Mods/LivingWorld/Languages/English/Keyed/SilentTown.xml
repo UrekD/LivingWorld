@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <LW_Settings_SilentTowns>Plague in towns</LW_Settings_SilentTowns>
-  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days the gates shut. You can still trade food and medicine. Travellers can bring plague to the next town or to your door. {SPREAD} If more than half the town dies, the rest leave and the town falls silent. Capitals and the last town of a people always recover. Turning this off ends outbreaks in towns. Future plagues there take their toll at once.</LW_Settings_SilentTownsDesc>
+  <LW_Settings_SilentTownsDesc>Plague lasts 18 days. After landing, outbreaks are twice as likely near your colonies. Hunger and a lack of medicine each double the toll. After three days the gates shut. Trading partners still accept medicine, and food unless it is banned. Travellers can bring plague to the next town or to your door. {SPREAD} If more than half the town dies, the rest leave and the town falls silent. Capitals and the last town of a people always recover. Turning this off ends outbreaks in towns. Future plagues there take their toll at once.</LW_Settings_SilentTownsDesc>
   <LW_Sick_Spread>Only colonists who meet a sick traveller can catch it. Disabling plague in your scenario protects your colony.</LW_Sick_Spread>
   <LW_Sick_SpreadContagion>Contagion decides how plague spreads in your colony. Travellers can spread it before they look sick.</LW_Sick_SpreadContagion>
   <LW_Sick_SpreadTracing>With Contact Tracing, colonists can pass plague on to each other. Treating sick people in a room of their own helps.</LW_Sick_SpreadTracing>
@@ -17,6 +17,7 @@
   <LW_Sick_ShutLabel>{TOWN} has shut its gates</LW_Sick_ShutLabel>
   <LW_Sick_ShutText>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade food and medicine at the gate. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutText>
   <LW_Sick_ShutBanned>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. You can still trade medicine. Medicine worth {SILVER} silver at market can save a life.</LW_Sick_ShutBanned>
+  <LW_Sick_ShutNoTrade>Plague in {TOWN} ({FACTION}) has killed {DEAD} of its {POP} people. The gates may stay shut for another {DAYS}. The town does not trade with your colony.</LW_Sick_ShutNoTrade>
   <LW_Sick_TipCure>Plague in {TOWN}. Medicine worth {SILVER} silver at market can save one life. This deal may save about {N}.</LW_Sick_TipCure>
   <LW_Sick_OverMsg>The plague in {TOWN} is over. The death toll was {COUNT}.</LW_Sick_OverMsg>
   <LW_Sick_OverThanks>Your medicine saved about {SAVED}. {FACTION} will remember it.</LW_Sick_OverThanks>
@@ -50,7 +51,8 @@
   <LW_Silent_Kin>{CHILD_nameDef} lost a parent. {PARENT_nameFull} died when {HOME} fell silent.</LW_Silent_Kin>
   <LW_HomeNews_Silent>{PAWN_nameDef} learns that {PAWN_possessive} home town, {HOME}, has fallen silent.</LW_HomeNews_Silent>
   <LW_Grey_Tab>Meals from your kitchen infected at least {N} here. They may turn in about {DAYS}.</LW_Grey_Tab>
-  <LW_Grey_Known>Meals you sent to {TOWN} were infected. You can warn the town.</LW_Grey_Known>
+  <LW_Grey_Known>Meals you sent to {TOWN} were infected. Select the town and press Warn {TOWN} on its Town tab.</LW_Grey_Known>
+  <LW_Grey_KnownFar>Meals you sent to {TOWN} were infected. Warning it takes a working comms console or a caravan there.</LW_Grey_KnownFar>
   <LW_Grey_Warn>Warn {TOWN}</LW_Grey_Warn>
   <LW_Grey_WarnText>{TOWN} will search for carriers now. Only half the carriers count, rounded up. The town can still fall. They will know the meals were yours. You could lose up to 10 goodwill.</LW_Grey_WarnText>
   <LW_Grey_Need>You need a working comms console or a caravan at the town.</LW_Grey_Need>

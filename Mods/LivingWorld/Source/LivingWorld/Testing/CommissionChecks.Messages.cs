@@ -319,15 +319,14 @@ namespace LivingWorld.Testing
                 ChoiceLetter_Commission delivery = Letters(m, delivery: true).FirstOrDefault();
                 if (delivery == null) return MessageSkip("M8", "no delivery letter was made");
                 string deliveryText = delivery.Text.Resolve();
-                Expect(deliveryText.Contains("cheapest") && deliveryText.Contains("forbidden"), "M8: the delivery does not explain which goods are taken");
-                Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPayment") && deliveryText.Contains("\nDue")
-                    && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not") && deliveryText.Contains($"send {m.name} away"),
-                    "M8: the delivery letter must carry the five terms lines and what sending the merchant away costs");
+                Expect(NoticesChecks.ShortOrder(deliveryText) && deliveryText.Contains($"You get {price} silver now.")
+                    && deliveryText.Contains("Refusing costs up to 5") && deliveryText.Contains(home.Label),
+                    "M8: delivery must state payment and the local cost of refusal: " + deliveryText);
                 OrderView handover = OrderView.From(m, Find.TickManager.TicksGame);
                 handover.termsKind = OrderView.TermsKind.Handover;
                 string handoverText = handover.Terms();
-                Expect(handoverText.Contains("Going back costs nothing") && handoverText.Contains("one surface colony") && handoverText.Contains("up to 5 points") && !handoverText.Contains("away"),
-                    "M8: the handover confirmation must not threaten a loss for going back: " + handoverText);
+                Expect(NoticesChecks.ShortOrder(handoverText) && handoverText.Contains($"caravan gets {price} silver")
+                    && !handoverText.Contains("costs"), "M8: handover must pay the caravan without a cancellation penalty: " + handoverText);
                 float treasury = fs.treasury;
                 int silver = Demands.ColonySilver(map), goods = CountOnMap(map, def);
                 int orderId = m.commissionId;

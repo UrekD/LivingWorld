@@ -928,17 +928,19 @@ namespace LivingWorld.Testing
             Expect(LettersAbout(followed, digest: false).Count == 1, "in flight: the followed entry got no letter");
         }
 
-        /// <summary>An entry younger than newsProtectDays is kept (an older one, otherwise alike, is not).</summary>
+        /// <summary>An entry younger than newsProtectDays is kept (an older one, otherwise alike, is not), and so is the landing's at any age.</summary>
         private static void Young()
         {
             ChronicleLog log = Chronicle;
             T.newsProtectDays = -1;
             log.FollowTick();
+            ChronicleEntry landing = Rec(LWChronicleDefOf.LW_StoryBegins, "the landing", silent: true);
             ChronicleEntry old = Rec(LWChronicleDefOf.LW_RulerVow, "old by the rules", silent: true);
             log.FollowTick();
             T.maxMajorEntries = 1;
             Rec(LWChronicleDefOf.LW_RulerVow, "first overflow", silent: true);
             Expect(log.Get(old.id) == null, "young: the control entry (no age protection) survived a cap of one");
+            Expect(log.Get(landing.id) != null, "young: the landing's entry, which the report counts the years of history from, was pruned");
             T.newsProtectDays = 60;
             ChronicleEntry young = Rec(LWChronicleDefOf.LW_RulerVow, "young by the rules", silent: true);
             log.FollowTick();

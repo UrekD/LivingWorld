@@ -20,6 +20,9 @@ namespace LivingWorld
     /// </summary>
     public enum HelpResult : byte { Open, Held, Left, Fallen, Betrayed }
 
+    /// <summary>Where a caravan comes in, seen from the town: away from the attackers, along a side, or close to where they strike. What the country does not allow becomes the one before it.</summary>
+    public enum HelpSide : byte { Far, Side, Near }
+
     /// <summary>
     /// The map of a town that the colony entered to help it. The record is the town's protection: while it is there the game cannot make a ruin of the town, whatever
     /// happens on the map. It is written before the map is made and goes only when the map is gone (<see cref="HelpMaps.Tick"/>).
@@ -70,6 +73,9 @@ namespace LivingWorld
         public List<int> blasts = new List<int>();
         /// <summary>Those of the defenders who once were of the colony, and the weapons they got from the town for this fight, by thing ID: all else they carry is their own.</summary>
         public List<int> formers = new List<int>(), lent = new List<int>();
+        /// <summary>Where the last caravan came in, and how many have: each one's side is rolled from its number.</summary>
+        public HelpSide side;
+        public int entries;
 
         public void ExposeData()
         {
@@ -109,6 +115,8 @@ namespace LivingWorld
             Scribe_Collections.Look(ref blasts, "blasts", LookMode.Value);
             Scribe_Collections.Look(ref formers, "formers", LookMode.Value);
             Scribe_Collections.Look(ref lent, "lent", LookMode.Value);
+            Scribe_Values.Look(ref side, "side");
+            Scribe_Values.Look(ref entries, "entries");
             if (Scribe.mode != LoadSaveMode.PostLoadInit) return;
             helpers ??= new List<int>();
             blasts ??= new List<int>();
@@ -138,7 +146,7 @@ namespace LivingWorld
     public static class HelpMaps
     {
         internal const int CountInterval = 60;
-        private const int PlaceSeed = 0x4c570bbd;
+        private const int PlaceSeed = 0x4c570bbd, EntrySeed = 0x4c570bbf;
         private const int MinAttackers = 2, MaxAttackers = 60, MaxBodies = 15;
         /// <summary>Attackers that hit nobody for this long, and were not hit, are driven off.</summary>
         private const int DrivenOffTicks = 4 * GenDate.TicksPerHour;
@@ -161,6 +169,10 @@ namespace LivingWorld
 
         /// <summary>Tests: called on the finished map, before anybody on it is looked at; an exception here is a failed generation.</summary>
         internal static Action<Map> TestPlacing;
+        /// <summary>Tests: the side every caravan comes in on, as far as the country allows.</summary>
+        internal static HelpSide? TestSide;
+        /// <summary>Tests: how many attackers there are and where they strike.</summary>
+        internal static (int count, IntVec3 spot)? TestPack;
         /// <summary>Test counters, never reset.</summary>
         internal static int StatEntered, StatFailed, StatClosed;
 
@@ -240,6 +252,7 @@ namespace LivingWorld
             Faction owner = town.Faction;
             // A faction without goodwill turns on the colony at the first stray shot.
             if (owner == null || owner.IsPlayer || owner.def.permanentEnemy || owner.HostileTo(Faction.OfPlayer) || !owner.HasGoodwill || owner.factionHostileOnHarmByPlayer) return "hostile";
+            if (Sides.ShutTo(owner)) return "shut"; // the colony stands against them in a war
             // The game looks for a map by its tile first, so the one it finds could be somebody else's.
             if (town.HasMap || Current.Game.FindMap(town.Tile) != null || Find.WorldObjects.MapParentAt(town.Tile) != town) return "map";
             if (town.EnterCooldownBlocksEntering()) return "cooldown";
@@ -270,7 +283,7 @@ namespace LivingWorld
             {
                 if (town.Faction?.HostileTo(Faction.OfPlayer) != false) return "hostile"; // else also after the fight: somebody can lie downed there
                 if (!HookGuard.AskHelpMap()) return "no guard";
-                return Enter(caravan, town.Map, open) ? null : "error";
+                return Enter(caravan, town.Map, open);
             }
             int now = Find.TickManager.TicksGame;
             if (Refusal(comp, town, now) is string why) return why;
@@ -306,7 +319,7 @@ namespace LivingWorld
                 {
                     HoldStill(r, map, now);
                     if (!HookGuard.AskHelpMap()) failed = "no guard";
-                    else if (!Enter(caravan, map, r)) failed = "error";
+                    else failed = Enter(caravan, map, r);
                 }
             }
             catch (Exception e)
@@ -377,6 +390,7 @@ namespace LivingWorld
         /// <summary>A word of <see cref="Refusal"/> or <see cref="TryEnter"/> for the player.</summary>
         private static string Why(string word, Settlement town)
         {
+            if (word == "shut" && Sides.InspectLine(town) is { } shut) return shut;
             string key = word switch
             {
                 "visited" => "LW_Help_No_Visited",
@@ -388,7 +402,7 @@ namespace LivingWorld
                 "few defenders" => "LW_Help_No_FewDefenders",
                 "few attackers" => "LW_Help_No_FewAttackers",
                 "over" or "no threat" => "LW_Help_No_Over",
-                "error" or "no guard" => "LW_Help_Failed",
+                "error" or "no guard" or "no room" => "LW_Help_Failed",
                 _ => "LW_Help_No",
             };
             return key.Translate(town.Label.Named("TOWN"), (town.Faction?.Name ?? "?").Named("DEFENDER"), (OpenTown(LivingWorldComponent.Instance)?.Label ?? "?").Named("OTHER")).Resolve();
@@ -412,7 +426,10 @@ namespace LivingWorld
                     return;
                 }
                 if (!open) Find.TickManager.Notify_GeneratedPotentiallyHostileMap();
-                if (people.Find(p => p.Spawned && p.IsColonist) is { } first) CameraJumper.TryJump(first);
+                Pawn first = people.Find(p => p.Spawned && p.IsColonist);
+                if (Of(town.Map) is { } r && AttackersLeft(town.Map, r).Count > 0)
+                    MessageLines.Send(("LW_Help_Enter_" + r.side).Translate(town.Label.Named("TOWN")).Resolve(), first, MessageTypeDefOf.NeutralEvent, historical: false);
+                if (first != null) CameraJumper.TryJump(first);
             }, "GeneratingMapForNewEncounter", doAsynchronously: false, null);
         }
 
@@ -447,20 +464,21 @@ namespace LivingWorld
         private static bool AnyOn(List<Pawn> people, Map map) => map != null && people.Exists(p => p.MapHeld == map);
 
         /// <summary>
-        /// The caravan comes in at the edge, on the far side of the town from the attackers. The game moves its people one by one: when that breaks off, those who went in go back to the
-        /// others, with all they carry. When the game is through and has left one of them or the shuttle out, the shuttle and its load go to who carried it before, and whoever is outside
-        /// is a caravan there. False: nobody is in, and the caravan stands outside as before.
+        /// The caravan comes in on the side rolled for it (<see cref="Roll"/>), each of them at a cell settled before anybody moves. The game moves its people one by one: when that breaks off, those who went in go back to the others, with all
+        /// they carry. When the game is through and has left one of them or the shuttle out, the shuttle and its load go to who carried it before, and whoever is outside is a caravan there.
+        /// Null when somebody is in, else a word for why the caravan stands outside as before.
         /// </summary>
-        private static bool Enter(Caravan caravan, Map map, HelpMap r)
+        private static string Enter(Caravan caravan, Map map, HelpMap r)
         {
-            IntVec3 middle = r.rect.CenterCell, side = r.pack - middle;
             List<Pawn> people = caravan.PawnsListForReading.ToList();
+            if (EntryCells(r, map, people.Count, out HelpSide side) is not { } cells) return "no room";
+            Dictionary<Pawn, IntVec3> places = people.Zip(cells, (p, x) => (p, x)).ToDictionary(e => e.p, e => e.x);
             Building_PassengerShuttle shuttle = caravan.Shuttle;
             ThingOwner owner = shuttle?.holdingOwner;
             try
             {
-                CaravanEnterMapUtility.Enter(caravan, map, CaravanEnterMode.Edge, CaravanDropInventoryMode.DoNotDrop, draftColonists: true,
-                    extraCellValidator: x => (x.x - middle.x) * side.x + (x.z - middle.z) * side.z < 0);
+                CaravanEnterMapUtility.Enter(caravan, map, p => places[p], CaravanDropInventoryMode.DoNotDrop, draftColonists: true);
+                (r.side, r.entries) = (side, r.entries + 1);
                 if (shuttle is { Spawned: false } || people.Exists(p => !p.Destroyed && p.MapHeld != map)) throw new InvalidOperationException("not all of it is in");
             }
             catch (Exception e)
@@ -471,7 +489,92 @@ namespace LivingWorld
                 if (caravan.Destroyed && people.Where(p => !p.Destroyed && !p.Dead && !p.Spawned && p.holdingOwner == null).ToList() is { Count: > 0 } outside)
                     CaravanMaker.MakeCaravan(outside, Faction.OfPlayer, map.Tile, addToWorldPawnsIfNotAlready: true);
             }
-            return AnyOn(people, map);
+            return AnyOn(people, map) ? null : "error";
+        }
+
+        /// <summary>Cells between every attacker and everybody of a caravan that comes in.</summary>
+        private const int EntryDistance = 45;
+
+        /// <summary>The side for the next caravan of this record: half of them come in close to the fight, a third along a side, the rest on the far side. Settled by the threat and the caravan's number, so a load changes nothing.</summary>
+        internal static HelpSide Roll(HelpMap r) => TestSide ?? Rand.ValueSeeded(EntryRoll(r)) switch { < 1f / 2f => HelpSide.Near, < 5f / 6f => HelpSide.Side, _ => HelpSide.Far };
+
+        private static int EntryRoll(HelpMap r) => Gen.HashCombineInt(Gen.HashCombineInt(Camps.Salted(EntrySeed), r.threatId), r.entries);
+
+        private static List<Pawn> AttackersLeft(Map map, HelpMap r) => map.mapPawns.AllPawnsSpawned.Where(p => !p.Dead && !p.Downed && r.attackers.Contains(p.thingIDNumber)).ToList();
+
+        /// <summary>1: seen from the middle of the town this cell lies where the attackers came from; -1: on the other side.</summary>
+        private static float Towards(HelpMap r, IntVec3 x) => Vector3.Dot((x - r.rect.CenterCell).ToVector3().normalized, (r.pack - r.rect.CenterCell).ToVector3().normalized);
+
+        /// <summary>
+        /// The side this caravan comes in on, and a cell for each of them. Never near the attackers, wherever they stand by now. When the country (a river, a mountain) or the attackers leave no
+        /// place on the side rolled, the next farther one is taken, and for the far side the one beside it. Null: no side has room for all of them, and nobody goes in.
+        /// </summary>
+        private static List<IntVec3> EntryCells(HelpMap r, Map map, int people, out HelpSide side)
+        {
+            List<Pawn> attackers = AttackersLeft(map, r);
+            List<IntVec3> cells = null;
+            HelpSide rolled = Roll(r);
+            Rand.PushState(EntryRoll(r));
+            try
+            {
+                side = HelpSide.Near;
+                if (rolled == HelpSide.Near && NearCells(r, map, people, Clear, out cells)) return cells;
+                // From some edges there is no way into the town: one of them is taken when no other has room.
+                foreach (bool way in new[] { true, false })
+                    foreach (HelpSide on in rolled == HelpSide.Far ? new[] { HelpSide.Far, HelpSide.Side } : new[] { HelpSide.Side, HelpSide.Far })
+                    {
+                        side = on;
+                        if (CellFinder.TryFindRandomEdgeCellWith(x => (on == HelpSide.Far ? Towards(r, x) < 0f : Mathf.Abs(Towards(r, x)) < 0.5f) && Clear(x)
+                            && (!way || map.reachability.CanReachFactionBase(x, map.ParentFaction)) && (cells = Around(map, x, people, Clear)).Count == people, map, CellFinder.EdgeRoadChance_Neutral, out _)) return cells;
+                    }
+                return null;
+            }
+            finally
+            {
+                Rand.PopState();
+            }
+
+            bool Clear(IntVec3 x) => x.Standable(map) && !x.Fogged(map) && !x.GetTerrain(map).dangerous && !attackers.Exists(p => p.Position.InHorDistOf(x, EntryDistance));
+        }
+
+        /// <summary>So many cells that fit, the nearest to this one that hang together with it; fewer when there are no more.</summary>
+        private static List<IntVec3> Around(Map map, IntVec3 spot, int count, Predicate<IntVec3> fits)
+        {
+            var cells = new List<IntVec3>();
+            map.floodFiller.FloodFill(spot, x => x.GetDoor(map) == null && fits(x), x =>
+            {
+                cells.Add(x);
+                return cells.Count >= count;
+            });
+            return cells;
+        }
+
+        /// <summary>Places in the open on the attackers' half, off their own way to the town and as few steps from where they struck as their distance allows; some steps more are as good.</summary>
+        private static bool NearCells(HelpMap r, Map map, int people, Predicate<IntVec3> clear, out List<IntVec3> cells)
+        {
+            const int more = 20;
+            cells = null;
+            if (!map.reachability.CanReachMapEdge(r.pack, TraverseParms.For(TraverseMode.PassDoors))) return false; // who comes in must get out again
+            CellRect grounds = r.rect.ExpandedBy(3);
+            var spots = new List<IntVec3>();
+            int nearest = int.MaxValue;
+            map.floodFiller.FloodFill(r.pack, x => x.Walkable(map) && x.GetDoor(map) == null, (x, steps) =>
+            {
+                if (spots.Count > 0 && steps > nearest + more) return true;
+                if (Towards(r, x) is <= 0f or > 0.9f || !Open(x)) return false;
+                if (spots.Count == 0) nearest = steps;
+                spots.Add(x);
+                return false;
+            });
+            while (spots.TryRandomElement(out IntVec3 spot))
+            {
+                List<IntVec3> found = cells = Around(map, spot, people, Open);
+                if (found.Count == people) return true;
+                spots.RemoveAll(found.Contains); // a pocket too small for them
+            }
+            return false;
+
+            bool Open(IntVec3 x) => !grounds.Contains(x) && !x.Roofed(map) && clear(x);
         }
 
         // ---- The map in the middle of the fight ------------------------------------------------------------------
@@ -519,6 +622,7 @@ namespace LivingWorld
                 int count = Mathf.Min(Mathf.RoundToInt(r.defencePower * r.attack / r.defence / kind.combatPower), MaxAttackers);
                 if (count < MinAttackers) return "few attackers"; // never more than the fight has left
                 if (!PackSpot(r.rect, faction, map, out r.pack)) return "no way in";
+                if (TestPack is { } asked) (count, r.pack) = asked;
                 foreach (Pawn animal in AggressiveAnimalIncidentUtility.GenerateAnimals(kind, map.Tile, count * kind.combatPower, count))
                 {
                     GenSpawn.Spawn(animal, CellFinder.RandomClosewalkCellNear(r.pack, map, 6), map, Rot4.Random);
@@ -558,7 +662,8 @@ namespace LivingWorld
             foreach (Pawn former in Figures.FormersOf(map.Parent as Settlement))
             {
                 if (former.Downed || !former.DevelopmentalStage.Adult() || former.WorkTagIsDisabled(WorkTags.Violent)) continue;
-                int i = defenders.FindIndex(p => entering.lord != null && p.GetLord() == entering.lord && p.RaceProps.Humanlike && p.Faction.leader != p && Figures.Of(p) == null);
+                int i = defenders.FindIndex(p => entering.lord != null && p.GetLord() == entering.lord && p.RaceProps.Humanlike && p.Faction.leader != p && Figures.Of(p) == null
+                    && !RememberMeCompat.Returned(p));
                 if (i < 0) return;
                 Pawn stranger = defenders[i];
                 // Who went home with empty hands gets the weapon of the one they stand in for.
@@ -853,14 +958,61 @@ namespace LivingWorld
         /// <summary>The last hit that was let go, by whom and on what, and the one that does its harm right now: other mods make a second blow of a shot (of what armor holds back, for example), inside the shot's own harm.</summary>
         internal static (Thing hit, Thing by) pardoned, within;
 
+        /// <summary>The shot that is landing right now. Null at any other time.</summary>
+        internal static Projectile flying;
+
         /// <summary>
-        /// The town lets a stray shot go: one of the colony's people hit something of it with a shot or a shell that was meant for a recorded attacker (alive or not), or for nobody while one
+        /// One of the colony's people trains on this thing right now: nobody drafted them, and what they do about it is a pastime or work that takes shooting or melee skill. An attack the player
+        /// ordered is none, whatever the job calls itself, and a job that is neither pastime nor such work is none either.
+        /// </summary>
+        private static bool Trains(Pawn by, Thing on)
+        {
+            if (by.Drafted || by.InMentalState || by.CurJob is not { ability: null } job || !job.AnyTargetIs(on)) return false;
+            if (job.playerForced && (job.verbToUse != null || by.jobs.curDriver is JobDriver_AttackMelee or JobDriver_AttackStatic or JobDriver_CastVerbOnce or JobDriver_Ignite)) return false;
+            return job.def.joyKind != null || job.workGiverDef?.workType?.relevantSkills.Exists(s => s == SkillDefOf.Shooting || s == SkillDefOf.Melee) == true;
+        }
+
+        /// <summary>This building belongs to the town on whose map it stands, and the colony helps that town or is there in peace.</summary>
+        private static bool OfTown(Building b) => b.MapHeld is { Parent: Settlement { Faction: { IsPlayer: false } owner } } map && b.Faction == owner && !owner.HostileTo(Faction.OfPlayer)
+            && (Of(map)?.ownerId ?? owner.loadID) == owner.loadID;
+
+        /// <summary>A shot leaves the gun: whether it is training is settled here and stays with it (<see cref="LivingWorldComponent.lw_trainingShots"/>), whatever its shooter does when it lands. What a shot sets free as it lands is what the shot was.</summary>
+        internal static void Notify_Launched(Projectile shot, Thing by, LocalTargetInfo meant)
+        {
+            if (flying != null ? !Training(flying) : by is not Pawn { Faction.IsPlayer: true } shooter || meant.Thing is not Building on || !OfTown(on) || !Trains(shooter, on)) return;
+            if (LivingWorldComponent.Instance is { } comp && !Training(shot)) (comp.lw_trainingShots ??= new List<int>()).Add(shot.thingIDNumber);
+        }
+
+        private static bool Training(Projectile shot) => LivingWorldComponent.Instance?.lw_trainingShots?.Contains(shot.thingIDNumber) == true;
+
+        /// <summary>The training shot has landed.</summary>
+        internal static void Notify_Landed(Projectile shot)
+        {
+            if (LivingWorldComponent.Instance is not { lw_trainingShots: { } shots } comp || !shots.Remove(shot.thingIDNumber)) return;
+            if (shots.Count == 0) comp.lw_trainingShots = null;
+        }
+
+        /// <summary>Before a save: shots that are no longer in the air (their map was closed) are forgotten.</summary>
+        internal static void DropLostShots(LivingWorldComponent comp)
+        {
+            if (comp.lw_trainingShots == null) return;
+            var flies = new HashSet<int>(Find.Maps.SelectMany(m => m.listerThings.ThingsInGroup(ThingRequestGroup.Projectile)).Select(t => t.thingIDNumber));
+            comp.lw_trainingShots.RemoveAll(x => !flies.Contains(x));
+            if (comp.lw_trainingShots.Count == 0) comp.lw_trainingShots = null;
+        }
+
+        /// <summary>
+        /// Training on a building of a town is no harm, on a help map and on a visit in peace alike, and uses nothing up: a shot that was training when it left the gun, also where it strikes
+        /// something beside its target, and a blow of somebody who trains (<see cref="Trains"/>). An explosion is never training. And the town lets a stray shot go: one of the colony's people hit something of it with a shot or a shell that was meant for a recorded attacker (alive or not), or for nobody while one
         /// stood close by; one that the same explosion has just struck down counts. Only so much goodwill is let go on one visit: a shot only when its whole price still fits, an explosion with all it hits as one accident while anything is left.
         /// A blow that comes out of a shot already let go goes with it: the price of the shot was counted before any armor. Everything else keeps the game's price.
         /// </summary>
         internal static bool Forgives(Faction faction, DamageInfo dinfo)
         {
-            if (struck is not { } hit || Of(hit.MapHeld) is not { } r || r.ownerId != faction.loadID || dinfo.Instigator is not Pawn { Faction.IsPlayer: true } by) return false;
+            if (struck is not { } hit || dinfo.Instigator is not Pawn { Faction.IsPlayer: true } by) return false;
+            if (hit is Building building && building.Faction == faction && blast.shell == null && OfTown(building)
+                && (flying != null ? Training(flying) : !dinfo.Def.isRanged && !dinfo.Def.isExplosive && Trains(by, building))) return true;
+            if (Of(hit.MapHeld) is not { } r || r.ownerId != faction.loadID) return false;
             if (within.hit == hit && within.by == by) return true;
             if (!(dinfo.Def.isRanged || dinfo.Def.isExplosive)) return false;
             if (dinfo.IntendedTarget is { } meant)
@@ -996,8 +1148,11 @@ namespace LivingWorld
         {
             entering = null;
             TestPlacing = null;
+            TestSide = null;
+            TestPack = null;
             HarmAt = default;
             struck = null;
+            flying = null;
             blast = default;
             pardoned = within = default;
             lying = null;
@@ -1008,6 +1163,7 @@ namespace LivingWorld
         {
             comp.lw_helpMaps = null;
             comp.lw_threatCredits = null;
+            comp.lw_trainingShots = null;
             ResetStatics();
         }
 
@@ -1186,7 +1342,7 @@ namespace LivingWorld
         public static void Prefix(Thing __0, out Thing __state)
         {
             __state = HelpMaps.struck;
-            HelpMaps.struck = HelpMaps.AnyOpen ? __0 : null;
+            HelpMaps.struck = HelpMaps.AnyOpen || __0 is Building { MapHeld: { Parent: Settlement { Faction: { IsPlayer: false } } } } ? __0 : null;
         }
 
         public static void Finalizer(Thing __state) => HelpMaps.struck = __state;
@@ -1199,10 +1355,40 @@ namespace LivingWorld
         public static void Prefix(Explosion explosion, List<Thing> damagedThings, out (Explosion, List<Thing>) __state)
         {
             __state = HelpMaps.blast;
-            HelpMaps.blast = HelpMaps.AnyOpen ? (explosion, damagedThings) : default;
+            HelpMaps.blast = (explosion, damagedThings);
         }
 
         public static void Finalizer((Explosion, List<Thing>) __state) => HelpMaps.blast = __state;
+    }
+
+    /// <summary>What a shot was when it left the gun (<see cref="HelpMaps.Notify_Launched"/>).</summary>
+    [HarmonyPatch(typeof(Projectile), nameof(Projectile.Launch), typeof(Thing), typeof(Vector3), typeof(LocalTargetInfo), typeof(LocalTargetInfo), typeof(ProjectileHitFlags), typeof(bool), typeof(Thing), typeof(ThingDef))]
+    public static class Patch_Projectile_Launch_Help
+    {
+        public static void Postfix(Projectile __instance, Thing launcher, LocalTargetInfo intendedTarget) => HelpMaps.Notify_Launched(__instance, launcher, intendedTarget);
+    }
+
+    /// <summary>The shot whose harm is being done: every shot lands in its own tick, a beam as it is launched.</summary>
+    [HarmonyPatch]
+    public static class Patch_Projectile_Lands_Help
+    {
+        public static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.Method(typeof(Projectile), "TickInterval"),
+            AccessTools.Method(typeof(Bullet), "Impact"),
+        ];
+
+        public static void Prefix(Projectile __instance, out Projectile __state)
+        {
+            __state = HelpMaps.flying;
+            HelpMaps.flying = __instance;
+        }
+
+        public static void Finalizer(Projectile __instance, Projectile __state)
+        {
+            HelpMaps.flying = __state;
+            if (__instance.Destroyed && __state != __instance) HelpMaps.Notify_Landed(__instance);
+        }
     }
 
     /// <summary>The game lets a shot go that was meant for an enemy of both; on a help map a few more (<see cref="HelpMaps.Forgives"/>).</summary>

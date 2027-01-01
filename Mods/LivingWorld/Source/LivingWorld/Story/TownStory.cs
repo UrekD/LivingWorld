@@ -87,6 +87,16 @@ internal sealed class TownStory
         }
         if (layer.IsRootSurface) story.AddLegends(comp, names);
         if (story.Ruin && story.events.Count == 0) return null;
+        // A town within reach knows of the end of your colony (Story/ColonyEnds.cs): from the kept record, so the chronicle's entry at the colony's tile is not needed.
+        foreach (ColonyEnd end in ColonyEnds.Near(comp, tile))
+        {
+            long ticks = LegendsExport.SimToAbs(end.ticks);
+            story.events.Add(new TownEvent
+            {
+                ticks = ticks, year = GenDate.Year(ticks, story.longLat.x), defName = "LW_ColonyFell", text = ColonyEnds.Text(end),
+                factionA = Faction.OfPlayerSilentFail?.loadID ?? -1, factionB = end.byFactionId, player = true, chronicled = true,
+            });
+        }
         story.events = story.events.OrderBy(e => e.ticks).ToList();
         List<string> called = names.OrderByDescending(n => n.ticks).Select(n => n.name).Distinct().Reverse().ToList();
         string label = story.town?.Label;
@@ -118,17 +128,22 @@ internal sealed class TownStory
                     : e.defName is "LW_Rebellion" or "LW_FactionRestored" or "LW_NewPeopleArrive"))) continue;
             string unknown = "LW_Profile_Unknown".Translate().Resolve();
             string place = !r.place.NullOrEmpty() ? r.place : names.Count > 0 ? names[^1].name : "LW_TownStory_Nameless".Translate().Resolve();
+            bool home = ruin && LegendRecords.IsHome(r);
             events.Add(new TownEvent
             {
                 ticks = ticks, year = r.year, factionA = ruin ? r.factionB : r.factionA, factionB = ruin ? r.factionA : r.factionB,
-                razedBy = ruin ? r.nameB : null,
+                razedBy = ruin ? r.nameB : null, player = home,
                 defName = r.Silent ? "LW_TownSilent" : ruin ? "LW_SettlementRazed" : arrival ? "LW_NewPeopleArrive" : "LW_Rebellion",
-                text = r.Silent ? "LW_Silent_Place".Translate(place.Named("TOWN")).Resolve() : ruin
+                text = r.Silent ? "LW_Silent_Place".Translate(place.Named("TOWN")).Resolve() : home ? HomeFell(r, place, r.nameB ?? unknown) : ruin
                     ? LWChronicleDefOf.LW_SettlementRazed.text.Formatted((r.nameB ?? unknown).Named("ATTACKER"), place.Named("SETTLEMENT"), (r.nameA ?? unknown).Named("DEFENDER")).Resolve()
                     : (arrival ? "LW_TownStory_Arrived" : "LW_TownStory_Rose").Translate(r.nameA ?? unknown).Resolve(),
             });
         }
     }
+
+    /// <summary>The end of the player's own home without its year: the page puts the year before every line.</summary>
+    private static string HomeFell(LegendRecord r, string place, string by) =>
+        (r.detail == nameof(FallCause.Abandoned) ? "LW_TownStory_HomeLeft" : "LW_TownStory_HomeRazed").Translate(place.Named("PLACE"), by.Named("BY")).Resolve();
 
     private bool Recent(long ticks) => SimClock.TicksAbs - ticks < GenDate.TicksPerYear;
 

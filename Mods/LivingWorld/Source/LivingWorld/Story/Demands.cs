@@ -19,6 +19,8 @@ namespace LivingWorld
         public bool done;
         /// <summary>The colony gave its word at an audience and was thanked for it: that goodwill goes again when the time runs out.</summary>
         public bool promised;
+        /// <summary>Done while the colony had no home to send the silver to: the asker owes the reward until there is one.</summary>
+        public bool unpaid;
 
         public void ExposeData()
         {
@@ -30,6 +32,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref deadlineTicks, "deadline");
             Scribe_Values.Look(ref done, "done");
             Scribe_Values.Look(ref promised, "promised");
+            Scribe_Values.Look(ref unpaid, "unpaid");
         }
     }
 
@@ -62,10 +65,16 @@ namespace LivingWorld
                         MessageLines.Send("LW_WarRequestBroken".Translate(asker.Name, r.targetName, before - asker.PlayerGoodwill), MessageTypeDefOf.NegativeEvent);
                     else MessageLines.Send("LW_WarRequestExpired".Translate(asker.Name, r.targetName), MessageTypeDefOf.NeutralEvent);
                 }
-            comp.warRequests.RemoveAll(r => r.done || now > r.deadlineTicks);
+            comp.warRequests.RemoveAll(r => !r.unpaid && (r.done || now > r.deadlineTicks));
             WithdrawTribute(onlyUnbacked: true);
             Map home = Neighbourhood.Home;
             if (home == null) return;
+            foreach (WarRequest r in comp.warRequests.ToArray())
+                if (r.unpaid)
+                {
+                    r.unpaid = false;
+                    if (comp.FactionById(r.askerId) is Faction asker && !asker.defeated) Reward(comp, r, asker, home);
+                }
             if (comp.warRequests.Count == 0 && now - comp.lastWarRequestTick > GenDate.TicksPerDay * 15 && Rand.Chance(0.15f)) TryWarRequest(comp, home, now);
             if (TributeDue(comp, now) && Rand.Chance(0.06f)) TryTributeDemand(comp, home, now);
         }
@@ -148,15 +157,21 @@ namespace LivingWorld
                 Faction asker = comp.FactionById(r.askerId);
                 Map home = Neighbourhood.Home;
                 // Taken by someone else meanwhile (perhaps the asker itself): no reward for that.
-                if (asker == null || asker.defeated || home == null || victim == null || victim == asker ||
+                if (asker == null || asker.defeated || victim == null || victim == asker ||
                     Find.TickManager.TicksGame > r.deadlineTicks || (r.enemyId >= 0 && victim.loadID != r.enemyId)) continue;
-                asker.TryAffectGoodwillWith(Faction.OfPlayer, 25, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
-                Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
-                silver.stackCount = r.reward;
-                Commissions.DropPay(new List<Thing> { silver }, DropCellFinder.TradeDropSpot(home), home, asker);
-                ChronicleEventDef def = LWChronicleDefOf.LW_WarRequestDone;
-                comp.chronicle.Record(def, def.text.Formatted(r.targetName.Named("TARGET"), asker.Name.Named("ASKER"), r.reward.Named("REWARD")).Resolve(), Faction.OfPlayer, asker);
+                if (home == null) r.unpaid = true;
+                else Reward(comp, r, asker, home);
             }
+        }
+
+        private static void Reward(LivingWorldComponent comp, WarRequest r, Faction asker, Map home)
+        {
+            asker.TryAffectGoodwillWith(Faction.OfPlayer, 25, reason: LWHistoryDefOf.LW_FoughtOurEnemies);
+            Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+            silver.stackCount = r.reward;
+            Commissions.DropPay(new List<Thing> { silver }, DropCellFinder.TradeDropSpot(home), home, asker);
+            ChronicleEventDef def = LWChronicleDefOf.LW_WarRequestDone;
+            comp.chronicle.Record(def, def.text.Formatted(r.targetName.Named("TARGET"), asker.Name.Named("ASKER"), r.reward.Named("REWARD")).Resolve(), Faction.OfPlayer, asker);
         }
 
         /// <summary>A request to destroy the target town for the asker (a ruler's audience, …); paid on success.</summary>

@@ -160,7 +160,7 @@ namespace LivingWorld
             comp.rebellions++;
             comp.lastRebellionTick = SimClock.Now;
             // The claimant of a deposed house leads the breakaway (a freshly made leader nobody knows: safe to name).
-            if (claimantHouse != null && rebels.leader?.Name is NameTriple nt && nt.IsValid)
+            if (claimantHouse != null && rebels.leader?.Name is NameTriple nt && nt.IsValid && !RememberMeCompat.Returned(rebels.leader))
                 rebels.leader.Name = new NameTriple(nt.First, nt.Nick == nt.Last ? claimantHouse : nt.Nick == nt.First ? null : nt.Nick, claimantHouse);
             Rulers.InitNewFaction(comp, rebels);
             if (claimantHouse != null && comp.StateFor(rebels) is FactionState rfs && rfs.house == claimantHouse) rfs.houseGenerations = claimantGenerations + 1;
@@ -182,8 +182,8 @@ namespace LivingWorld
             ChronicleEntry e = comp.chronicle.Record(def2, risen, rebels, parent, town);
             if (fallen != null) DeepTotals.Restored++;
             LegendRecords.Add(comp, LegendKind.Rise, rebels, fallen ?? parent, town.Tile.tileId, townName, fallen != null ? "restored" : "split", causeId: fallen != null ? LegendRecords.FallOf(comp, fallen.loadID) : -1);
-            // Born enemies keep their hostility without a war record outside the inert compatibility path.
-            War w = !Tuning.Inert && Diplomacy.BornEnemy(rebels, parent)
+            // Born enemies keep their hostility without a war record outside the inert compatibility path. An occupier that lost its last town is no enemy any more.
+            War w = !Tuning.Inert && (parent.defeated || Diplomacy.BornEnemy(rebels, parent))
                 ? null
                 : Diplomacy.StartWar(comp, rebels, parent, cause ?? "LW_WarCause_Rebellion".Translate().Resolve(), ancient: false, announce: false);
             if (w != null) w.chronicleId = e.id;

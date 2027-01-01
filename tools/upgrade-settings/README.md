@@ -28,3 +28,5 @@ The v0.20.0 fixture fits the settings class of 0.20.0-rc1 (there is no v0.20.0 y
 `showVisitorRecalls` switched off (its default became on). `worldDanger` is absent for the reason given for v0.19.0; `historyYears` 30 and `banditCampFrequency` 1 are defaults there, so they
 are absent too. Without `frontierByDefault` the Frontier expeditions count as switched on by the player. Its package must be built from 0.20.0-rc1 (215996b3), or from the release 0.20.0 once it
 exists, never from a branch with town threats: that one's saves have the clock already. The script reads a `-rcN` version as its release. When 0.20.0 ships with another setting, bring this file up to date.
+
+The v0.21.0 fixture has the keys of v0.20.0 and `townThreatFrequency` at 2× (a player choice); `townThreats` stays at its default (absent), so attacks on towns go on in the new build.

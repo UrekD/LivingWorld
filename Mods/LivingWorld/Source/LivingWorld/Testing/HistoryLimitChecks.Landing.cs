@@ -75,6 +75,14 @@ internal static partial class HistoryLimitChecks
         foreach ((int from, int to, int named) in new[] { (0, 0, 0), (0, 1, 1), (0, 4, 2), (3, 4, 3), (0, 5, 5) })
             Expect(WorldHistory.ReplayHeadline(list, from, to) == named,
                 $"the step over events {from} to {to} names event {WorldHistory.ReplayHeadline(list, from, to)}, expected {named}");
+        // The last step ends the history, also over a capture as weighty that has a place.
+        var closing = new List<ChronicleEntry> { Entry(LWChronicleDefOf.LW_StoryBegins.importance, true), Entry(LWChronicleDefOf.LW_StoryBegins.importance, true),
+            Entry(ChronicleImportance.Major, true), new() { def = LWChronicleDefOf.LW_StoryBegins, tile = PlanetTile.Invalid } };
+        for (int perStep = 1; perStep <= 3; perStep++)
+        {
+            int from = (closing.Count - 2) / perStep * perStep + 1, named = WorldHistory.ReplayHeadline(closing, from, closing.Count - 1);
+            Expect(named == closing.Count - 1, $"the last step of {perStep} events names event {named}, not the end of the history");
+        }
     }
 
     // An event is shown with the picture published after it: a founding with its town, while the opening picture lacks it.
@@ -176,7 +184,7 @@ internal static partial class HistoryLimitChecks
     }
 
     /// <summary>Runs the body over a component without a past of its own, on the site page's clock; everything is put back.</summary>
-    private static void WithOwnPast(Action<LivingWorldComponent> body)
+    internal static void WithOwnPast(Action<LivingWorldComponent> body)
     {
         LivingWorldComponent comp = LivingWorldComponent.Instance;
         if (comp == null) { Expect(false, "the landing cases: no component"); return; }

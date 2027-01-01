@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -122,6 +123,7 @@ namespace LivingWorld
                     if (ColonyDeal(comp, w)) continue;
                     w.endTicks = SimClock.Now;
                     w.ended = true;
+                    Sides.CallOffRaid(comp, w);
                 }
                 else if (!a.HostileTo(b)) EndWar(w, "LW_WarEnd_Relations".Translate().Resolve());
             }
@@ -286,6 +288,12 @@ namespace LivingWorld
             ApplyDrift(a, b, drift * pace);
             gw = a.GoodwillWith(b);
             FactionRelationKind after = a.RelationKindWith(b);
+            if (!Tuning.Inert && war != null && before == FactionRelationKind.Hostile && after != FactionRelationKind.Hostile)
+            {
+                // Closed at once, not by tomorrow's reconciliation: a war declared in between would be a second record of the same pair.
+                EndWar(war, "LW_WarEnd_Relations".Translate().Resolve());
+                war = null;
+            }
             if (after != before)
             {
                 // Relations crossed a threshold by themselves: friendship became alliance, tension became war.
@@ -317,6 +325,22 @@ namespace LivingWorld
             if (borders && Territory.SharedBorder(x.faction, y.faction) > 0) return -0.4f;
             float near = NearestDistance(x, y);
             return near < 6f ? (borders ? -0.25f : -0.4f) : near < 12f ? -0.15f : 0f;
+        }
+
+        /// <summary>The parts of a goodwill point the pairs have gathered so far. Without them every load would take up to a point from each pair.</summary>
+        internal static void ExposeCarry()
+        {
+            if (Scribe.mode != LoadSaveMode.Saving && Scribe.mode != LoadSaveMode.LoadingVars) return;
+            Dictionary<long, float> carries = null;
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                carries = driftCarry.Where(c => Mathf.Abs(c.Value) >= 0.01f).ToDictionary(c => c.Key, c => c.Value);
+                if (carries.Count == 0) return;
+            }
+            Scribe_Collections.Look(ref carries, "lw_driftCarry", LookMode.Value, LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.LoadingVars || carries == null) return;
+            foreach ((long pair, float carry) in carries)
+                if (!float.IsNaN(carry)) driftCarry[pair] = Mathf.Clamp(carry, -1f, 1f);
         }
 
         internal static void ApplyDrift(Faction a, Faction b, float amount)
@@ -527,6 +551,9 @@ namespace LivingWorld
             return chance;
         }
 
+        /// <summary>A grudge above this is a cause of war; a smaller one is not named as a reason (also by <see cref="ExplainWar"/>).</summary>
+        internal const float GrudgeCauseMin = 20f;
+
         /// <summary>Why <paramref name="agg"/> goes to war with <paramref name="def"/> (a noun phrase); <paramref name="reclaim"/> when it is the return of towns. Pure.</summary>
         internal static string CauseFor(LivingWorldComponent comp, FactionState agg, FactionState def, out bool reclaim)
         {
@@ -537,7 +564,7 @@ namespace LivingWorld
                 reclaim = true;
                 return Claims.CauseLabel(agg.faction, def.faction);
             }
-            return GrudgeAgainst(agg, def.faction) > 20f ? GrudgeCause(agg, def.faction)
+            return GrudgeAgainst(agg, def.faction) > GrudgeCauseMin ? GrudgeCause(agg, def.faction)
                 : agg.TraitFactor(t => t.expansion) > 1.2f ? "LW_WarCause_Land".Translate().Resolve()
                 : Territory.Ready && Territory.SharedBorder(agg.faction, def.faction) == 0 ? "LW_WarCause_Escalation".Translate().Resolve()
                 : "LW_WarCause_Border".Translate().Resolve();
@@ -552,6 +579,17 @@ namespace LivingWorld
             string why = agg.grievances.Find(g => g.otherFactionId == def.loadID)?.reason;
             if (IsThirdPersonReason(why)) return "LW_WarCause_GrudgeBecause".Translate(def.Name, why).Resolve();
             return "LW_WarCause_Grudge".Translate(def.Name).Resolve();
+        }
+
+        /// <summary>A grudge as the cause inside a sentence that names its enemy already ("declared war on X (...)"): without the name. Any other cause as it is.</summary>
+        internal static string ToldCause(string cause, string enemy)
+        {
+            if (cause.NullOrEmpty()) return cause;
+            if (cause == "LW_WarCause_Grudge".Translate(enemy).Resolve()) return "LW_WarCause_GrudgeTold".Translate().Resolve();
+            string template = "LW_WarCause_GrudgeBecause".Translate(enemy, "\u0001").Resolve();
+            if (!FitsTemplate(cause, template)) return cause;
+            string why = cause.Substring(template.IndexOf("\u0001", System.StringComparison.Ordinal), cause.Length - template.Length + 1);
+            return "LW_WarCause_GrudgeBecauseTold".Translate(why).Resolve();
         }
 
         /// <summary>The reason is a plunder: read as the translation of <c>LW_Grudge_Plundered</c> around its town. Pure;
@@ -589,10 +627,13 @@ namespace LivingWorld
         {
             if (BornEnemy(aggressor, target)) return null;
             if (!comp.HasIds(2 + idsForCaller)) return null;
+            // The Why? of the declaration: read before the goodwill changes, written after the roll that brought us here (Story/Why.cs). Reads only, no draw.
+            WhyDraft why = ExplainWar(comp, aggressor, target, causeKind);
             aggressor.TryAffectGoodwillWith(target, aggressor.GoodwillToMakeHostile(target), canSendMessage: false, canSendHostilityLetter: false);
             if (!aggressor.HostileTo(target)) return null; // vanilla refused (quest lock, defeated, …)
             War w = StartWar(comp, aggressor, target, cause, ancient: false, announce: true);
             w.causeKind = causeKind;
+            why.Commit(comp.chronicle.Get(w.chronicleId));
             AddGrudge(comp.StateFor(target), aggressor, 30f, "LW_Grudge_DeclaredWar".Translate().Resolve());
             // Allies of the attacked keep their word, depending on their honour.
             foreach (FactionState ally in comp.factionStates)
@@ -602,16 +643,41 @@ namespace LivingWorld
                 if (BornEnemy(ally.faction, aggressor)) continue;
                 if (!comp.HasIds(2 + idsForCaller)) break;
                 if (!Rand.Chance(0.5f * ally.TraitFactor(t => t.treatyKeeping))) continue;
+                int allyGoodwill = ally.faction.GoodwillWith(aggressor); // for the Why?, before it changes
                 ally.faction.TryAffectGoodwillWith(aggressor, ally.faction.GoodwillToMakeHostile(aggressor), canSendMessage: false, canSendHostilityLetter: false);
                 if (!ally.faction.HostileTo(aggressor)) continue;
                 War jw = StartWar(comp, ally.faction, aggressor, "LW_WarCause_Alliance".Translate(target.Name).Resolve(), ancient: false, announce: false);
                 jw.causeKind = WarCauseKind.Alliance;
                 ChronicleEventDef jd = LWChronicleDefOf.LW_JoinedWar;
-                comp.chronicle.Record(jd, jd.text.Formatted(ally.faction.Name.Named("ALLY"), target.Name.Named("FRIEND"), aggressor.Name.Named("ENEMY")).Resolve(),
+                ChronicleEntry joined = comp.chronicle.Record(jd, jd.text.Formatted(ally.faction.Name.Named("ALLY"), target.Name.Named("FRIEND"), aggressor.Name.Named("ENEMY")).Resolve(),
                     ally.faction, aggressor, causeId: w?.chronicleId ?? -1);
+                Why.Begin().Add(WhyKind.Alliance, target.loadID).Add(WhyKind.Goodwill, aggressor.loadID, v: allyGoodwill).Commit(joined);
                 jw.chronicleId = w?.chronicleId ?? -1;
             }
             return w;
+        }
+
+        /// <summary>
+        /// The facts of a declaration, in order of weight: the colony's call, the ruler's vow, the claim, the grudge with its written reason,
+        /// the strength ratio, the goodwill. Pure reads of the states as they stand before the declaration; the facts that do not apply are left out
+        /// (a fact that is missing reads as "not recorded", never as a reason made up afterwards).
+        /// </summary>
+        internal static WhyDraft ExplainWar(LivingWorldComponent comp, Faction aggressor, Faction target, WarCauseKind causeKind)
+        {
+            WhyDraft why = Why.Begin();
+            if (causeKind == WarCauseKind.PlayerCall) why.Add(WhyKind.Call, Faction.OfPlayer.loadID);
+            FactionState agg = comp.ExistingStateFor(aggressor), def = comp.ExistingStateFor(target);
+            if (agg != null)
+            {
+                if (agg.GoalAgainst(target)) why.Add(WhyKind.Vow, target.loadID, agg.goalSince, (byte)agg.goal, Rulers.DisplayName(aggressor.leader));
+                int claimed = Claims.CountNow(comp, aggressor, target);
+                if (claimed > 0) why.Add(WhyKind.Claim, target.loadID, v: claimed);
+                Grievance grudge = agg.grievances.Find(g => g.otherFactionId == target.loadID);
+                if (grudge != null && grudge.amount > GrudgeCauseMin) why.Add(WhyKind.Grudge, target.loadID, grudge.sinceTicks, grudge.amount, grudge.reason);
+                if (def != null) why.Add(WhyKind.Strength, target.loadID, v: (agg.strength + 1f) / (def.strength + 1f));
+            }
+            why.Add(WhyKind.Goodwill, target.loadID, v: aggressor.GoodwillWith(target));
+            return why;
         }
 
         public static War StartWar(LivingWorldComponent comp, Faction a, Faction b, string cause, bool ancient, bool announce, bool neutral = false)
@@ -630,12 +696,13 @@ namespace LivingWorld
                 ancient = ancient,
             };
             comp.wars.Add(w);
+            if (!SimClock.InHistory) WorldOverlay.Notify_WarsChanged();
             if (!ancient) HistoryTotals.WarsStarted++;
             if (announce)
             {
                 // A start that names no aggressor (reconciliation, drifting relations) is recorded without a declarer.
                 ChronicleEventDef def = neutral ? LWChronicleDefOf.LW_WarBegan : LWChronicleDefOf.LW_WarDeclared;
-                w.chronicleId = comp.chronicle.Record(def, def.text.Formatted(a.Name.Named("A"), b.Name.Named("B"), cause.Named("CAUSE")).Resolve(), a, b).id;
+                w.chronicleId = comp.chronicle.Record(def, def.text.Formatted(a.Name.Named("A"), b.Name.Named("B"), ToldCause(cause, b.Name).Named("CAUSE")).Resolve(), a, b).id;
             }
             Tributaries.Notify_WarStarted(comp, w); // a held town's war is the colony's to answer for
             return w;
@@ -716,7 +783,9 @@ namespace LivingWorld
             if (!w.Active) return;
             w.endTicks = SimClock.Now;
             w.ended = true;
+            if (!SimClock.InHistory) WorldOverlay.Notify_WarsChanged();
             LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Sides.CallOffRaid(comp, w);
             // A milestone war (a town changed hands, or it ran for years) stays in the legends when its chronicle entries are pruned.
             if (!w.ancient && !Tuning.Inert && comp != null)
             {

@@ -606,7 +606,6 @@ namespace LivingWorld.Testing
             int priorCheck = c.roadState.lastCheckTick;
             var drawing = new[] { "<Version>k__BackingField", "redrawPending", "redrawUrgent" }
                 .Select(name => AccessTools.Field(typeof(Roads), name)).ToDictionary(field => field, field => field.GetValue(null));
-            int letters = Find.LetterStack?.LettersListForReading?.Count ?? -1;
             try
             {
             using (var rig = new Rig())
@@ -667,6 +666,8 @@ namespace LivingWorld.Testing
                         "the mid-job stretch rendered no link row before the reload");
                     ChkU(bad, "RI4", before != null && before.Contains(working),
                         $"the stone order over the dirt link does not read as crew working before the reload (row: {before ?? "null"})");
+                    // Only the reload is judged: the game itself may write while the fixture's colonist is made (a funeral of their ideoligion).
+                    int letters = Find.LetterStack?.LettersListForReading?.Count ?? -1;
                     RoadState loaded = ReloadRoadState(st);
                     ChkU(bad, "RI4", !ReferenceEquals(loaded, st), "the reload returned the same instance (nothing was actually reloaded)");
                     c.roadState = loaded;
@@ -1302,12 +1303,49 @@ namespace LivingWorld.Testing
                 string afterExternal = WITab_LocalTraces.RoadUpkeepLine(c, a0, a1);
                 ChkU(bad, "RI9", afterExternal != null && !afterExternal.Contains(waiting) && !afterExternal.Contains(working),
                     $"a job whose order another builder completed still reads as crew activity during the wait (row: {afterExternal ?? "null"})");
+                PaidOnceUp(car, comp, a0, a1, bad);
             }
             finally
             {
                 comp.TestHold = false;
                 st.Drop(wear);
                 Roads.RestoreLink(a0, a1, priorLink);
+            }
+        }
+
+        /// <summary>The stone comes while the only builder is down: the order stays, the caravan's line says that no one can work (not that it waits for
+        /// blocks it has), and the link is paid and laid once they are up.</summary>
+        private static void PaidOnceUp(Caravan car, CompRoadBuilder comp, int a0, int a1, List<string> bad)
+        {
+            Roads.RestoreLink(a0, a1, LWRoadDefOf.DirtRoad); // the order needs the segment again
+            int blocks = Tuning.T.roadStoneBlocksPerEdge;
+            string Waiting() => "LW_Roads_InspectWaiting".Translate(blocks).Resolve();
+            string line = comp.CompInspectStringExtra();
+            ChkU(bad, "RI9", line != null && line.Contains(Waiting()), $"a caravan short of blocks does not say so ({line ?? "null"})");
+            Pawn builder = car.PawnsListForReading[0];
+            Give(builder, ThingDefOf.BlocksGranite, blocks - CompRoadBuilder.StoneBlocksOwned(car));
+            var health = AccessTools.FieldRefAccess<Pawn_HealthTracker, PawnHealthState>("healthState");
+            long clock = Find.TickManager.TicksGame;
+            try
+            {
+                for (int step = 1; step <= 8 && car.NightResting; step++) Find.TickManager.DebugSetTicksGame((int)(clock + step * GenDate.TicksPerDay / 8));
+                health(builder.health) = PawnHealthState.Down;
+                comp.TestHold = false;
+                comp.CompTickInterval(GenDate.TicksPerHour);
+                line = comp.CompInspectStringExtra();
+                ChkU(bad, "RI9", comp.Phase == RoadPhase.WaitingForMaterials && CompRoadBuilder.StoneBlocksOwned(car) == blocks,
+                    $"with the only builder down the order did not stay with its blocks ({comp.Phase}, {CompRoadBuilder.StoneBlocksOwned(car)} blocks)");
+                ChkU(bad, "RI9", line != null && line.Contains("LW_Roads_InspectNoWorkers".Translate().Resolve()) && !line.Contains(Waiting()),
+                    $"with the blocks there and the only builder down the caravan's line does not say that no one can work ({line ?? "null"})");
+                health(builder.health) = PawnHealthState.Mobile;
+                comp.CompTickInterval(GenDate.TicksPerHour);
+                ChkU(bad, "RI9", CompRoadBuilder.StoneBlocksOwned(car) == 0 && Roads.RoadBetween(a0, a1) == LWRoadDefOf.StoneRoad && comp.Phase != RoadPhase.WaitingForMaterials,
+                    $"the link was not paid once the builder was up ({comp.Phase}, {CompRoadBuilder.StoneBlocksOwned(car)} blocks, {Roads.RoadBetween(a0, a1)?.defName ?? "no road"})");
+            }
+            finally
+            {
+                health(builder.health) = PawnHealthState.Mobile;
+                Find.TickManager.DebugSetTicksGame((int)clock);
             }
         }
 

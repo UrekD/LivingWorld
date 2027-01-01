@@ -125,7 +125,7 @@ namespace LivingWorld
             text += "\n\n" + "LW_Threat_Times".Translate(OpenMatters.Left(r.fightTick - r.startTick).Named("WARNING"), OpenMatters.Left(r.endTick - r.fightTick).Named("FIGHT")).Resolve()
                 + "\n\n" + "LW_Threat_Stake".Translate().Resolve();
             if (Offer(r, town, Find.TickManager.TicksGame, brief: false) is { } offer) text += "\n\n" + offer;
-            if (LivingWorldMod.Settings.marketPrices) text += "\n\n" + "LW_Threat_SellFood".Translate().Resolve();
+            if (LivingWorldMod.Settings.marketPrices && !Sides.ShutTo(town.Faction)) text += "\n\n" + "LW_Threat_SellFood".Translate().Resolve();
             return (Headline(r, town), text + "\n\n" + "LW_Threat_Where".Translate(town.Label.Named("TOWN")).Resolve());
         }
 
@@ -155,7 +155,7 @@ namespace LivingWorld
             string text = ((won ? "LW_Threat_Won" : "LW_Threat_Lost") + (losses == null ? "" : "_Cost")).Translate(town.Settlement.Label.Named("TOWN"), Attackers(r).Named("ATTACKERS"),
                 (losses ?? "").Named("LOSSES")).Resolve();
             if (won) return text;
-            if (r.LostFood > 0f)
+            if (r.LostFood > 0f && !Sides.ShutTo(town.Settlement.Faction))
             {
                 CommodityDef food = LWDefOf.LW_Food;
                 float factor = MarketTrade.PlayerFactorAt(town, food, playerBuys: false);

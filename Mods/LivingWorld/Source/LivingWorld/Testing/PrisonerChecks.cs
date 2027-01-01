@@ -4,6 +4,7 @@ using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
+using UnityEngine;
 using Verse;
 using Verse.AI.Group;
 
@@ -502,9 +503,15 @@ namespace LivingWorld.Testing
             if (offer == null) problems.Add($"no ransom offer (letters {letters} -> {Find.LetterStack.LettersListForReading.Count}, offers {Prisoners.StatOffers})");
             else
             {
+                CompSettlementLife ransomedHome = (LivingWorldComponent.WorldObjectById(Prisoners.RecordOf(ransomed)?.homeId ?? -1) as Settlement)?.GetComponent<CompSettlementLife>();
+                float garrisonBefore = ransomedHome?.garrison ?? 0f;
                 offer.Choices.First().action();
                 Log.Message($"[LivingWorld:test] prisoners: ransom {offer.amount} for {ransomed.LabelShort}: silver {silverBefore}->{Demands.ColonySilver(map)}, prisoner={ransomed.IsPrisonerOfColony} spawned={ransomed.Spawned}");
-                if (Demands.ColonySilver(map) != silverBefore + offer.amount || ransomed.IsPrisonerOfColony || ransomed.Spawned) problems.Add("ransom: silver or release wrong");
+                if (Demands.ColonySilver(map) != silverBefore + offer.amount || Prisoners.RecordOf(ransomed) != null || ransomed.Spawned && !ransomed.guest.Released) problems.Add("ransom: silver or release wrong");
+                // They walk home (Story/Homeward.cs): the garrison grows when they arrive, and the walk is over before the hostage checks read garrisons.
+                bool walked = HomewardChecks.Walk(ransomed);
+                if (ransomed.Spawned || ransomed.IsPrisonerOfColony) problems.Add("ransom: still in custody after the walk");
+                if (ransomedHome != null && Mathf.Abs(ransomedHome.garrison - garrisonBefore - 10f) > 0.01f) problems.Add($"ransom: garrison {garrisonBefore} -> {ransomedHome.garrison} after the {(walked ? "walk" : "instant return")}, expected +10");
             }
             float grudge = Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
             int chronicle = comp.chronicle.Count;
@@ -619,6 +626,7 @@ namespace LivingWorld.Testing
                 sideAtEdge = side;
                 p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
                 sideAtEdge = null;
+                HomewardChecks.Walk(p); // whoever is still theirs walks: the town's part comes with the arrival
                 Expect(p.Faction == (side ?? f), $"the fixture left them with {p.Faction?.Name}");
                 Prisoners.DailyCheck(comp);
                 float eased = grudge - Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
@@ -636,6 +644,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                HomewardChecks.Abandon(p);
                 (home.captiveNews, home.captiveNewsTick, home.fame) = before;
                 comp.prisoners.RemoveAll(x => x.pawn == p);
                 if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
@@ -685,6 +694,7 @@ namespace LivingWorld.Testing
                 sideAtEdge = side;
                 p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
                 sideAtEdge = null;
+                HomewardChecks.Walk(p); // whoever is still theirs walks: the town's part comes with the arrival
                 Prisoners.DailyCheck(comp);
                 float eased = grudge - Diplomacy.GrudgeAgainst(fs, Faction.OfPlayer);
                 string preaches = comp.lw_preachers == null ? "nowhere" : string.Join(", ", comp.lw_preachers.Select(r => LivingWorldComponent.WorldObjectById(r.townId)?.Label));
@@ -702,6 +712,7 @@ namespace LivingWorld.Testing
             finally
             {
                 sideAtEdge = null;
+                HomewardChecks.Abandon(p);
                 (home.captiveNews, home.captiveNewsTick, home.fame) = before;
                 comp.lw_preachers = preachers;
                 FaithSpread.ResetStatics();
@@ -818,11 +829,10 @@ namespace LivingWorld.Testing
                 if (Find.WorldPawns.Contains(prince.pawn)) Find.WorldPawns.RemovePawn(prince.pawn);
                 if (!CellFinder.TryFindRandomCellNear(map.Center, map, 10, c => c.Standable(map), out IntVec3 at)) at = map.Center;
                 GenSpawn.Spawn(prince.pawn, at, map);
-                int before = prince.pawn.inventory.innerContainer.TotalStackCountOfDef(ThingDefOf.Silver);
+                int before = Bridge.SilverOf(prince.pawn), told = Careers.StatPrinceSilver;
                 Careers.Notify_Led(prince);
-                int after = prince.pawn.inventory.innerContainer.TotalStackCountOfDef(ThingDefOf.Silver);
-                Log.Message($"[LivingWorld:test] careers: merchant prince purse {before} -> {after}");
-                if (after < before + 300) problems.Add("careers: a merchant prince brought no extra silver");
+                // Only a caravan's pack animals trade (HonestChecks N2): alone they bring nothing, and nothing is announced.
+                if (Bridge.SilverOf(prince.pawn) != before || Careers.StatPrinceSilver != told) problems.Add("careers: a merchant prince without a caravan got silver from nowhere");
                 prince.pawn.DeSpawn();
                 Find.WorldPawns.PassToWorld(prince.pawn);
             }
@@ -1047,6 +1057,8 @@ namespace LivingWorld.Testing
                     PlayerDiplomacy.TestOutcome = null;
                     Log.Message($"[LivingWorld:test] feud: blood price {price} to {home3.Faction.Name}: settled={!avenger3.FeudOpen}");
                     if (avenger3.FeudOpen) problems.Add("feud: the blood price was taken but the oath stands");
+                    string settled = comp.chronicle.entries.FindLast(e => e.def == LWChronicleDefOf.LW_FeudSettled)?.text;
+                    if (settled == null || settled.Contains($"{price} silver")) problems.Add($"feud: each avenger's entry names the whole blood price: {settled}");
                     PlayerDiplomacy.Notify_Home(envoy);
                     envoy.Disband();
                 }
@@ -1666,7 +1678,7 @@ namespace LivingWorld.Testing
                                                                                              && Bridge.CanSendVisitors(x) && comp.StateFor(x)?.settlements.Count > 0);
             if (friend == null)
             {
-                Log.Message("[LivingWorld:test] pleas: no friendly faction (skipped)");
+                problems.Add("pleas: no friendly faction for the fighter contracts");
                 return;
             }
             Verse.AI.Group.Lord Group(HomeStory story, out IncidentContext ctx)
@@ -1683,6 +1695,7 @@ namespace LivingWorld.Testing
                 var home = comp.StateFor(friend).settlements[0].Settlement;
                 ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Visit, originId = home.ID, originName = home.Label, factionId = friend.loadID,
                                             lordId = lord.loadID, createdTicks = Find.TickManager.TicksGame - GenDate.TicksPerHour * 4, story = (byte)story };
+                Bridge.ContextOf(lord).originId = home.ID; // the group's own record names the nearest town of its people
                 return lord;
             }
             PayBesideForbidden(map);
@@ -1762,13 +1775,15 @@ namespace LivingWorld.Testing
                     if (!fighter.Spawned || fighter.Dead) problems.Add("mercenary: the fighter did not come home");
                     if (hurt <= hurtBefore) problems.Add("mercenary: a wounded outcome left no wounds");
                     if (fighter.health.hediffSet.hediffs.Any(h => h is Hediff_Injury && h.TendableNow())) problems.Add("mercenary: field wounds came home untended");
-                    if (Demands.ColonySilver(map) <= silverBefore) problems.Add("mercenary: no pay brought home");
+                    if (merc.silver <= 0 || Demands.ColonySilver(map) != silverBefore + merc.silver)
+                        problems.Add($"mercenary: wounded fighter brought {Demands.ColonySilver(map) - silverBefore} of {merc.silver}");
                 }
                 StrandedCheck(map, merc, problems);
                 FlightCheck(map, problems);
             }
             VisitorPleas.TestAlways = false;
             Kin.TestAlways = false;
+            for (int outcome = 0; outcome < 3; outcome++) Wages(map, friend, c3.originId, outcome);
         }
 
         /// <summary>A party removed with no map to walk into: the colonist goes on as a caravan, never destroyed.</summary>
@@ -1789,8 +1804,11 @@ namespace LivingWorld.Testing
             }
             // Employer gone (or hostile) by arrival: no fight, no roll.
             int fights = Mercenaries.StatFights;
+            var life = town.GetComponent<CompSettlementLife>();
+            float garrison = life.garrison;
             Mercenaries.Fight(LivingWorldComponent.Instance, party, null);
-            if (Mercenaries.StatFights != fights || second.Dead) problems.Add("mercenary: fought for an employer that was gone");
+            if (Mercenaries.StatFights != fights || second.Dead || life.garrison != garrison || party.silver != 0f)
+                problems.Add("mercenary: fought, added garrison or got paid for an employer that was gone");
             party.ReleaseToWorld();
             Caravan caravan = second.GetCaravan();
             Log.Message($"[LivingWorld:test] merc: stranded -> caravan={caravan != null}, dead={second.Dead}, destroyed={second.Destroyed}");

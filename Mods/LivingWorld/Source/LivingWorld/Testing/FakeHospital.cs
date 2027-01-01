@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using RimWorld;
 using Verse;
@@ -39,6 +40,25 @@ internal sealed class FakeHospital : CustomMapComponent
             var data = new Patient();
             map.GetComponent<FakeHospital>().PatientArrived(pawn, data);
             return data;
+        }
+    }
+
+    // Two distinct random choices. Record the event instead of creating patients.
+    internal sealed class MassWorker
+    {
+        public enum MCEType { Pandemic, Raid, Crash, Fire }
+        internal readonly HashSet<MCEType> events = new();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public bool TryExecuteWorker(IncidentParms parms)
+        {
+            if (!CanSpawnPatient((Map)parms.target)) return false;
+            parms.pawnCount = Rand.Range(2, 5);
+            List<Faction> options = new[] { parms.faction }.ToList();
+            if (options.Count == 0) return false;
+            var mode = (MCEType)Rand.Range(0, 4);
+            events.Add(mode);
+            return true;
         }
     }
 

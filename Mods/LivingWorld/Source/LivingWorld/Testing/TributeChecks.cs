@@ -794,6 +794,32 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>A cargo the world's rules no longer make (a lowered tech level): the part without goods is back in the town's stores.</summary>
+        private static void GoodsNotMade()
+        {
+            const string c = "tribute goods g10 (cannot be made)";
+            Case x = Fixture(c);
+            if (x == null) return;
+            try
+            {
+                GoodsFixture f = GoodsS(c, x);
+                if (f == null) return;
+                Tributaries.AskGoods(x.record, GoodsAsk.Commodity, f.med);
+                WorldParty p = MakeConvoy(c, x, goods: false);
+                if (p == null) return;
+                float half = 0.5f * f.each / f.med.silverPerUnit, before = Life(x).stock[f.med.index];
+                p.cargo[f.med.index] = half;
+                Map colony = ColonyOf(x);
+                int had = Count(colony, f.medPlan.def);
+                Arrive(p);
+                float back = Life(x).stock[f.med.index] - before;
+                Expect(c, Count(colony, f.medPlan.def) == had && Math.Abs(back - half) < 0.01f, $"{Count(colony, f.medPlan.def) - had} {f.medPlan.def.defName} came, {back:F2} of {half:F2} units are back in the stores");
+            }
+            finally
+            {
+                Clean(x);
+            }
+        }
 
         /// <summary>A convoy reaches the colony: the colony's silver and goods are up by what it carried, the record counts it
         /// once.</summary>

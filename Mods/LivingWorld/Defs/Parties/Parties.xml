@@ -31,7 +31,7 @@
     <defName>LW_RaidingParty</defName>
     <label>raiding party</label>
     <workerClass>LivingWorld.PartyWorker_WarBand</workerClass>
-    <iconPath>LivingWorld/World/WarBand</iconPath>
+    <iconPath>LivingWorld/World/War/Iron/RaidingParty</iconPath>
     <ticksPerTile>2900</ticksPerTile>
     <expandingIconPriority>70</expandingIconPriority>
     <hostile>true</hostile>
@@ -44,7 +44,7 @@
     <defName>LW_Raiders</defName>
     <label>raiders</label>
     <workerClass>LivingWorld.PartyWorker_WarBand</workerClass>
-    <iconPath>LivingWorld/World/WarBand</iconPath>
+    <iconPath>LivingWorld/World/War/Iron/Raiders</iconPath>
     <ticksPerTile>2900</ticksPerTile>
     <expandingIconPriority>75</expandingIconPriority>
     <hostile>true</hostile>
@@ -110,6 +110,18 @@
     <expandingIconPriority>54</expandingIconPriority>
     <labelOutbound>survivors of {ORIGIN}</labelOutbound>
     <labelReturning>survivors of {ORIGIN} (returning)</labelReturning>
+  </LivingWorld.PartyKindDef>
+  <!-- One person the colony released, ransomed, freed or sent away, walking home to their town (Story/Homeward.cs). The label is the
+       person's name and their town; the words below stand in when the trip record is gone. -->
+  <LivingWorld.PartyKindDef>
+    <defName>LW_Homeward</defName>
+    <label>someone going home</label>
+    <workerClass>LivingWorld.PartyWorker_Homeward</workerClass>
+    <iconPath>LivingWorld/World/Visitors</iconPath>
+    <ticksPerTile>3300</ticksPerTile>
+    <expandingIconPriority>50</expandingIconPriority>
+    <labelOutbound>someone of {FACTION} going home</labelOutbound>
+    <labelReturning>someone of {FACTION} going home</labelReturning>
   </LivingWorld.PartyKindDef>
   <!-- Brings the heir of a ruling house to the colony, and fetches him after the season. -->
   <LivingWorld.PartyKindDef>

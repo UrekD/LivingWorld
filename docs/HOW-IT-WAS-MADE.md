@@ -188,6 +188,22 @@ once more.
 | Removal check, also after helping a town and under The Reeve | 0.21.0 | the saves load and play on without the mod, no load error beyond those of a plain save |
 | UI tour | 0.21.0 | 262 of 262 steps passed, every picture looked at |
 
+**0.22 (state of 1 January 2027).** rc10 was the last candidate: the release is the same code and only the version in About.xml
+differs.
+
+| Check | Build | Result |
+|---|---|---|
+| Play by hand | 0.22.0-rc6 | the maintainer played it and found a fault the plans had missed: training on a town's dummy counted as an attack and cost 51 goodwill. Repaired in rc7 |
+| Main set and variants, on the second PC | 0.22.0-rc7 | 120 of 122 passed. One met a fault of the game itself, fire past the edge of a map, and passed at the second try. One needs a PC that draws its window and has not run yet |
+| Saves of 0.21.0 and 0.22.0-rc6, and one long-played save | 0.22.0-rc7 | all loaded and played on, those of 0.21.0 and rc6 for 20 days with all expansions and with none |
+| Removal check | 0.22.0-rc7 | passed with all expansions and with none |
+| Second look by another model | 0.22.0-rc7 | "no": the findings in the code were repaired in rc8 to rc10, those in the texts as well. Small ones wait for 0.22.1 |
+| Main set and variants | 0.22.0-rc10 | 188 of 191 passed at the first try, the other three when played again. One met a fault of the game's own pathfinder. One had no guard to spare in its random caravan. One found a fault of this mod that waits for 0.22.1: a former colonist can stand in a town's defence without a weapon when the one they should get is bound to its owner |
+| With other mods | 0.22.0-rc10 | 21 of 22 mod profiles passed. In the last one the test found no people with a ruler and an heir in its world |
+| Saves of 0.21.0 and 0.22.0-rc9, and one long-played save | 0.22.0-rc10 | all loaded and played on for 20 days without an error, those of 0.21.0 and rc9 with all expansions and with none |
+| Removal check, also after helping a town and under The Reeve | 0.22.0-rc10 | the saves load and play on without the mod, no load error beyond those of a plain save |
+| UI tour | 0.22.0-rc10 | 325 of 327 steps have a picture, 25 of them only after a repair of the tour's own code. The AI that built this candidate looked at every one. The two without a picture, the opened filters of the Legends page, fail because the tour closes the window before them. One long ruler's goal is cut off on the Factions page, as in 0.21; its tooltip shows it whole |
+
 **Tried and dropped.** Not everything that was built is in the mod:
 
 - An AI model that picks and tells the storyteller's news: two trials of 40 situations each, judged without knowing the
@@ -196,13 +212,13 @@ once more.
   5 were asked for, so none was kept.
 
 **UI tour** (`tools/uitour.sh`): a windowed run under Xvfb with software Vulkan that opens every Chronicle page,
-plus featured dialogs, letters and inspect tabs. The tours of 0.19 ran on the maintainer's PC instead, those of 0.21 on the second PC. They supply the
-README screenshots, except seven that are still from 0.5.
+plus featured dialogs, letters and inspect tabs. The tours of 0.19 ran on the maintainer's PC instead, those of 0.21 and 0.22 on the second PC. They supply the
+README screenshots; seven of those are still from the tours of 0.19 and 0.21.
 
 ## What has not been tested
 
 - **Real play.** The maintainer played the first version briefly ("seemed workable") and some in-game weeks of later
-  releases. The maintainer played the fifth candidate of 0.19 for 28 in-game days, and the last two of 0.21 for 87 minutes,
+  releases. The maintainer played the fifth candidate of 0.19 for 28 in-game days, the last two of 0.21 for 87 minutes and the sixth of 0.22 for a short time,
   not every part of them. Apart from that it has only run in the automated harness. Balance (prices, war frequency, how often visitors come, how much danger
   comes from the world) is tuned from automated runs only.
 - **Large mod lists.** Pinned mod sets have been exercised together in the harness. Manual interactions and play

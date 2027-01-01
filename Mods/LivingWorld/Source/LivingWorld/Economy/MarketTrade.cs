@@ -157,7 +157,7 @@ namespace LivingWorld
                 // Medicine used for plague relief was delivered too. Only the remainder goes into stores.
                 if (!reliefOnly) AidRequests.Notify_Sold(origin, c, value);
                 float change = value - (c == LWDefOf.LW_Medicine ? reserved : 0f);
-                origin.stock[c.index] = Mathf.Max(0f, origin.Stock(c) + change / c.silverPerUnit);
+                origin.TradeStock(c, change / c.silverPerUnit);
             }
             origin.recentTrade += volume;
         }
@@ -281,13 +281,21 @@ namespace LivingWorld
             if (__instance.IsCurrency) return;
             float f = MarketTrade.PlayerPriceFactor(__instance.ThingDef, out CompSettlementLife origin, out CommodityDef c);
             if (origin == null) return;
-            bool lines = Mathf.Abs(f - 1f) >= 0.01f || Fame.Shown(origin) || origin.FairOn;
+            bool lines = Mathf.Abs(f - 1f) >= 0.01f;
             if (lines)
             {
                 string why = (f > 1f ? "LW_Market_Scarce" : "LW_Market_Plentiful").Translate(c.label);
                 __result += "\n\n" + "LW_Market_Tooltip".Translate(origin.Settlement.Label, f.ToString("F2"), why);
-                if (Fame.PriceLine(origin, action == TradeAction.PlayerBuys) is string fame) __result += "\n" + fame;
-                if (origin.FairOn) __result += "\n" + "LW_Market_Fair".Translate();
+            }
+            if (Fame.PriceLine(origin, action == TradeAction.PlayerBuys) is string fame)
+            {
+                __result += (lines ? "\n" : "\n\n") + fame;
+                lines = true;
+            }
+            if (origin.FairOn)
+            {
+                __result += (lines ? "\n" : "\n\n") + "LW_Market_Fair".Translate();
+                lines = true;
             }
             // A town the Markets page found that pays more: named with or without the lines above (it needs no scarcity, fame or fair).
             if (action != TradeAction.PlayerSells) return;
@@ -345,6 +353,8 @@ namespace LivingWorld
             internal ITrader Seller;
             internal bool Relief;
             internal Dictionary<ThingDef, Delivery> Delivered;
+            // Animals live on with the trader, so their sale has its own check.
+            internal List<(int index, int ordered, List<Pawn> animals)> Animals;
             // Counted drugs have their own check of the stock (DrugTrade.Consume): only the doses the town used up count.
             internal Dictionary<Thing, int> Before;
         }
@@ -368,7 +378,8 @@ namespace LivingWorld
                 rows.Add((index, row.CountToTransferToDestination, sources, meals));
             }
 
-            internal int Verify(List<Thing> goods, List<(CommodityDef, float, float)> moves, bool consume, CompSettlementLife origin = null)
+            /// <summary>What of this good really came in; the moves are put right by it. It uses nothing up (<see cref="Consume"/>).</summary>
+            internal int Verify(List<Thing> goods, List<(CommodityDef, float, float)> moves, CompSettlementLife origin = null)
             {
                 // A successful deal can skip one grade. Keep each row's own value and require both a debit and a stock gain.
                 int candidates = 0, growth = 0;
@@ -404,7 +415,12 @@ namespace LivingWorld
                 }
                 if (delivered != null && origin != null)
                     foreach (var meals in delivered) meals.Notify_Deal(origin, goods);
-                if (!consume || verified == 0) return verified;
+                return verified;
+            }
+
+            /// <summary>The town puts so much of what came in to use.</summary>
+            internal void Consume(List<Thing> goods, int verified)
+            {
                 int left = verified;
                 foreach (Thing item in goods)
                 {
@@ -417,7 +433,6 @@ namespace LivingWorld
                     else item.SplitOff(take).Destroy();
                     left -= take;
                 }
-                return verified;
             }
         }
 
@@ -444,7 +459,9 @@ namespace LivingWorld
                 float value = item.MarketValue * Mathf.Abs(t.CountToTransfer);
                 if (t.ActionToDo == TradeAction.PlayerSells)
                 {
-                    if (verify)
+                    if (verify && item is Pawn)
+                        (__state.Animals ??= new()).Add((moves.Count, t.CountToTransferToDestination, t.thingsColony.OfType<Pawn>().ToList()));
+                    else if (verify)
                     {
                         __state.Delivered ??= new();
                         if (!__state.Delivered.TryGetValue(t.ThingDef, out Delivery sale))
@@ -457,8 +474,9 @@ namespace LivingWorld
             }
             if (!verify) return;
             if (__state.Drugs?.Values.Any(doses => doses > 0) == true) __state.Before = new();
-            if (__state.Delivered == null && __state.Before == null) return;
+            if (__state.Delivered == null && __state.Before == null && __state.Animals == null) return;
             __state.Seller = TradeSession.trader;
+            if (__state.Delivered == null && __state.Before == null) return;
             foreach (Thing item in ReceiptStock(__state.Seller))
             {
                 if (Dosed(__state, item.def)) __state.Before[item] = item.stackCount;
@@ -482,6 +500,14 @@ namespace LivingWorld
         private static IEnumerable<Thing> ReceiptStock(ITrader trader) =>
             trader is Pawn pawn && pawn.inventory?.innerContainer is { } inventory ? trader.Goods.Concat(inventory) : trader.Goods;
 
+        // A road party sends the animals home at once. A caravan on the map keeps them in its group: a loaded pack animal is not for sale there.
+        private static bool Received(ITrader trader, Pawn animal) => trader switch
+        {
+            WorldParty => animal.Destroyed,
+            Pawn pawn => !animal.Destroyed && pawn.GetLord() is { } lord && animal.GetLord() == lord,
+            _ => !animal.Destroyed && trader.Goods.Contains(animal),
+        };
+
         private static bool Dosed(CapturedRows state, ThingDef def) => state.Drugs != null && state.Drugs.TryGetValue(def, out int doses) && doses > 0;
 
         // Trade memory must see the transferred stacks before the town puts them to use.
@@ -496,22 +522,33 @@ namespace LivingWorld
             if (origin?.Settlement.ID != __state.TownId || origin.Settlement.Faction?.loadID != __state.OwnerId) return;
             bool relief = __state.Relief && Sickness.Accepts(origin, TradeSession.trader?.Faction);
             bool market = actuallyTraded && LivingWorldMod.Settings?.marketPrices == true;
+            if (__state.Animals != null)
+                foreach (var (index, ordered, animals) in __state.Animals)
+                {
+                    int received = Math.Min(ordered, animals.Count(a => Received(TradeSession.trader, a)));
+                    if (received != ordered) moves[index] = (moves[index].good, moves[index].sold * received / ordered, 0f);
+                }
+            float Medicine() => __state.Treat ? Mathf.Max(0f, moves.Where(m => m.good == LWDefOf.LW_Medicine).Sum(m => m.sold - m.bought)) : 0f;
             if (__state.Delivered != null)
             {
                 var goods = ReceiptStock(TradeSession.trader).Where(t => t is not Pawn && !t.Destroyed && __state.Delivered.ContainsKey(t.def))
                     .Distinct().ToLookup(t => t.def);
+                // First what really came in of every good, and only then what is used up: whether it arms the town depends on all of it.
+                var verified = new Dictionary<ThingDef, int>();
+                foreach (var (def, sale) in __state.Delivered) verified[def] = sale.Verify(goods[def].ToList(), moves, origin);
+                bool arms = ArmsTrade.Counts(origin, TradeSession.trader?.Faction, moves, relief ? Sickness.ReserveValue(origin, Medicine()) : 0f);
                 foreach (var (def, sale) in __state.Delivered)
                 {
                     CommodityDef good = Commodities.Of(def);
-                    bool consume = market || relief && good == LWDefOf.LW_Food || __state.Treat && good == LWDefOf.LW_Medicine;
-                    bool dosed = Dosed(__state, def);
+                    bool consume = market || relief && good == LWDefOf.LW_Food || __state.Treat && good == LWDefOf.LW_Medicine
+                        || arms && (good == LWDefOf.LW_Weapons || good == LWDefOf.LW_Medicine);
                     // Even with prices off, use up meals after counting infections. Clean meals look the same.
                     if (good == LWDefOf.LW_Food && TaintedFood.On && def.HasComp(typeof(CompMetalhorrorInfectible))) consume = true;
-                    int verified = sale.Verify(goods[def].ToList(), moves, consume && !dosed, origin);
-                    if (dosed) __state.Drugs[def] = Math.Min(__state.Drugs[def], verified);
+                    if (Dosed(__state, def)) __state.Drugs[def] = Math.Min(__state.Drugs[def], verified[def]);
+                    else if (consume) sale.Consume(goods[def].ToList(), verified[def]);
                 }
             }
-            float medicine = __state.Treat ? Mathf.Max(0f, moves.Where(m => m.good == LWDefOf.LW_Medicine).Sum(m => m.sold - m.bought)) : 0f;
+            float medicine = Medicine();
             float reserved = relief && medicine > 0f ? Sickness.Aid(origin, medicine) : 0f;
             if (market && moves.Count > 0)
             {
@@ -552,11 +589,12 @@ namespace LivingWorld
     {
         // TryExecute recomputes and caps the currency row, and Reset replaces the rows afterwards: capture the row,
         // the trader, the negotiator and gift mode, so a gift is never credited as traded silver if the session moved on.
-        internal sealed record SettledSilver(TradeDeal Deal, Tradeable Currency, Pawn Trader, Pawn Negotiator, bool GiftMode);
+        // The unit value too: a deal that takes the trader's last silver leaves the row empty.
+        internal sealed record SettledSilver(TradeDeal Deal, Tradeable Currency, Pawn Trader, Pawn Negotiator, bool GiftMode, float UnitValue);
 
         internal static void Prefix(TradeDeal __instance, out SettledSilver __state) =>
-            __state = __instance?.CurrencyTradeable is { } currency && currency.AnyThing is Thing
-                ? new SettledSilver(__instance, currency, TradeSession.trader as Pawn, TradeSession.playerNegotiator, TradeSession.giftMode)
+            __state = __instance?.CurrencyTradeable is { } currency && currency.AnyThing is Thing silver
+                ? new SettledSilver(__instance, currency, TradeSession.trader as Pawn, TradeSession.playerNegotiator, TradeSession.giftMode, silver.MarketValue)
                 : null;
 
         internal static void Postfix(TradeDeal __instance, bool actuallyTraded, SettledSilver __state, bool __runOriginal, bool __result)
@@ -564,8 +602,7 @@ namespace LivingWorld
             if (!__runOriginal || !__result || !actuallyTraded || __state is not { } state || state.Deal != __instance) return;
             if (state.GiftMode) return; // a gift is not a trade: no credit, no friendship
             if (TradeSession.trader != state.Trader) return; // the session moved on: these are no longer this deal's people
-            if (state.Currency.AnyThing is not Thing cur) return;
-            float settled = Mathf.Abs(state.Currency.CountToTransfer) * cur.MarketValue;
+            float settled = Mathf.Abs(state.Currency.CountToTransfer) * state.UnitValue;
             if (settled > 0f) Figures.Notify_Traded(state.Trader, state.Negotiator, settled);
         }
     }

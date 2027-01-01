@@ -592,6 +592,12 @@ namespace LivingWorld
         /// <summary>Legend records kept at most (Story/LegendRecords.cs); a war counts as a milestone from this many towns changed or years long.</summary>
         public int maxLegendRecords = 3000;
         public int legendWarYears = 3;
+        /// <summary>Choose a side (Story/Sides.cs): goodwill with the side taken, goodwill lost with its enemy, the enemy's grudge; stepping back: goodwill lost with the side left and its grudge.</summary>
+        public int sideGoodwill = 20;
+        public int sideEnemyGoodwill = 40;
+        public float sideGrudge = 30f;
+        public int sideBackGoodwill = 20;
+        public float sideBackGrudge = 20f;
         /// <summary>The coalition's threshold is the larger of <c>coalitionShare</c> and this x 1 / (living factions), so a normal world does not stand against its biggest faction from the first year; 0 = the plain share.</summary>
         public float coalitionRelative = 2.25f;
         // World traffic
@@ -650,6 +656,16 @@ namespace LivingWorld
         public float abroadLearnXpPerDay = 1500f;
         public float abroadLearnXpFlat = 1000f;
         public float abroadBackNeedMax = 0.4f;
+        /// <summary>Fighters on contract or defending home. Whole percentages, wounds take the remainder.
+        /// Ordinary weapon damage per second (ranged after weapon accuracy), mean sharp/blunt coverage,
+        /// and the share of the fighter's score retained when the defenders lose.</summary>
+        public int fighterWorstUnhurt = 40, fighterWorstDead = 20;
+        public int fighterNormalUnhurt = 70, fighterNormalDead = 5;
+        public int fighterBestUnhurt = 85, fighterBestDead = 1;
+        /// <summary>Garrison gained from a mercenary at the same three scores as the battle odds.</summary>
+        public float fighterWorstHelp = 20f, fighterNormalHelp = 40f, fighterBestHelp = 60f;
+        public float fighterRangedDps = 4.76f, fighterMeleeDps = 6f, fighterArmour = 0.30f;
+        public float fighterLostFactor = 0.5f;
         /// <summary>The call home: days a guard waits at the town; the share of the town's defence per level of the better of Shooting and Melee, and its cap over all guards there; goodwill and fame when the town held.</summary>
         public int callHomeMaxDays = 6;
         public float callHomeFactorPerLevel = 0.0125f;
@@ -752,6 +768,9 @@ namespace LivingWorld
         public static ChronicleEventDef LW_WarDeclared;
         public static ChronicleEventDef LW_WarBegan;
         public static ChronicleEventDef LW_JoinedWar;
+        /// <summary>The colony chose a side in a war, and stepped back from it (Story/Sides.cs).</summary>
+        public static ChronicleEventDef LW_PlayerTookSide;
+        public static ChronicleEventDef LW_PlayerSteppedBack;
         public static ChronicleEventDef LW_PeaceMade;
         public static ChronicleEventDef LW_AllianceFormed;
         public static ChronicleEventDef LW_WarEnded;
@@ -847,6 +866,7 @@ namespace LivingWorld
         public static ChronicleEventDef LW_TributaryAbandoned;
         public static ChronicleEventDef LW_TributaryStoodWith;
         public static ChronicleEventDef LW_ColonyArmedSide;
+        public static ChronicleEventDef LW_ColonyFell;
         public static ChronicleEventDef LW_ColonyArmedBothSides;
         public static ChronicleEventDef LW_ColonyBrokeSiege;
         public static ChronicleEventDef LW_DrugEpidemic;

@@ -33,7 +33,7 @@ public partial class Page_Factions
                 case "LW_RulerGoalDone" or "LW_RulerGoalAbandoned" when IsLater(entry, history.outcome):
                     history.outcome = entry;
                     break;
-                case "LW_LeaderChanged" when IsLater(entry, history.succession):
+                case "LW_LeaderChanged" or "LW_GuestHeirRules" when IsLater(entry, history.succession):
                     history.succession = entry;
                     break;
                 default:

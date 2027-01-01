@@ -95,6 +95,15 @@ namespace LivingWorld
 
         internal static ArrivalGate Gate(WorldParty p, IncidentWorker worker)
         {
+            if (KeptAway(p, worker))
+            {
+                if (p.holdState == ArrivalHold.Waiting)
+                {
+                    StatLost++;
+                    Log("lost", p);
+                }
+                return ArrivalGate.Lost;
+            }
             if (p.holdState == ArrivalHold.Screening)
             {
                 if (PlagueTravel.Marked(p)) return PlagueTravel.Screen(p, p.deferredParms?.target as Map);
@@ -104,6 +113,11 @@ namespace LivingWorld
             if (gate != ArrivalGate.Enter || p.holdState == ArrivalHold.Used || !PlagueTravel.Marked(p)) return gate;
             return PlagueTravel.Screen(p, p.deferredParms?.target as Map);
         }
+
+        // The game asks this only before it fires the incident, and the group was on the road since.
+        private static bool KeptAway(WorldParty p, IncidentWorker worker) => worker is IncidentWorker_NeutralGroup
+            && p.deferredParms?.target is Map map && Find.Maps.Contains(map) && map.IsPlayerHome && map.Tile == p.Tile
+            && map.GameConditionManager.ActiveConditions.Any(c => c.def.preventNeutralVisitors);
 
         private static ArrivalGate OrdinaryGate(WorldParty p, IncidentWorker worker)
         {

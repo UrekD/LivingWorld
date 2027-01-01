@@ -40,7 +40,8 @@ namespace LivingWorld
                 fs.houseGenerations++;
                 return;
             }
-            if (own != null && !knownBefore && houseRoll == null && Renameable(leader, SimClock.InHistory && !Tuning.Inert) && Rand.Chance(0.65f))
+            if (own != null && !knownBefore && houseRoll == null && Renameable(leader, SimClock.InHistory && !Tuning.Inert)
+                && !RememberMeCompat.Returned(leader) && Rand.Chance(0.65f))
             {
                 // A nickname that was the old surname follows the new one; a distinct nickname stays.
                 string nick = nt.Nick == nt.Last ? fs.house : nt.Nick == nt.First ? null : nt.Nick;
@@ -257,13 +258,13 @@ namespace LivingWorld
             if (Testing.DeterminismLog.Probe) Log.Message($"[LivingWorld:detroll] fid={fs.factionId} seed={TraitSeed(fs, leader)} now={SimClock.Now} t={Find.TickManager.TicksGame} off={SimClock.Offset}");
             RollTraits(fs, leader);
             fs.goal = RulerGoalKind.Hold; // the successor's choice is not dampened by the predecessor's goal
-            ChooseGoal(comp, fs);
+            ChooseGoal(comp, fs, out WhyDraft why);
             // First seen (old save, new faction): only a vow against the colony is worth telling.
             if (!succession && !InvolvesPlayer(fs)) return;
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerVow;
-            comp.chronicle.Record(def, def.text.Formatted(DisplayName(leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
-                TraitsLabel(fs).Named("TRAITS"), GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs));
+            why.Commit(comp.chronicle.Record(def, def.text.Formatted(DisplayName(leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+                TraitsLabel(fs).Named("TRAITS"), GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs)));
             if (succession) TrySuccessionWar(comp, fs, newHouse);
         }
 
@@ -387,10 +388,11 @@ namespace LivingWorld
         }
 
         /// <summary>What the ruler sets out to do, from temperament and situation.</summary>
-        public static void ChooseGoal(LivingWorldComponent comp, FactionState fs) => ChooseGoal(comp, fs, givenUp: false);
+        public static void ChooseGoal(LivingWorldComponent comp, FactionState fs) => ChooseGoal(comp, fs, out _);
 
+        /// <summary>As above, and the Why? of the pick (Story/Why.cs): the input behind the pick, then the temperament that weighed it; the inputs that were not picked are no reason and are left out. The caller commits it with the entry that tells of the goal, or drops it when nothing is told.</summary>
         /// <param name="givenUp">The goal the ruler still has was just given up: the same one is not the next.</param>
-        private static void ChooseGoal(LivingWorldComponent comp, FactionState fs, bool givenUp)
+        internal static void ChooseGoal(LivingWorldComponent comp, FactionState fs, out WhyDraft why, bool givenUp = false)
         {
             RulerGoalKind previous = fs.goal;
             int previousTarget = fs.goalTargetId;
@@ -400,12 +402,14 @@ namespace LivingWorld
             Faction f = fs.faction;
             // Candidates: the faction with the worst grudge (vengeance), a weaker hostile neighbour (conquest).
             Faction grudgeTarget = null;
+            Grievance worstGrievance = null;
             float worst = 15f;
             foreach (Grievance g in fs.grievances)
                 if (g.amount > worst && comp.FactionById(g.otherFactionId) is Faction o && !o.defeated && (o.IsPlayer || comp.StateFor(o)?.settlements.Count > 0))
                 {
                     worst = g.amount;
                     grudgeTarget = o;
+                    worstGrievance = g;
                 }
             Faction prey = null;
             float bestRatio = 0f, bestShare = 0f;
@@ -424,19 +428,20 @@ namespace LivingWorld
                     prey = o.faction;
                 }
             }
-            var options = new List<(RulerGoalKind kind, Faction target, float w)>
+            // The reason travels with its option: a weak enemy that holds a claimed town stands here twice, and the Why? is that of the one drawn.
+            var options = new List<(RulerGoalKind kind, Faction target, float w, WhyKind reason)>
             {
-                (RulerGoalKind.Hold, null, 0.6f),
-                (RulerGoalKind.Prosper, null, 1f * GoalWeight(fs, t => t.prosperWeight) * (f.def.permanentEnemy ? 0.2f : 1f)),
+                (RulerGoalKind.Hold, null, 0.6f, WhyKind.None),
+                (RulerGoalKind.Prosper, null, 1f * GoalWeight(fs, t => t.prosperWeight) * (f.def.permanentEnemy ? 0.2f : 1f), WhyKind.None),
                 // Expanding needs room to found towns (Expansion's cap).
-                (RulerGoalKind.Expand, null, 0.8f * GoalWeight(fs, t => t.expandWeight) * (fs.settlements.Count >= Expansion.Cap(comp, fs) - 0.5f ? 0.15f : 1f)),
+                (RulerGoalKind.Expand, null, 0.8f * GoalWeight(fs, t => t.expandWeight) * (fs.settlements.Count >= Expansion.Cap(comp, fs) - 0.5f ? 0.15f : 1f), WhyKind.None),
             };
-            if (grudgeTarget != null) options.Add((RulerGoalKind.Avenge, grudgeTarget, 1.2f * GoalWeight(fs, t => t.avengeWeight) * Mathf.Min(3f, worst / 30f)));
-            if (prey != null) options.Add((RulerGoalKind.Conquer, prey, 1f * GoalWeight(fs, t => t.conquerWeight) * (Mathf.Min(PreyRatioCap, bestRatio) - 0.5f)));
+            if (grudgeTarget != null) options.Add((RulerGoalKind.Avenge, grudgeTarget, 1.2f * GoalWeight(fs, t => t.avengeWeight) * Mathf.Min(3f, worst / 30f), WhyKind.Grudge));
+            if (prey != null) options.Add((RulerGoalKind.Conquer, prey, 1f * GoalWeight(fs, t => t.conquerWeight) * (Mathf.Min(PreyRatioCap, bestRatio) - 0.5f), WhyKind.Prey));
             Faction holder = Claims.StrongestHolder(comp, fs, out int claimed);
-            if (holder != null) options.Add((RulerGoalKind.Conquer, holder, Tuning.T.reclaimGoalWeight * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, claimed)));
+            if (holder != null) options.Add((RulerGoalKind.Conquer, holder, Tuning.T.reclaimGoalWeight * GoalWeight(fs, t => t.conquerWeight) * Mathf.Min(2f, claimed), WhyKind.Claim));
             // A ruler who just finished (or gave up) a goal rarely takes up the same one again at once.
-            float Weight((RulerGoalKind kind, Faction target, float w) o) => o.kind == previous && previous != RulerGoalKind.Hold ? o.w * 0.3f : o.w;
+            float Weight((RulerGoalKind kind, Faction target, float w, WhyKind reason) o) => o.kind == previous && previous != RulerGoalKind.Hold ? o.w * 0.3f : o.w;
             if (!options.TryRandomElementByWeight(Weight, out var pick)) pick = options[0];
             // Drawn again only then: every other choice stays what it was.
             if (givenUp && GivenUp(pick))
@@ -444,10 +449,17 @@ namespace LivingWorld
                 options.RemoveAll(GivenUp);
                 if (!options.TryRandomElementByWeight(Weight, out pick)) pick = options[0];
             }
-            bool GivenUp((RulerGoalKind kind, Faction target, float w) o) => o.kind == previous && (o.target?.loadID ?? -1) == previousTarget;
+            bool GivenUp((RulerGoalKind kind, Faction target, float w, WhyKind reason) o) => o.kind == previous && (o.target?.loadID ?? -1) == previousTarget;
             fs.goal = pick.kind;
             fs.goalTargetId = pick.target?.loadID ?? -1;
             if (holder != null && pick.kind == RulerGoalKind.Conquer && pick.target == holder) Claims.StatGoals++;
+            // The Why?: written after the draw, from the inputs above; the fact behind the pick, then the temperament. Reads only.
+            WhyDraft draft = Why.Begin();
+            if (pick.reason == WhyKind.Grudge) draft.Add(WhyKind.Grudge, grudgeTarget.loadID, worstGrievance.sinceTicks, worst, worstGrievance.reason);
+            else if (pick.reason == WhyKind.Claim) draft.Add(WhyKind.Claim, holder.loadID, v: claimed);
+            else if (pick.reason == WhyKind.Prey) draft.Add(WhyKind.Prey, prey.loadID, v: bestRatio);
+            if (fs.rulerTraits.Count > 0) draft.Add(WhyKind.Temperament, name: TraitsLabel(fs));
+            why = draft;
         }
 
         /// <summary>Daily: goals are reached, become moot, or are given up after a while.</summary>
@@ -476,7 +488,11 @@ namespace LivingWorld
             if (fs.goal == RulerGoalKind.Avenge && target != null && target.IsPlayer && !SimClock.InHistory && fs.faction.HostileTo(Faction.OfPlayer)
                 && Neighbourhood.Home is Map home && Rand.Chance(1f / 30f) && Bridge.NearestSettlement(fs.faction, home.Tile) is Settlement from)
             {
-                if (Revenge.Schedule(fs.faction, from.ID, -1)) fs.goalProgress++;
+                if (Revenge.Schedule(fs.faction, from.ID, -1))
+                {
+                    fs.goalProgress++;
+                    Revenge.MarkVow(fs.goalSince, DisplayName(fs.faction.leader)); // the Why? of the raid: the vow it serves, as it stands now
+                }
             }
                         if ((long)SimClock.Now - fs.goalSince > GenDate.TicksPerYear * GoalYears) Finish(comp, fs, achieved: fs.goal == RulerGoalKind.Prosper && fs.treasury > 2000f && AverageProsperity(fs) > 0.55f
                                                                                                       || fs.goal == RulerGoalKind.Expand && fs.goalProgress > 0
@@ -505,12 +521,12 @@ namespace LivingWorld
         /// <summary>A sitting ruler picks a new goal; a real one (not "hold") is told in the chronicle.</summary>
         private static void NewGoal(LivingWorldComponent comp, FactionState fs, bool givenUp = false)
         {
-            ChooseGoal(comp, fs, givenUp);
+            ChooseGoal(comp, fs, out WhyDraft why, givenUp);
             if (fs.goal == RulerGoalKind.Hold) return;
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerNewGoal;
-            comp.chronicle.Record(def, def.text.Formatted(DisplayName(f.leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
-                GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs) && !NearColony(fs));
+            why.Commit(comp.chronicle.Record(def, def.text.Formatted(DisplayName(f.leader).Named("NAME"), f.LeaderTitle.Named("TITLE"), f.Name.Named("FACTION"),
+                GoalLabel(comp, fs).Named("GOAL")).Resolve(), f, comp.FactionById(fs.goalTargetId), silent: !InvolvesPlayer(fs) && !NearColony(fs)));
         }
 
         /// <summary>The faction has a town within the colony's neighbourhood: its rulers' aims matter to the player.</summary>

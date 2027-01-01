@@ -29,7 +29,7 @@ public static partial class UiTour
         [HarmonyPostfix, HarmonyPatch(typeof(UiTour), nameof(Build))]
         private static void Register(bool __runOriginal)
         {
-            if (__runOriginal && steps is { Count: > 0 } && steps[0].name == "map" && firstTraceStep >= 0
+            if (__runOriginal && steps is { Count: > 0 } && steps.Exists(s => s.name == "map") && firstTraceStep >= 0
                 && firstTraceStep < endTraceStep && endTraceStep <= steps.Count)
                 steps.Insert(endTraceStep++, ("act-orders", ShowActOrders));
         }

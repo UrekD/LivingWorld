@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.BaseGen;
 using RimWorld.Planet;
 using Verse;
 
@@ -76,7 +77,7 @@ namespace LivingWorld
                 try { settlement.Generate(map, parms); }
                 catch (Exception e) { LWLog.Warning("ruin town: " + e.GetBaseException().Message); }
                 settlementBuilt = map.listerThings.GetThingsOfType<Building>().Any(b => !before.Contains(b.thingIDNumber));
-                // Some peoples put dead slaves on show in their towns: the game makes them fresh, and nobody has kept them so since the town fell.
+                // Clear any bodies other generators left on display.
                 // Vanishing a casket destroys its contents. Protect occupied caskets along with the earlier buildings.
                 foreach (Building_Casket cage in map.listerThings.GetThingsOfType<Building_Casket>().ToList())
                 {
@@ -296,6 +297,16 @@ namespace LivingWorld
         }
 
         internal static bool WildAnimal(Pawn pawn) => pawn.RaceProps.Animal && pawn.Faction == null;
+
+        // Even with no inhabitants, Ideology can draw a free world pawn and kill them for a display.
+        // Skip the display itself on our ruin maps, before the game asks for anyone.
+        [HarmonyPatch(typeof(SymbolResolver_TerrorBuildings), nameof(SymbolResolver_TerrorBuildings.Resolve))]
+        private static class SkipRuinDisplays
+        {
+            public static bool Prefix(ResolveParams rp) => rp.settlementDontGeneratePawns != true
+                || BaseGen.globalSettings.map?.Parent is not DestroyedSettlement ruin
+                || RuinExpeditions.FindRecord(LivingWorldComponent.Instance, ruin.ID) == null;
+        }
 
         // The settlement step requests no pawns. Any living occupants belong to someone else.
         private static void CleanupProhibited(Map map, HashSet<int> before)

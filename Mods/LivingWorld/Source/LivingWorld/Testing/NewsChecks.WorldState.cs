@@ -45,6 +45,15 @@ namespace LivingWorld.Testing
                 Expect(page.stateLines.Count == 1 && page.stateLines[0] == expected, "world state: the block did not hold the line it built");
                 Expect(Page_Region.AgeLine(comp) == null, "world state: a dark age was named where none was set");
 
+                // A town razed today stays on the list until the day turns: it goes hungry no more and is in nobody's reach.
+                try
+                {
+                    pick.initialized = false;
+                    Expect(Page_Region.WarLine(comp).StartsWith("No town goes hungry"), $"world state: a town that is gone still goes hungry ('{Page_Region.WarLine(comp)}')");
+                    Expect(!Reeve.TryReach(comp, pick.Settlement.Tile, 1f, out List<CompSettlementLife> reach) || !reach.Contains(pick), "world state: a town that is gone is still in reach");
+                }
+                finally { pick.initialized = true; }
+
                 // Same read inside the throttle: kept, not rebuilt.
                 page.RefreshWorldState(log, real0 + 0.1f);
                 Expect(page.stateLines.Count == 1 && page.stateLines[0] == expected, "world state: the throttle rebuilt the block");

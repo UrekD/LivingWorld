@@ -141,7 +141,7 @@ namespace LivingWorld
             if (p.phase != PartyPhase.Outbound) return false;
             if (c.stage == TripStage.Approaching)
             {
-                if (TermsValid(p,out _) && p.Destination == Colony(c).Parent) return true;
+                if (TermsHold(p,out _) && p.Destination == Colony(c).Parent) return true;
                 Cancel(p);
                 return false;
             }

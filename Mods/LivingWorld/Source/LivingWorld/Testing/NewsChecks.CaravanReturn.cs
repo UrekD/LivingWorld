@@ -68,6 +68,8 @@ namespace LivingWorld.Testing
                 ChronicleEntry notable = Add(910003, "LW_LeaderChanged", Mark + " notable elsewhere", start + 2);
                 ChronicleEntry lettered = Add(910004, "LW_WarDeclared", Mark + " already lettered", start + 3);
                 ChronicleEntry other = Add(910005, "LW_LeaderChanged", Mark + " beyond the cap", start + 4);
+                ChronicleEntry fair = Add(910000, "LW_FairPlanned", Mark + " a fair called off", start + 1);
+                Expect(fair.ExpiredPreview && fair.def.importance >= ChronicleImportance.Notable, "caravan return: the fair of the fixture is not called off, or too small for the news");
                 Add(910006, "LW_LeaderChanged", Mark + " at home", start + 5, player: true, tile: map.Tile);
                 Add(910007, "LW_SettlementGrew", Mark + " minor elsewhere", start + 6);
                 Add(910008, "LW_WarDeclared", Mark + " after arrival", SimClock.TicksAbs + GenDate.TicksPerDay);
@@ -114,6 +116,7 @@ namespace LivingWorld.Testing
                 Expect(added.All(m => m.def == MessageTypeDefOf.SilentInput && m.def.sound == null), "caravan return: the recap was not a soundless SilentInput message");
                 string text = string.Join("\n", added.Select(m => m.text));
                 Expect(text.Contains(major.text) && text.Contains(notable.text), "caravan return: the two most relevant unlettered events are missing");
+                Expect(!text.Contains(fair.text), "caravan return: a fair that was called off was named");
                 Expect(text.Contains(major.DateString) && text.Contains(notable.DateString), "caravan return: an entry has no date in the recap");
                 Expect(!text.Contains(oldEntry.text) && !text.Contains(lettered.text) && !text.Contains(other.text),
                     "caravan return: an event outside the journey, already lettered, or beyond the cap was named");

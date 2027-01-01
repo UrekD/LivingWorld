@@ -81,6 +81,7 @@ namespace LivingWorld
         /// <summary>Vanilla's request (queue the caravan, cooldown, goodwill) with the town picked in scope; a town no longer fit leaves vanilla's action alone.</summary>
         internal static void Run(Action vanilla, Faction f, Settlement town, Map map = null)
         {
+            if (Sides.ShutTo(f)) return; // vanilla's action charges the goodwill: nobody would come for it
             map ??= Find.AnyPlayerHomeMap;
             if (!Active || map == null || !TownOk(f, town, map))
             {
@@ -109,13 +110,13 @@ namespace LivingWorld
         /// <summary>
         /// A requested caravan that cannot come hands its request back to vanilla's queue, once: at once, with vanilla's retry window. Not a launch that
         /// failed (the dispatcher hands that one over itself), not a request that is no longer one (a quest's, an unforced one), and not to a
-        /// faction that is hostile now or a colony that is gone.
+        /// faction that is hostile now or shut to the colony (Story/Sides.cs), or a colony that is gone.
         /// </summary>
         internal static void HandBack(WorldParty p, IncidentParms requested)
         {
             if (requested == null || !requested.forced || requested.quest != null || Launching) return;
             Faction f = requested.faction ?? p?.Faction;
-            if (f == null || f.HostileTo(Faction.OfPlayer) || requested.target is not Map map || !Find.Maps.Contains(map) || !map.IsPlayerHome) return;
+            if (f is not { defeated: false } || f.HostileTo(Faction.OfPlayer) || Sides.ShutTo(f) || requested.target is not Map map || !Find.Maps.Contains(map) || !map.IsPlayerHome) return;
             // The queue executes the live worker, which reads its category after a successful arrival.
             static IncidentDef QueueableTrader(IncidentDef candidate) =>
                 IncidentWorkers.ReadDeferred(candidate) is IncidentWorker_TraderCaravanArrival trader && trader.def.category != null ? trader.def : null;
@@ -212,7 +213,7 @@ namespace LivingWorld
         }
     }
 
-    /// <summary>Request trader: offers the towns that can send the caravan.</summary>
+    /// <summary>Request trader: offers the towns that can send the caravan; a people the colony stands against sends none and says why.</summary>
     [HarmonyPatch]
     public static class Patch_FactionDialogMaker_RequestTraderOption
     {
@@ -231,6 +232,7 @@ namespace LivingWorld
         {
             try
             {
+                if (Sides.ShutReason(faction) is string why) __result?.Disable(why);
                 RequestedTraders.OnOption(__result, map, faction, negotiator);
             }
             catch (Exception e)

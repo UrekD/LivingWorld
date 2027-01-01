@@ -113,7 +113,7 @@ namespace LivingWorld
         private static string HospitalityRole(string method) => method switch
         {
             "Prefix_TryExecuteWorker" or "EnterNativeWorker" or "EnterNativeCreate" or "BeginActivation" => "prefix",
-            "FilterKnownPool" or "ObserveGuestClose" => "postfix",
+            "FilterUnavailableGuests" or "FilterKnownPool" or "ObserveGuestClose" => "postfix",
             "LeaveNativeWorker" or "LeaveNativeCreate" or "EndActivation" => "finalizer",
             _ => null,
         };
@@ -192,7 +192,7 @@ namespace LivingWorld
             Phase(typeof(LivingWorldComponent), nameof(LivingWorldComponent.FinalizeInit), "world-ready", typeof(bool));
             Phase(typeof(World), nameof(World.Dispose), "world-dispose");
             Phase(typeof(Root), nameof(Root.Shutdown), "quit");
-            current.Binding("boundary", "live-daily-call", current.DailyCallBound && current.DailyBodyBound
+            BindExtra("live-daily-call", () => InstallDailyCall(current) && current.DailyBodyBound
                 && current.Phase(current.DailyTarget)?.Attached == true
                 && current.Phase(Exact(typeof(LivingWorldComponent), nameof(LivingWorldComponent.WorldComponentTick)))?.Attached == true);
             BindExtra("save-serializer", () => current.Install(SerializerMethod, transpiler: nameof(SerializerBody)) && current.SerializerBound);
@@ -234,6 +234,10 @@ namespace LivingWorld
             new[] { typeof(string), typeof(string), typeof(Action), typeof(bool) });
 
         private static MethodInfo SerializerMethod => Exact(typeof(ScribeSaver), nameof(ScribeSaver.FinalizeSaving));
+
+        private static bool InstallDailyCall(Session current) =>
+            current.Install(Exact(typeof(LivingWorldComponent), nameof(LivingWorldComponent.RunDailyStep),
+                typeof(LivingWorldComponent), typeof(int)), transpiler: nameof(ObserveDailyCall)) && current.DailyCallBound;
 
         private static bool InstallSaver(Session current) =>
             current.Install(SaverMethod, prefix: nameof(EnterSaveWrite), finalizer: nameof(LeaveSaveWrite), transpiler: nameof(SaverBody))
@@ -537,24 +541,28 @@ namespace LivingWorld
             catch { session?.Lose(); }
         }
 
+        private static IEnumerable<CodeInstruction> ObserveDailyCall(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            if (session is not { } current) return code;
+            var sites = code.Where(i => current.DailyTarget != null && i.Calls(current.DailyTarget)).ToArray();
+            bool bound = sites.Length == 1 && sites[0].blocks.Count == 0;
+            if (bound)
+            {
+                var marker = new CodeInstruction(OpCodes.Call, ProbeMethod(nameof(ArmDailyCall)));
+                marker.labels.AddRange(sites[0].labels);
+                sites[0].labels.Clear();
+                code.Insert(code.IndexOf(sites[0]), marker);
+                code.Insert(code.IndexOf(sites[0]) + 1, new CodeInstruction(OpCodes.Call, ProbeMethod(nameof(DisarmDailyCall))));
+            }
+            current.DailyCallBound = bound;
+            return code;
+        }
+
         private static IEnumerable<CodeInstruction> ObservePhaseBody(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             var code = instructions.ToList();
             if (code.Count == 0 || session is not { } current || current.Phase(__originalMethod) is not { } reg) return code;
-            if (reg.Phase == "component")
-            {
-                var sites = code.Where(i => current.DailyTarget != null && i.Calls(current.DailyTarget)).ToArray();
-                bool bound = sites.Length == 1 && sites[0].blocks.Count == 0;
-                if (bound)
-                {
-                    var marker = new CodeInstruction(OpCodes.Call, ProbeMethod(nameof(ArmDailyCall)));
-                    marker.labels.AddRange(sites[0].labels);
-                    sites[0].labels.Clear();
-                    code.Insert(code.IndexOf(sites[0]), marker);
-                    code.Insert(code.IndexOf(sites[0]) + 1, new CodeInstruction(OpCodes.Call, ProbeMethod(nameof(DisarmDailyCall))));
-                }
-                current.DailyCallBound = bound;
-            }
             if (reg.Phase == "daily")
             {
                 var stores = code.Where(i => current.DailyWorkField != null && i.StoresField(current.DailyWorkField)).ToArray();
@@ -701,7 +709,11 @@ namespace LivingWorld
             internal void BindDispatchers(Type fixtureAssemblyRoot, MethodInfo worldCall) =>
                 InstallDispatchers(recorder, fixtureAssemblyRoot.Assembly, fixtureAssemblyRoot.FullName + "+", new[] { worldCall });
 
-            internal void BindPhase(MethodInfo target, string phase) => recorder.BindPhase(target, phase);
+            internal void BindPhase(MethodInfo target, string phase, MethodInfo dailyCaller = null)
+            {
+                recorder.BindPhase(target, phase);
+                if (phase == "component") recorder.Install(dailyCaller ?? target, transpiler: nameof(ObserveDailyCall));
+            }
 
             internal void UseFrameClock(Func<(int Tick, int Speed)> clock) => recorder.FixtureFrameClock = clock;
 
@@ -710,6 +722,12 @@ namespace LivingWorld
                 UseFrameClock(clock);
                 recorder.DailyTarget = daily;
                 recorder.DailyWorkField = workField;
+            }
+
+            internal bool BindDailyCall()
+            {
+                recorder.DailyTarget = DailyMethod;
+                return InstallDailyCall(recorder);
             }
 
             internal bool BindSave(MethodInfo target)

@@ -67,7 +67,8 @@ namespace LivingWorld.Testing
             order.commissionCount = 25;
             Expect(sale.target.WorldObject == town && handover.target.Thing == visitor, "the sale targets the market and the handover targets the spawned pawn");
             Expect(sale.dueTick == aid.deadlineTicks && sale.due.StripTags().StartsWith("1 day left"), "aid deadline missing");
-            Expect(handover.dueTick == order.commissionDue && handover.due.StripTags().StartsWith("due in 2 days") && handover.due.Contains("caravan"),
+            Expect(handover.dueTick == order.commissionDue && handover.due.StripTags().StartsWith("due in 2 days")
+                && handover.due.StripTags().Contains("lapses in 22 days") && handover.due.Contains("merchant visit") && handover.due.Contains("caravan"),
                 "commission deadline or town handover missing");
             CheckGrouping(fixture, now, Expect);
             Expect(!Rows(aid.deadlineTicks + 1).Any(m => m.kind == MatterKind.Aid) && !aid.done, "past aid must disappear before sweep");
@@ -255,6 +256,28 @@ namespace LivingWorld.Testing
                     "a livestock shortage should leave the plea slot free");
                 life.consumptionPerCapita[animals.index] = 0f;
                 life.consumptionPerCapita[AidGood.index] = 5f / life.population;
+                // The only town in need stays friendly enough to ask, but we have sided against it.
+                War war = SidesChecks.StandAgainst(comp, town.Faction);
+                var fair = (life.prosperity, life.recentTrade, life.lastFairTicks, life.fairUntilTicks, town.trader);
+                var chronicle = comp.chronicle.Snapshot();
+                try
+                {
+                    town.trader = new Settlement_TraderTracker(town);
+                    Shocks.StartFair(comp, life);
+                    expect(life.FairOn && !letters.Except(oldLetters).Any(l => l.Label == "LW_FairLabel".Translate(town.Label)),
+                        "a shut town must hold its fair without inviting the colony");
+                    using (Rand.Block(0))
+                        for (int i = 0; i < 64; i++) AidRequests.DailyCheck(comp);
+                    expect(comp.aidRequests.Count == 0 && !letters.Except(oldLetters).Any(l => l.Label == "LW_AidLabel".Translate(town.Label)),
+                        "a shut town took the aid slot or sent a plea");
+                }
+                finally
+                {
+                    comp.wars.Remove(war);
+                    (life.prosperity, life.recentTrade, life.lastFairTicks, life.fairUntilTicks, town.trader) = fair;
+                    comp.chronicle.Restore(chronicle);
+                    comp.aidRequests.Clear();
+                }
                 var original = Issue();
                 expect(original.commodity == AidGood, "a food shortage should still issue a plea");
                 foreach (string scenario in new[] { "identical", "town follow", "faction follow", "changed value", "changed issuer", "changed commodity", "legacy", "fulfilled", "outside retention" })

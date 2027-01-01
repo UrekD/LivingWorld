@@ -85,6 +85,25 @@ namespace LivingWorld.Testing
             Figures.ResetCache();
         }
 
+        /// <summary>Runs <paramref name="body"/> while the merchant stands on the map, and sends them away again if they were away.</summary>
+        internal static void While(Figure f, Map map, Action body)
+        {
+            bool away = !f.pawn.Spawned;
+            if (away)
+            {
+                if (Find.WorldPawns.Contains(f.pawn)) Find.WorldPawns.RemovePawn(f.pawn);
+                GenSpawn.Spawn(f.pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+            }
+            try
+            {
+                body();
+            }
+            finally
+            {
+                if (away) LeaveMap(f.pawn);
+            }
+        }
+
         private static List<ChoiceLetter_Commission> Letters(Figure f, bool delivery) =>
             Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_Commission>().Where(l => l.figureId == f.id && l.delivery == delivery).ToList();
 
@@ -229,7 +248,7 @@ namespace LivingWorld.Testing
                 {
                     float treasury = fs.treasury;
                     int silver = Demands.ColonySilver(map);
-                    Commissions.Accept(delivery);
+                    While(f, map, () => Commissions.Accept(delivery));
                     Find.LetterStack.RemoveLetter(delivery);
                     Expect(Demands.ColonySilver(map) - silver == price, $"delivery paid {Demands.ColonySilver(map) - silver} of {price}");
                     Expect(fs.treasury == treasury, $"delivery debited the treasury again ({treasury} -> {fs.treasury})");
@@ -768,7 +787,7 @@ namespace LivingWorld.Testing
                         "H3d: a legacy letter settled or disappointed a new order");
                     // H3e: a legacy order and its legacy letter: paid exactly once.
                     h3.commissionId = -1;
-                    Commissions.Accept(legacy);
+                    While(h3, map, () => Commissions.Accept(legacy));
                     Expect(Demands.ColonySilver(map) - colony == price, $"H3e: a legacy order was paid {Demands.ColonySilver(map) - colony} of {price}");
                     Commissions.Accept(legacy);
                     Expect(Demands.ColonySilver(map) - colony == price, "H3e: a legacy order was paid twice");
@@ -890,7 +909,7 @@ namespace LivingWorld.Testing
                         t.life.fame = 0f;
                         t.life.importsDaily = null;
                         float stock = t.life.Stock(Commodities.Of(Parka)), units = Handover.Units(Parka, 2, out CommodityDef apparel);
-                        Commissions.Accept(letter);
+                        While(h6, map, () => Commissions.Accept(letter));
                         Find.LetterStack.RemoveLetter(letter);
                         Expect(h6.commissionDef == null && Mathf.Abs(t.life.Stock(apparel) - stock - units) < 1e-3f && units > 0f, $"H6: the colony route moved the town's stock by {t.life.Stock(apparel) - stock} of {units}");
                         Expect(t.life.importsDaily == null, "H6: the colony route wrote the import flow");
@@ -1155,7 +1174,7 @@ namespace LivingWorld.Testing
                     if (letter != null)
                     {
                         int colony = Demands.ColonySilver(map), owed = gx.commissionPrice;
-                        Commissions.Accept(letter);
+                        While(gx, map, () => Commissions.Accept(letter));
                         Find.LetterStack.RemoveLetter(letter);
                         Expect(Demands.ColonySilver(map) - colony == owed && owed > 0, $"H8: the delivery letter paid {Demands.ColonySilver(map) - colony} of {owed} after the reload");
                         Commissions.Accept(letter);

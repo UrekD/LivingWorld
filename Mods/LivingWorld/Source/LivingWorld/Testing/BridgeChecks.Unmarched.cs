@@ -12,10 +12,10 @@ namespace LivingWorld.Testing
     public static partial class BridgeChecks
     {
         /// <summary>A raid incident of another mod: its own worker, which our worker never sees.</summary>
-        private sealed class OtherModsRaid : IncidentWorker_RaidEnemy { }
+        internal sealed class OtherModsRaid : IncidentWorker_RaidEnemy { }
 
         /// <summary>Runs the raid through <c>TryExecute</c>, as the storyteller does, and takes its people off the map again. The letter's text, or null.</summary>
-        private static string FireAtOnce(Map map, IncidentWorker worker, IncidentParms parms, out bool ran)
+        internal static string FireAtOnce(Map map, IncidentWorker worker, IncidentParms parms, out bool ran)
         {
             UnmarchedRaids.LastLine = null;
             var lords = new HashSet<Lord>(map.lordManager.lords);
@@ -39,7 +39,7 @@ namespace LivingWorld.Testing
             }
         }
 
-        private static IncidentParms RaidOf(Map map, Faction faction, PawnsArrivalModeDef arrival)
+        internal static IncidentParms RaidOf(Map map, Faction faction, PawnsArrivalModeDef arrival)
         {
             IncidentParms parms = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
             parms.faction = faction;

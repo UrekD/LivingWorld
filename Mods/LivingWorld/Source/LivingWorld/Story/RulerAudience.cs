@@ -90,6 +90,7 @@ namespace LivingWorld
             letter.relatedFaction = f;
             letter.faction = f;
             letter.ruler = ruler;
+            letter.hostMapId = ruler.MapHeld?.uniqueID ?? -1;
             letter.proposal = proposal;
             letter.enemyId = enemy?.loadID ?? -1;
             letter.targetId = target?.ID ?? -1;
@@ -139,10 +140,14 @@ namespace LivingWorld
             return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
+        /// <summary>Where the audience is held: with the ruler, and once they left still at the home that hosted them.</summary>
+        private static Map HostMap(ChoiceLetter_RulerAudience l) =>
+            l.ruler?.MapHeld ?? Find.Maps.Find(m => m.uniqueID == l.hostMapId && m.IsPlayerHome) ?? Neighbourhood.Home;
+
         /// <summary>The colonists who spoke up remember what the colony decided.</summary>
         private static void Remember(ChoiceLetter_RulerAudience l, bool accepted)
         {
-            Map map = l.ruler?.MapHeld ?? Neighbourhood.Home;
+            Map map = HostMap(l);
             if (map == null) return;
             var spoke = new List<Pawn>();
             var homes = new List<string>();
@@ -214,7 +219,7 @@ namespace LivingWorld
                     goodwill = 12;
                     break;
                 case AudienceProposal.Gift:
-                    Map map = l.ruler?.MapHeld ?? Neighbourhood.Home;
+                    Map map = HostMap(l);
                     int silver = l.giftSilver > 0 ? l.giftSilver : GiftSilver(fs);
                     if (map == null || map.Disposed || !Find.Maps.Contains(map) || !map.IsPlayerHome ||
                         silver <= 0 || !(fs.treasury >= silver)) return OfferResult.Moot;
@@ -247,7 +252,7 @@ namespace LivingWorld
                 case AudienceProposal.SettleNearby:
                     return "LW_Moot_Site".Translate().Resolve();
                 case AudienceProposal.Gift:
-                    return ((l.ruler?.MapHeld ?? Neighbourhood.Home) is { Disposed: false, IsPlayerHome: true } ? "LW_Moot_Silver" : "LW_Moot_Colony").Translate().Resolve();
+                    return (HostMap(l) is { Disposed: false, IsPlayerHome: true } ? "LW_Moot_Silver" : "LW_Moot_Colony").Translate().Resolve();
                 default:
                     return null;
             }
@@ -273,6 +278,8 @@ namespace LivingWorld
         public Pawn ruler;
         public AudienceProposal proposal;
         public int enemyId = -1, targetId = -1, giftSilver;
+        /// <summary>The map the ruler came to (-1: a letter from before it was kept).</summary>
+        public int hostMapId = -1;
         public bool answered;
         /// <summary>Colonists (thingIDNumber) who objected to / supported the proposal.</summary>
         public List<int> objectors = new List<int>(), supporters = new List<int>();
@@ -342,6 +349,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref proposal, "proposal");
             Scribe_Values.Look(ref enemyId, "enemy", -1);
             Scribe_Values.Look(ref targetId, "target", -1);
+            Scribe_Values.Look(ref hostMapId, "hostMap", -1);
             Scribe_Values.Look(ref answered, "answered");
             Scribe_Values.Look(ref giftSilver, "giftSilver");
             Scribe_Collections.Look(ref objectors, "objectors", LookMode.Value);

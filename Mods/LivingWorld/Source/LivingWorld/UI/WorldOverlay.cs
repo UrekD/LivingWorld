@@ -431,7 +431,7 @@ namespace LivingWorld
         private static int bucketChanges, bucketSeeded;
 
         // The fronts: the factions' pairs at war, and the factions in any of them. Worked out at the end of each
-        // simulated day; two sets are swapped so a day's check allocates nothing.
+        // simulated day and when a war begins or ends; two sets are swapped so a day's check allocates nothing.
         private static HashSet<long> warPairs = new HashSet<long>(), nextPairs = new HashSet<long>();
         private static HashSet<int> warFactions = new HashSet<int>(), nextFactions = new HashSet<int>();
         private static readonly HashSet<long> forcedPairs = new HashSet<long>();
@@ -466,6 +466,9 @@ namespace LivingWorld
         public static bool UsesMenu => Modes.Length > 2;
 
         internal static bool IsImplemented(WorldOverlayMode mode) => System.Array.IndexOf(Modes, mode) >= 0;
+
+        /// <summary>A stored mode as this game shows it: one it cannot draw is off, and stays stored for the game that can.</summary>
+        internal static WorldOverlayMode AsShown(WorldOverlayMode mode) => IsImplemented(mode) ? mode : WorldOverlayMode.Off;
 
         /// <summary>How many pairs of factions are at war now (real wars; autotests may add pairs).</summary>
         internal static int WarCount
@@ -706,6 +709,15 @@ namespace LivingWorld
             LastNotifyMs = sw.Elapsed.TotalMilliseconds;
         }
 
+        /// <summary>A war began or ended: the fronts follow at once, as an envoy may bring peace at any hour.</summary>
+        internal static void Notify_WarsChanged()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            if (!RefreshWarSet(comp)) return;
+            if (Mode == WorldOverlayMode.WarFronts) TouchTint();
+            NotifyMarks(comp);
+        }
+
         private static void NotifyHeat()
         {
             TerritorySnapshot snap = Territory.Current;
@@ -825,7 +837,7 @@ namespace LivingWorld
         {
             var list = new List<MenuEntry>();
             LivingWorldSettings stored = LivingWorldMod.Stored;
-            WorldOverlayMode current = stored?.overlayMode ?? WorldOverlayMode.Off;
+            WorldOverlayMode current = AsShown(stored?.overlayMode ?? WorldOverlayMode.Off);
             foreach (WorldOverlayMode mode in ImplementedModes)
             {
                 WorldOverlayMode m = mode;

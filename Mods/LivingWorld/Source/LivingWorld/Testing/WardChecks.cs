@@ -657,6 +657,11 @@ namespace LivingWorld.Testing
             Expect(row.Heir == null && row.Since?.def == LWChronicleDefOf.LW_GuestHeirRules && row.Since.figures?.Contains(w.figureId) == true,
                 "the People page missed the returning heir's coronation");
             Expect(Recorded(LWChronicleDefOf.LW_GuestHeirRules, Figures.ById(w.figureId)), "the Chronicle does not say that he rules");
+            var page = new Page_Factions();
+            AccessTools.Method(typeof(Page_Factions), "RefreshRulerGoals").Invoke(page, new object[] { Comp.chronicle });
+            var goals = Traverse.Create(page).Field("rulerGoals").GetValue<Dictionary<int, (ChronicleEntry outcome, ChronicleEntry succession)>>();
+            Expect(goals.TryGetValue(fs.factionId, out var history) && history.succession == row.Since, "the Factions page names an older succession than the returning heir's: " + history.succession?.text);
+            Expect(row.Since != null && FactionProfile.Build(Comp, fs.faction).Leaders.Exists(l => l.text.Contains(row.Since.text)), "the faction's profile leaves out that the returning heir rules");
             Expect(!Messages(() =>
             {
                 Narrative.FactionDay(fs);

@@ -92,8 +92,7 @@ namespace LivingWorld
             letter.Label = "LW_Commission_OfferLabel".Translate(f.name);
             int now = Find.TickManager.TicksGame;
             OrderView view = OrderView.From(f, now, good.thing, good.count, price);
-            letter.Text = "LW_Order_CommissionOfferStory".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME")).Resolve()
-                + "\n\n" + view.Terms();
+            letter.Text = view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -141,13 +140,13 @@ namespace LivingWorld
             if (l.delivery && LivingWorldComponent.Instance != null && Figures.ById(l.figureId) is Figure f && IsCurrent(l, f)) CheckOrder(f);
         }
 
-        /// <summary>Whether a caravan of the colony can hand this merchant's order over at their town: the town is theirs, open to visits, alive and not hostile.</summary>
+        /// <summary>Whether a caravan of the colony can hand this merchant's order over at their town: the town is theirs, open to visits, alive, not hostile and not shut to the colony (Story/Sides.cs).</summary>
         internal static bool TownHandoverOpen(Figure f, ThingDef thing, out Faction owner, out Settlement town)
         {
             owner = LivingWorldComponent.Instance.FactionById(f.factionId);
             town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
             return CanCollect(f) && owner != null && town is { Spawned: true, Visitable: true } && town.Faction == owner
-                && !owner.HostileTo(Faction.OfPlayer) && town.GetComponent<CompSettlementLife>() is { } life
+                && !owner.HostileTo(Faction.OfPlayer) && !Sides.ShutTo(owner) && town.GetComponent<CompSettlementLife>() is { } life
                 && Sickness.CanTrade(life, Commodities.Of(thing), TradeAction.PlayerSells) && Find.WorldObjects.SettlementBases.Contains(town);
         }
 
@@ -265,8 +264,13 @@ namespace LivingWorld
                     DueDays.Named("DAYS"), TakenRoutes(f).Named("ROUTES")), f.pawn, MessageTypeDefOf.PositiveEvent);
                 return true;
             }
-            Map map = CollectionMap(f, l.thing, l.count);
-            if (map == null || CountOn(map, l.thing) < l.count)
+            // The merchant takes the goods themselves, from the colony they stand in. The order stays open for their next visit or a caravan to their town.
+            if (SellingMap(f) is not Map map)
+            {
+                Refused("LW_Commission_SellNowGone".Translate(f.name.Named("NAME")).Resolve());
+                return true;
+            }
+            if (CountOn(map, l.thing) < l.count)
             {
                 MessageLines.Send("LW_Commission_NotEnough".Translate(l.count, LabelFor(l.thing, l.count)), MessageTypeDefOf.RejectInput, historical: false);
                 return false;
@@ -437,9 +441,10 @@ namespace LivingWorld
             int figureId = f.id, orderId = f.commissionId;
             NamedArgument goods = count.Named("COUNT"), thing = Goods(def, count), silver = price.Named("SILVER");
             return Handover.Command("LW_Commission_SellGizmo".Translate(goods, thing, silver).Resolve(),
-                "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME"), goods, thing, silver).Resolve(),
+                "LW_Commission_SellGizmoDesc".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
                 "LW_Commission_SellConfirm".Translate(f.name.Named("NAME"), goods, thing, silver).Resolve(),
-                () => SellOrder(figureId, orderId), BanReason(f, def) ?? GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count), LWIcons.SellNow);
+                () => SellOrder(figureId, orderId), BanReason(f, def) ?? GoodsOffers.WhyNotYet(f) ?? Shortage(map, def, count), LWIcons.SellNow,
+                "LW_Commission_Deliver".Translate(price).Resolve());
         }
 
         internal static Command_Action SellCommandSafe(Pawn p)
@@ -535,7 +540,7 @@ namespace LivingWorld
             var letter = (ChoiceLetter_Commission)LetterMaker.MakeLetter(LWLetterDefOf.LW_Commission);
             letter.Label = "LW_Commission_DeliveryLabel".Translate(f.name);
             OrderView view = OrderView.From(f, Find.TickManager.TicksGame);
-            letter.Text = "LW_Order_CommissionDeliveryStory".Translate(f.pawn.Named("PAWN")).Resolve() + "\n\n" + view.Terms();
+            letter.Text = view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.figureId = f.id;
@@ -589,13 +594,13 @@ namespace LivingWorld
                 if (orders.Count > 1) label += ": " + f.name;
                 string timing = now < f.commissionDue
                     ? "LW_Handover_DueIn".Translate((f.commissionDue - now).ToStringTicksToPeriod()).Resolve()
-                    : "LW_Handover_LapsesIn".Translate(Mathf.Max(0, f.commissionDue + GenDate.TicksPerDay * DueDays - now).ToStringTicksToPeriod(), f.name.Named("NAME")).Resolve();
+                    : "LW_Handover_LapsesIn".Translate(Mathf.Max(0, f.commissionDue + GenDate.TicksPerDay * DueDays - now).ToStringTicksToPeriod()).Resolve();
                 string desc = "LW_Handover_Desc".Translate(f.name.Named("NAME"), town.Label.Named("HOME"), f.commissionCount.Named("COUNT"), Goods(f.commissionDef, f.commissionCount), f.commissionPrice.Named("SILVER")).Resolve() + " " + timing;
                 OrderView view = OrderView.From(f, now);
                 view.termsKind = OrderView.TermsKind.Handover;
-                string confirm = "LW_Order_HandoverStory".Translate(town.Label.Named("HOME"), f.name.Named("NAME")).Resolve()
-                    + "\n\n" + view.Terms();
-                yield return Handover.Command(label, desc, confirm, () => DeliverAtTown(figureId, orderId, caravan, town), WhyNotAtTown(f, town, caravan));
+                string confirm = view.Terms();
+                yield return Handover.Command(label, desc, confirm, () => DeliverAtTown(figureId, orderId, caravan, town), WhyNotAtTown(f, town, caravan),
+                    confirmLabel: "LW_Handover_Confirm".Translate(f.commissionPrice).Resolve());
             }
         }
 
@@ -607,6 +612,7 @@ namespace LivingWorld
             if (town.Faction == null || town.Faction.loadID != f.factionId)
                 return "LW_Handover_NotTheirs".Translate(town.Label.Named("HOME"), (LivingWorldComponent.Instance.FactionById(f.factionId)?.Name ?? "?").Named("FACTION")).Resolve();
             if (!CanCollect(f) || town.Faction.HostileTo(Faction.OfPlayer)) return "LW_Handover_Gone".Translate().Resolve();
+            if (Sides.ShutReason(town) is string shut) return shut;
             var life = town.GetComponent<CompSettlementLife>();
             if (!Sickness.CanTrade(life, Commodities.Of(f.commissionDef), TradeAction.PlayerSells))
                 return GreyOutbreak.BanReason(life, f.commissionDef, TradeAction.PlayerSells) ?? "LW_Sick_Inspect".Translate().Resolve();
@@ -722,7 +728,7 @@ namespace LivingWorld
                 }
                 if (now - f.commissionSummoned < GenDate.TicksPerDay * 5 || !f.Available) continue;
                 Faction fac = f.pawn.Faction;
-                if (fac == null || fac.loadID != f.factionId || fac.HostileTo(Faction.OfPlayer)) continue;
+                if (fac == null || fac.loadID != f.factionId || fac.HostileTo(Faction.OfPlayer) || Sides.ShutTo(fac)) continue;
                 // Nobody leaves a town with shut gates: the merchant is sent for when they open.
                 var issuer = IssuerTown(f.homeId, fac)?.GetComponent<CompSettlementLife>();
                 if (Sickness.Shut(issuer) || GreyOutbreak.Banned(issuer, Commodities.Of(f.commissionDef), TradeAction.PlayerSells)) continue;
@@ -740,7 +746,7 @@ namespace LivingWorld
             return null;
         }
 
-        /// <summary>The map an order's goods are taken from: where the merchant is, else the colony that has them, else the one the merchant is sent to.</summary>
+        /// <summary>The map an open order is counted on: where the merchant is, else the colony that has the goods, else the one the merchant is sent to.</summary>
         internal static Map CollectionMap(Figure f, ThingDef def, int count) => f.pawn?.MapHeld ?? ColonyWith(def, count) ?? Neighbourhood.Home;
 
         private static IEnumerable<Thing> Available(Map map, ThingDef def) =>

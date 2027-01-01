@@ -16,6 +16,73 @@ namespace LivingWorld.Testing
                 && s.faction.leader is Pawn l && !l.Dead && !l.Spawned && l.ParentHolder == null && Find.WorldPawns.Contains(l)
                 && s.rulerThingId == l.thingIDNumber && Figures.Of(l) == null);
 
+        /// <summary>An oath ends with the ruler who swore it, before the day's step gives the heir a goal; and a people that is no more has no
+        /// succession, no vow and no goal to tell.</summary>
+        private static IEnumerable<string> DeadRulersOath()
+        {
+            var bad = new List<string>();
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            FactionState fs = Ruled(comp), other = Ruled(comp, fs);
+            if (fs == null || other == null)
+            {
+                bad.Add("dead ruler's oath: no two living factions with a ruler in the world");
+                return bad;
+            }
+            Faction f = fs.faction;
+            Pawn old = f.leader, heir = TestPeople.New(old.kindDef, f);
+            int lastId = comp.chronicle.entries.Count > 0 ? comp.chronicle.entries[^1].id : -1;
+            var saved = (fs.rulerThingId, fs.lastLeaderThingId, fs.lastLeaderName, fs.houseLeaderId, fs.pendingNewHouse,
+                fs.goal, fs.goalTargetId, fs.goalSince, fs.goalProgress, fs.rulerAgeDays, fs.rulerAgeAnchorTick, fs.rulerRollTick);
+            var traits = fs.rulerTraits.ToList();
+            var friends = fs.rulerFriends.ToList();
+            List<string> Told() => comp.chronicle.entries.Where(e => e.id > lastId && e.factionA == f.loadID).Select(e => e.defName).ToList();
+            bool Vow() => Diplomacy.ExplainWar(comp, f, other.faction, WarCauseKind.Ordinary).Facts.Any(w => w.kind == WhyKind.Vow);
+            float Chance(RulerGoalKind goal)
+            {
+                (fs.goal, fs.goalTargetId) = (goal, other.factionId);
+                return Diplomacy.WarChance(fs, other, 1f);
+            }
+            try
+            {
+                float none = Chance(RulerGoalKind.Hold), sworn = Chance(RulerGoalKind.Conquer);
+                string vow = Diplomacy.CauseFor(comp, fs, other, out _);
+                if (!fs.GoalAgainst(other.faction) || !Vow() || !vow.Contains(old.Name.ToStringShort)) bad.Add($"dead ruler's oath: the living ruler's vow is no cause of war: {vow}");
+                f.leader = heir;
+                float after = Diplomacy.WarChance(fs, other, 1f);
+                string cause = Diplomacy.CauseFor(comp, fs, other, out _);
+                if (after != none) bad.Add($"dead ruler's oath: the chance of war is {after} under the heir, {none} without an oath, {sworn} with it");
+                if (fs.GoalAgainst(other.faction) || Vow() || cause.Contains(Rulers.GoalLabel(comp, fs))) bad.Add($"dead ruler's oath: the heir carries it: {cause}");
+
+                // The day after the fall, then the day the goal has run out.
+                (fs.lastLeaderThingId, fs.houseLeaderId, fs.pendingNewHouse) = (old.thingIDNumber, heir.thingIDNumber, false);
+                f.defeated = true;
+                Narrative.FactionDay(fs);
+                fs.rulerThingId = heir.thingIDNumber;
+                (fs.goal, fs.goalTargetId, fs.goalSince) = (RulerGoalKind.Conquer, other.factionId, SimClock.Now - 3 * GenDate.TicksPerYear);
+                Narrative.FactionDay(fs);
+                if (Told().Count > 0) bad.Add("dead ruler's oath: a fallen people still tells " + string.Join(", ", Told()));
+                f.defeated = false;
+                (fs.rulerThingId, fs.lastLeaderThingId, fs.goal, fs.goalTargetId, fs.rulerRollTick) = (heir.thingIDNumber, old.thingIDNumber, RulerGoalKind.Hold, -1, SimClock.Now);
+                Narrative.FactionDay(fs);
+                if (Told().Count(d => d == LWChronicleDefOf.LW_LeaderChanged.defName) != 1) bad.Add("dead ruler's oath: a living people's succession is not told once: " + string.Join(", ", Told()));
+            }
+            finally
+            {
+                f.defeated = false;
+                f.leader = old;
+                (fs.rulerThingId, fs.lastLeaderThingId, fs.lastLeaderName, fs.houseLeaderId, fs.pendingNewHouse,
+                    fs.goal, fs.goalTargetId, fs.goalSince, fs.goalProgress, fs.rulerAgeDays, fs.rulerAgeAnchorTick, fs.rulerRollTick) = saved;
+                fs.rulerTraits.Clear();
+                fs.rulerTraits.AddRange(traits);
+                fs.rulerFriends.Clear();
+                fs.rulerFriends.AddRange(friends);
+                comp.chronicle.RollbackAfter(lastId);
+                if (!heir.Destroyed) heir.Destroy();
+                if (!heir.Discarded) heir.Discard(silentlyRemoveReferences: true);
+            }
+            return bad;
+        }
+
         /// <summary>The load step gives a leaderless faction a leader without a letter, a succession entry or a draw from the shared random
         /// stream; one that never had a ruler and a defeated one stay as they are.</summary>
         private static IEnumerable<string> LostLeader()
@@ -32,6 +99,7 @@ namespace LivingWorld.Testing
             Pawn old = f.leader, otherLeader = g.leader;
             int otherRuler = other.rulerThingId, lastId = comp.chronicle.entries.Count > 0 ? comp.chronicle.entries[^1].id : -1;
             var letters = Find.LetterStack.LettersListForReading.ToList();
+            int legends = comp.legends.Count, legendId = comp.nextLegendId;
             var saved = (fs.rulerThingId, fs.lastLeaderThingId, fs.lastLeaderName, fs.houseLeaderId, fs.house, fs.houseGenerations,
                 fs.pendingNewHouse, fs.pendingOldHouse, fs.pendingOldGenerations, fs.pendingOutgoing, fs.pendingIncoming,
                 fs.goal, fs.goalTargetId, fs.goalSince, fs.goalProgress, fs.rulerAgeDays, fs.rulerAgeAnchorTick, fs.rulerRollTick);
@@ -85,6 +153,14 @@ namespace LivingWorld.Testing
                     Rand.PopState();
                 }
 
+                // A house that had one ruler.
+                (fs.pendingNewHouse, fs.pendingOldHouse, fs.pendingOldGenerations) = (true, "Ealding", 1);
+                Rand.PushState(72345);
+                try { Narrative.FactionDay(fs); }
+                finally { Rand.PopState(); }
+                string ended = comp.chronicle.entries.FindLast(e => e.id > lastId && e.def == LWChronicleDefOf.LW_NewHouse)?.text;
+                if (ended?.EndsWith("after 1 ruler.") != true) bad.Add($"lost leader: the end of a house after its first ruler reads: {ended}");
+
                 f.leader = null;
                 float plain = NextRandom(null), after = NextRandom(comp);
                 if (f.leader == null) bad.Add("lost leader: a second loss was not repaired");
@@ -118,6 +194,8 @@ namespace LivingWorld.Testing
                 fs.rulerFriends.Clear();
                 fs.rulerFriends.AddRange(friends);
                 comp.chronicle.RollbackAfter(lastId);
+                if (comp.legends.Count > legends) comp.legends.RemoveRange(legends, comp.legends.Count - legends);
+                comp.nextLegendId = legendId;
                 foreach (Letter l in Find.LetterStack.LettersListForReading.Except(letters).ToList()) Find.LetterStack.RemoveLetter(l);
             }
             return bad;
@@ -180,14 +258,14 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>A town of this faction no known person lives in: only the figure a case makes can come from there.</summary>
-        private static Settlement UnknownTown(LivingWorldComponent comp, FactionState fs) =>
+        internal static Settlement UnknownTown(LivingWorldComponent comp, FactionState fs) =>
             fs?.settlements.FirstOrDefault(s => s.Active && s.Settlement?.Faction == fs.faction && !comp.figures.Any(x => x.homeId == s.Settlement.ID))?.Settlement;
 
         private static Pawn FreshMember(Faction f, PawnKindDef kind) =>
             PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false, fixedBiologicalAge: 40f, fixedChronologicalAge: 40f));
 
         /// <summary>Takes a case's group apart: no context, figure, pawn or lord of it stays.</summary>
-        private static void DropGroup(LivingWorldComponent comp, Map map, Lord lord, Figure figure, IEnumerable<Pawn> pawns)
+        internal static void DropGroup(LivingWorldComponent comp, Map map, Lord lord, Figure figure, IEnumerable<Pawn> pawns)
         {
             if (lord != null) comp.contexts.RemoveAll(x => x.lordId == lord.loadID);
             if (figure != null) comp.figures.Remove(figure);

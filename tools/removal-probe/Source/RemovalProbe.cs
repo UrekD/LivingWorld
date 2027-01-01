@@ -1,3 +1,4 @@
+using LivingWorld.Testing;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,7 +19,8 @@ namespace RemovalProbe
     /// its client's faction id), checks the held town: it is a settlement of that faction, which is not hostile; a trade session with it
     /// opens and has tradeables; its map can be made, attacked and removed. Every pawn's ideo is registered. Then it saves, goes to the main
     /// menu and loads its own save again: no error at all. A sidecar file of a save with a minor faith the mod added to a faction
-    /// (<c>minorFaction</c>, <c>minorIdeo</c>) wants the faction to still hold it; one with a kept pawn of the peoples part (<c>xenoPawn</c>, <c>xenoHash</c>) wants it to be a pawn of the same xenotype with genes. Every faction's faiths are checked in every save,
+    /// (<c>minorFaction</c>, <c>minorIdeo</c>) wants the faction to still hold it; one with a kept pawn of the peoples part (<c>xenoPawn</c>, <c>xenoHash</c>) wants it to be a pawn of the same xenotype with genes. One with someone
+    /// who was walking home (<c>walkerPawn</c>) wants them alive in the world's list. Every faction's faiths are checked in every save,
     /// before and after the reload. One of a save made under The Reeve (<c>reeve</c>) wants Cassandra as the storyteller, with every comp of her def, before and after the
     /// reload, and then an incident of hers within some days. One of a town the colony helped (<c>helpTown</c>, <c>helpFaction</c>, <c>helpGoodwill</c> and a faction's ID) wants the same owner and goodwill. It ends with <c>[LivingWorld:test] PASS|FAIL plan=removal</c>.
     /// </summary>
@@ -100,6 +102,7 @@ namespace RemovalProbe
             if (File.Exists(info))
             {
                 Dictionary<string, int> values = ReadInfo(info);
+                if (values.ContainsKey("walkerPawn")) CheckWalker(values);
                 if (values.ContainsKey("captive")) CheckTaken(values);
                 else if (values.ContainsKey("settlement") || !values.ContainsKey("minorFaction") && !values.ContainsKey("reeve") && !values.ContainsKey("helpTown")) CheckHeldTown(values);
                 if (values.ContainsKey("helpTown"))
@@ -107,7 +110,7 @@ namespace RemovalProbe
                     CheckHelpedTown(values);
                     Expect(!XDocument.Load(GenFilePaths.FilePathForSavedGame(Original)).Descendants().Any(n => !n.HasElements && n.Value == "LW_ColonyRaidedTown"), "the save says that the colony raided a town");
                 }
-                if (values.ContainsKey("reeve")) CheckStoryteller();
+                if (values.ContainsKey("reeve")) { CheckStoryteller(); RemovalLetters.Check(values, problems); }
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
                 if (Original == "LW-removal") CheckInvite(values);
@@ -130,7 +133,13 @@ namespace RemovalProbe
             }
             // Save, go back to the menu, load again: no error at all.
             step = "save";
-            GameDataSaveLoader.SaveGame(OwnSave);
+            // The re-enabled game has no probe assembly. Leave its frame hook out of the copy.
+            var components = Current.Game.components;
+            int slot = components.FindIndex(c => c is ProbeGameComponent);
+            var hook = components[slot];
+            components.RemoveAt(slot);
+            try { GameDataSaveLoader.SaveGame(OwnSave); }
+            finally { components.Insert(slot, hook); }
             seen = new HashSet<string>(Errors());
             phase = 1;
             step = "reload";
@@ -239,6 +248,16 @@ namespace RemovalProbe
             }
             Expect(same > 0, "the sidecar file names no goodwill");
             Log.Message($"[LivingWorld:removal] helped town {s?.Label} of {s?.Faction?.Name}: {same} factions with the same goodwill");
+        }
+
+        /// <summary>Whoever was walking home when the save was prepared (<c>walkerPawn</c>) is alive in the world's list, once.</summary>
+        private static void CheckWalker(Dictionary<string, int> values)
+        {
+            step = "the walker";
+            int id = values["walkerPawn"];
+            List<Pawn> found = PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.Where(x => x.thingIDNumber == id).ToList();
+            Expect(found.Count == 1 && !found[0].Dead && Find.WorldPawns.Contains(found[0]), $"the walker {id} is {found.Count} times in the game, alive {found.Count(x => !x.Dead)}, at tick {Find.TickManager.TicksGame}");
+            if (found.Count == 1) Log.Message($"[LivingWorld:removal] walker {found[0].LabelShort} of {found[0].Faction?.Name ?? "nobody"} is alive in the world's list at tick {Find.TickManager.TicksGame}");
         }
 
         /// <summary>A save under The Reeve has Cassandra as its storyteller in a game without the mod, and she has all her comps: a def that did not load would leave none.</summary>
@@ -399,7 +418,8 @@ namespace RemovalProbe
             {
                 Dictionary<string, int> values = ReadInfo(info);
                 reeve = values.ContainsKey("reeve");
-                if (reeve) CheckStoryteller();
+                if (values.ContainsKey("walkerPawn")) CheckWalker(values);
+                if (reeve) { CheckStoryteller(); RemovalLetters.Check(values, problems); }
                 if (values.ContainsKey("minorFaction")) CheckMinorFaith(values);
                 if (values.ContainsKey("xenoPawn")) CheckXenoPawn(values);
                 if (values.ContainsKey("helpTown")) CheckHelpedTown(values);
@@ -431,6 +451,11 @@ namespace RemovalProbe
     {
         public ProbeGameComponent(Game game)
         {
+        }
+
+        public override void LoadedGame()
+        {
+            if (Probe.Original is "LW-reeve-raw" or "LW-reeve") Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
         }
 
         public override void GameComponentUpdate() => Probe.OnFrame();

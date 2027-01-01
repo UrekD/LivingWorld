@@ -673,10 +673,14 @@ namespace LivingWorld.Testing
             IncidentDef def = IncidentDefOf.VisitorGroup;
             Type worker = HospitalityCompat.VisitorWorkerType;
             Require(def.Worker.GetType() == worker, "needs Hospitality's real visitor worker");
-            Pawn guest = Arrive(map, def, ContextKind.Visit, out var context);
+            // Hospitality picks its guests among the people of the world, so the only one may be somebody remembered (a ruler's heir): nobody is, for this case.
+            var comp = LivingWorldComponent.Instance;
+            var roster = comp.figures;
             bool figuresEnabled = LivingWorldMod.Stored.figures;
             try
             {
+                comp.figures = new List<Figure>();
+                Pawn guest = Arrive(map, def, ContextKind.Visit, out var context);
                 Select(guest);
                 Require(guest.GetLord().LordJob.GetType().Assembly == worker.Assembly && Figures.Of(guest) == null
                     && guest.GetInspectTabs().Any(t => t.GetType().Assembly == worker.Assembly && t.IsVisible),
@@ -692,6 +696,7 @@ namespace LivingWorld.Testing
             }
             finally
             {
+                comp.figures = roster;
                 LivingWorldMod.Stored.figures = figuresEnabled;
                 Select(merchant);
             }

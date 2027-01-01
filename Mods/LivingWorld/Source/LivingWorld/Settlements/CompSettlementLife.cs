@@ -34,6 +34,9 @@ namespace LivingWorld
         public float[] stock = new float[0];
         /// <summary>Recent imports per day (decaying), part of supply in prices.</summary>
         public float[] importsDaily;
+        /// <summary>What the colony bought beyond the stores, by commodity index: goods brought back pay this off first. Null: nothing.</summary>
+        internal float[] overdrawn;
+        internal int overdrawnTick = FactionState.Never;
         /// <summary>What the town actually produced yesterday (after crowding and efficiency).</summary>
         public float[] producedDaily;
         public int foundedTicks = -1;
@@ -117,7 +120,7 @@ namespace LivingWorld
         /// <summary>The foreign faith last announced as this town's majority (chronicled once).</summary>
         public string faithMajority;
         /// <summary>Faith the town took in through trade since its last faith step (capped per step).</summary>
-        [Unsaved] public float faithTradeUsed;
+        public float faithTradeUsed;
         /// <summary>
         /// The town's peoples (Biotech, <see cref="Peoples"/>): xenotype defNames and their shares (summing to 1), null until the town's first peoples step
         /// and while the part is inert. Keys are plain strings: they survive the loss of the xenotype, and of the DLC.
@@ -125,7 +128,7 @@ namespace LivingWorld
         public List<string> xenoKeys;
         public List<float> xenoShares;
         /// <summary>Trade weight the town took in since its last peoples step (capped per step).</summary>
-        [Unsaved] public float xenoTradeUsed;
+        public float xenoTradeUsed;
 
         /// <summary>The town's yearly fair falls in one of its six best growing twelfths (the warm half year), fixed per town.</summary>
         public Twelfth FairTwelfth => fairTwelfth ??= ComputeFairTwelfth();
@@ -286,6 +289,25 @@ namespace LivingWorld
 
         public bool Occupied => originalFactionId >= 0 && parent.Faction != null && parent.Faction.loadID != originalFactionId;
 
+        /// <summary>The colony's deal moves the stores. A trader can sell more than the stores hold, so what comes back within a month counts only beyond that.</summary>
+        internal void TradeStock(CommodityDef c, float units)
+        {
+            if (overdrawn != null && (overdrawn.Length != Commodities.Count || FactionState.Since(SimClock.Now, overdrawnTick) >= 30 * GenDate.TicksPerDay)) overdrawn = null;
+            float left = Stock(c) + units;
+            if (left < 0f)
+            {
+                (overdrawn ??= new float[Commodities.Count])[c.index] -= left;
+                overdrawnTick = SimClock.Now;
+            }
+            else if (units > 0f && overdrawn != null)
+            {
+                float owed = Mathf.Min(units, overdrawn[c.index]);
+                overdrawn[c.index] -= owed;
+                left -= owed;
+            }
+            stock[c.index] = Mathf.Max(0f, left);
+        }
+
         /// <summary>A copy to try days on: its own stores and flows, the same land and people (<see cref="Rising.DaysToRise"/>).</summary>
         internal CompSettlementLife Trial()
         {
@@ -293,6 +315,7 @@ namespace LivingWorld
             copy.stock = (float[])stock.Clone();
             copy.importsDaily = (float[])importsDaily?.Clone();
             copy.producedDaily = (float[])producedDaily?.Clone();
+            copy.overdrawn = (float[])overdrawn?.Clone();
             return copy;
         }
 
@@ -340,6 +363,7 @@ namespace LivingWorld
             Add(ThreatNews.TownLine(this), onTab: true);
             if (Sickness.Shut(this)) Add((Sickness.Outbreak(this) ? "LW_Grey_Inspect" : "LW_Sick_Inspect").Translate(), onTab: true);
             else if (Sickness.Sick(this)) Add("LW_Sick_InspectOpen".Translate(), onTab: true);
+            Add(Sides.InspectLine(Settlement));
             Add(Taken.TownLine(this));
             Add(Sieges.TownLine(this), onTab: true);
             if (famineDays > 0) Add(CountLabel.Of("LW_Inspect_Famine", famineDays));
@@ -352,6 +376,7 @@ namespace LivingWorld
             Add(FriendsInside.InspectLine(this));
             Add(Commissions.TownLine(this));
             Add(PurchaseOrders.TownLine(this));
+            Add(Pollution.InspectLine(this), onTab: true); // before the shortage it may be the cause of
             CommodityDef shortest = null;
             float worst = 1.3f;
             foreach (CommodityDef c in Commodities.All)
@@ -373,7 +398,6 @@ namespace LivingWorld
                 int scarDays = FactionState.SinceDays(SimClock.Now, sackedTicks);
                 Add(scarDays == 0 ? "LW_Inspect_Scarred_Today".Translate().Resolve() : CountLabel.Of("LW_Inspect_Scarred", scarDays));
             }
-            Add(Pollution.InspectLine(this), onTab: true);
             Add(Roads.InspectLine(Settlement), onTab: true);
             Add(Faiths.InspectLine(this), onTab: true);
             Add(Peoples.InspectLine(this), onTab: true);
@@ -533,6 +557,11 @@ namespace LivingWorld
             CommodityScribe.Look(ref stock, "lw_stock");
             if (Scribe.mode != LoadSaveMode.Saving || importsDaily != null)
                 CommodityScribe.Look(ref importsDaily, "lw_importsDaily");
+            if (Scribe.mode != LoadSaveMode.Saving || overdrawn?.Any(u => u > 0f) == true)
+            {
+                CommodityScribe.Look(ref overdrawn, "lw_overdrawn");
+                Scribe_Values.Look(ref overdrawnTick, "lw_overdrawnTick", FactionState.Never);
+            }
             // An empty dictionary can also mean a measured zero yield. Only absent observations use baseline output.
             bool hasProduction = producedDaily != null;
             Scribe_Values.Look(ref hasProduction, "lw_hasProduction", false);
@@ -543,6 +572,7 @@ namespace LivingWorld
             {
                 Scribe_Collections.Look(ref faithKeys, "lw_faithKeys", LookMode.Value);
                 Scribe_Collections.Look(ref faithShares, "lw_faithShares", LookMode.Value);
+                Scribe_Values.Look(ref faithTradeUsed, "lw_faithTradeUsed");
             }
             Scribe_Values.Look(ref faithMajority, "lw_faithMajority");
             // Peoples: written only once the town has a mix, so a save of a world without Biotech (or with the part off) carries nothing new.
@@ -550,6 +580,7 @@ namespace LivingWorld
             {
                 Scribe_Collections.Look(ref xenoKeys, "lw_xenoKeys", LookMode.Value);
                 Scribe_Collections.Look(ref xenoShares, "lw_xenoShares", LookMode.Value);
+                Scribe_Values.Look(ref xenoTradeUsed, "lw_xenoTradeUsed");
             }
             if (Scribe.mode == LoadSaveMode.PostLoadInit && xenoKeys != null && (xenoShares == null || xenoShares.Count != xenoKeys.Count || xenoKeys.Contains(null) || xenoShares.Exists(float.IsNaN)))
             {

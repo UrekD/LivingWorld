@@ -33,10 +33,6 @@ namespace LivingWorld
             Text.Font = GameFont.Small;
             bool wordWrap = Text.WordWrap;
             Text.WordWrap = true;
-            // The focus button sits beside the names when the row has room; a narrow row moves it to the metadata line and
-            // gives the metadata the room back.
-            bool wide = innerWidth > 878f;
-            float metaWidth = wide ? innerWidth : innerWidth - 102f;
             var rows = active.Concat(ended).Select(w =>
             {
                 var (ending, hasAccount) = EndingLine(w);
@@ -46,10 +42,15 @@ namespace LivingWorld
                     metadata += " · " + ending;
                     ending = null;
                 }
-                float metadataHeight = Mathf.Max(wide ? 22f : 28f, Text.CalcHeight(metadata, metaWidth));
+                bool standing = Sides.Standing(w);
+                float metaWidth = MetadataWidth(innerWidth, standing);
+                // The Why? of the declaration stands at the end of the metadata line, which makes room for it.
+                ChronicleEntry declared = DeclaredWithReasons(comp, w);
+                float metaRoom = declared == null ? metaWidth : metaWidth - Dialog_Why.ButtonWidth - 4f;
+                float metadataHeight = Mathf.Max(metaRoom == innerWidth ? 22f : 28f, Text.CalcHeight(metadata, metaRoom));
                 float endingHeight = ending == null ? 0f : Text.CalcHeight(ending, innerWidth);
                 float height = MetadataTop + metadataHeight + 4f + (ending == null ? 0f : endingHeight + historyGap);
-                return (war: w, metadata, metadataHeight, ending, endingHeight, height);
+                return (war: w, declared, metadata, metaRoom, metadataHeight, ending, endingHeight, height);
             }).ToArray();
             var bornTokens = BornLayout(comp.bornEnemies, innerWidth);
             float bornHeight = comp.bornEnemies.height;
@@ -102,13 +103,13 @@ namespace LivingWorld
                     Text.Font = GameFont.Small;
                     y += 38f;
                 }
-                var (war, metadata, metadataHeight, ending, endingHeight, rowHeight) = rows[i];
+                var (war, declared, metadata, metaRoom, metadataHeight, ending, endingHeight, rowHeight) = rows[i];
                 var rowRect = new Rect(0f, y, width, rowHeight - 4f);
                 // Only a card the viewport shows whole is traced: a half-shown card can clip its focus button.
                 bool visRow = rowRect.y >= viewport.y && rowRect.yMax <= viewport.yMax && rowRect.xMax <= viewport.xMax;
-                DrawWar(comp, war, rowRect, wide, painted != null && visRow);
+                DrawWar(comp, war, declared, rowRect, painted != null && visRow);
                 GUI.color = new Color(0.75f, 0.75f, 0.75f);
-                DrawLabel(new Rect(6f, y + MetadataTop, metaWidth, metadataHeight), metadata);
+                DrawLabel(new Rect(6f, y + MetadataTop, metaRoom, metadataHeight), metadata);
                 GUI.color = Color.white;
                 if (ending != null) DrawLabel(new Rect(6f, y + MetadataTop + metadataHeight, innerWidth, endingHeight), ending);
                 y += rowHeight;
@@ -273,13 +274,48 @@ namespace LivingWorld
         internal static string WarMetadata(War w, IReadOnlyDictionary<War, string> titles)
         {
             string state = w.Active
-                ? "LW_Wars_Since".Translate(w.DurationText(SimClock.Now)).Resolve()
+                ? w.BeganToday ? "LW_Wars_SinceToday".Translate().Resolve() : "LW_Wars_Since".Translate(w.DurationText(SimClock.Now)).Resolve()
                 : "LW_Wars_Lasted".Translate(w.DurationText(w.endTicks)).Resolve();
             string body = $"{CauseText(w)} · {state} · " + CountLabel.Of("LW_Wars_Battles", w.battles);
+            if (Sides.RowText(w) is string side) body += " · " + side;
             return titles.TryGetValue(w, out string title) ? title + " · " + body : body;
         }
 
-        private void DrawWar(LivingWorldComponent comp, War w, Rect row, bool wide, bool trace)
+        /// <summary>The entry of the war's declaration when its Why? has an answer; null for a joined war, which carries its friend's declaration, between another pair. Asked for every card on every draw: one look by id, no scan of the chronicle or the wars.</summary>
+        internal static ChronicleEntry DeclaredWithReasons(LivingWorldComponent comp, War w) =>
+            w.chronicleId >= 0 && comp.chronicle?.Get(w.chronicleId) is ChronicleEntry e && e.def == LWChronicleDefOf.LW_WarDeclared
+            && e.factionA == w.factionA && e.factionB == w.factionB && Why.HasAnswer(e) ? e : null;
+
+        /// <summary>The focus button sits between the names and the bar when the row has room; a narrow row moves it to the metadata line, which gives it
+        /// its right end. The page's width alone decides: it stands in the same column on every card.</summary>
+        internal static bool FocusBesideNames(float innerWidth) => innerWidth > 878f;
+
+        /// <summary>Step back, in a war the colony stands in, sits beside the focus button when there is room for both, else on the metadata line.</summary>
+        private static bool BackBesideNames(float innerWidth) => innerWidth > 978f;
+
+        internal static float MetadataWidth(float innerWidth, bool standing) =>
+            innerWidth - (FocusBesideNames(innerWidth) ? 0f : 102f) - (standing && !BackBesideNames(innerWidth) ? 100f : 0f);
+
+        /// <summary>The places of the two buttons and the bar in a card; no Step back without a side.</summary>
+        internal static (Rect focus, Rect? back, Rect bar) RowPlaces(Rect inner, bool standing)
+        {
+            bool wide = FocusBesideNames(inner.width);
+            var focus = wide ? new Rect(inner.x + 556f, inner.y, 96f, 22f)
+                : new Rect(inner.xMax - 96f, inner.y + MetadataTop + 1f, 96f, 20f);
+            Rect? back = !standing ? null : BackBesideNames(inner.width) ? new Rect(focus.xMax + 4f, focus.y, 96f, 22f)
+                : new Rect((wide ? inner.xMax : focus.x - 4f) - 96f, inner.y + MetadataTop + 1f, 96f, 20f);
+            return (focus, back, new Rect(inner.xMax - 220f, inner.y + 8f, 220f, 18f));
+        }
+
+        /// <summary>The Why? of the declaration at the end of the metadata line; the buttons that stand on that line come after it.</summary>
+        internal static Rect WhyPlace(Rect inner, bool standing)
+        {
+            var (focus, back, _) = RowPlaces(inner, standing);
+            float right = back is Rect b && b.y > inner.y ? b.xMin - 4f : FocusBesideNames(inner.width) ? inner.xMax : focus.xMin - 4f;
+            return new Rect(right - Dialog_Why.ButtonWidth, inner.y + MetadataTop + 1f, Dialog_Why.ButtonWidth, 20f);
+        }
+
+        private void DrawWar(LivingWorldComponent comp, War w, ChronicleEntry declared, Rect row, bool trace)
         {
             Widgets.DrawMenuSection(row);
             Rect inner = row.ContractedBy(6f);
@@ -300,19 +336,25 @@ namespace LivingWorld
             Name(new Rect(inner.x + 292f, inner.y, 260f, 22f), b, w.nameB);
             // The focus button: what the world retains of this war — beside the names when there is room, on the
             // metadata line when the row is narrow.
-            var focusAt = wide ? new Rect(inner.x + 556f, inner.y, 96f, 22f)
-                : new Rect(inner.xMax - 96f, inner.y + MetadataTop + 1f, 96f, 20f);
-            var bar = new Rect(inner.xMax - 220f, inner.y + 8f, 220f, 18f);
+            var (focusAt, back, bar) = RowPlaces(inner, Sides.Standing(w));
             if (Widgets.ButtonText(focusAt, "LW_WarFocus_Button".Translate())) ToggleFocus(w);
             // The tip belongs to the hover, registered whether or not the button is clicked.
             TooltipHandler.TipRegion(focusAt, "LW_WarFocus_ButtonTip".Translate());
+            // The colony stands on a side: it may step back, at the price the button's dialog names (Story/Sides.cs).
+            if (back is Rect backAt)
+            {
+                if (Widgets.ButtonText(backAt, "LW_Sides_StepBack".Translate())) Sides.AskStepBack(comp, w);
+                TooltipHandler.TipRegion(backAt, "LW_Sides_StepBackTip".Translate(Sides.SideName(w)));
+            }
+            Rect whyAt = WhyPlace(inner, Sides.Standing(w));
+            if (declared != null) Dialog_Why.Button(whyAt, declared);
             // Only the tour's expected repaints record the button's screen point, and only a painted button the scroll viewport
             // shows; a traced card refuses a button that leaves it, proving the narrow layout by that refusal.
             if (trace)
             {
                 if (!row.Contains(focusAt.min) || !row.Contains(focusAt.max))
                     throw new System.InvalidOperationException($"Wars: the focus button leaves its card ({focusAt} in {row})");
-                Testing.UiTour.NoteWarFocusButton(w.id, GUIUtility.GUIToScreenPoint(focusAt.center), !wide);
+                Testing.UiTour.NoteWarFocusButton(w.id, GUIUtility.GUIToScreenPoint(focusAt.center), focusAt.y > inner.y);
             }
             Widgets.DrawBoxSolid(bar, new Color(0.15f, 0.15f, 0.15f));
             float share = Mathf.Clamp01(0.5f + w.score / 4000f);
@@ -320,8 +362,9 @@ namespace LivingWorld
             Widgets.DrawBoxSolid(bar.RightPart(1f - share), (b?.Color ?? Color.gray) * 0.8f);
             TooltipHandler.TipRegion(bar, "LW_Wars_ScoreTip".Translate(w.nameA, w.nameB, Mathf.RoundToInt(w.score)));
             // The rest of the card says why and since when, worked out only while the pointer is over it; the row tip stops
-            // before the nearer of the bar's and the focus button's own tips.
-            float tipRight = Mathf.Min(bar.xMin, focusAt.xMin);
+            // before the nearest of the bar's and the buttons' own tips.
+            float tipRight = Mathf.Min(bar.xMin, focusAt.xMin, back?.xMin ?? focusAt.xMin);
+            if (declared != null) tipRight = Mathf.Min(tipRight, whyAt.xMin);
             TooltipHandler.TipRegion(new Rect(row.x, row.y, tipRight - row.x - 6f, row.height), () => WarTip(comp, w), unchecked(w.id * 7919 + 0x1ACE));
         }
     }
@@ -431,7 +474,7 @@ namespace LivingWorld
                     Text.Anchor = TextAnchor.UpperLeft;
                 }
                 if (Mouse.IsOver(row)) Widgets.DrawHighlight(row);
-                if (Widgets.ButtonInvisible(row)) CameraJumper.TryJumpAndSelect(s.Settlement);
+                if (Widgets.ButtonInvisible(row)) MainTabWindow_Chronicle.Jump(s.Settlement);
             }
             Widgets.EndScrollView();
         }
@@ -557,7 +600,7 @@ namespace LivingWorld
             if (Mouse.IsOver(row)) Widgets.DrawHighlight(row);
             // A long row is cut short: the whole of it is in the tooltip.
             TooltipHandler.TipRegion(row, text + "\n\n" + tip);
-            if (Widgets.ButtonInvisible(row)) CameraJumper.TryJumpAndSelect(jumpTo);
+            if (Widgets.ButtonInvisible(row)) MainTabWindow_Chronicle.Jump(jumpTo);
             return row.yMax;
         }
 

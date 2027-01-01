@@ -1,326 +1,209 @@
 # Wars, sieges and raids
 
-Factions ally, hold grudges and march against each other's towns. You can watch, join a side or send
-an envoy. The [settings guide](settings.md) lists the switches that govern wars and raids.
-
-## How wars start
-
-Factions keep track of one another. They form alliances and hold grudges — over a warlord killed, a town plundered
-or destroyed, tribute demanded, one of their people handed over — and old feuds resurface. When relations sour to
-open hostility, war begins, and the cause is recorded for you to read: an old feud, hunger for land, a border
-dispute, a rebellion, tensions that boiled over, an alliance with a third faction, a call to arms, a contested
-succession, a House claim against a usurping House, a faction splitting off to keep the old ways, or a quarrel that a
-breakaway took over from its former rulers. Peoples hostile to everyone, such as pirates, fight without a war of their own:
-they raid all the time, they never make peace, and none of their towns breaks away.
-
-Factions also go to war to take back towns they founded that now belong to someone else — including a free town
-you hold (see *Taking and holding towns* below).
-
-## How wars end
-
-Wars end when the two sides make peace, relations mend or one side falls. After landing, the same pair
-must wait 15 days after a war ends before declaring another.
-
-After landing, with *Faction diplomacy* on, an ordinary war can end once it is 30 days old if neither
-side has fought a single battle in it. At most one ends this way each day, starting with the oldest.
-Both sides must be able to make peace. A siege, a march against the other side, a band you hired
-or an open bounty can keep the war going.
-
-This rule skips wars involving your colony or a town you hold or once held, wars you called for,
-wars joined for an ally and wars to win back a town.
-
-## Where you see them
-
-- **Chronicle → Wars** (it opens from the *chronicle* button on the main toolbar): how many wars are being fought, and for
-  each one its cause, how long it has run, and how many battles it has seen, with a bar showing who is winning.
-  Recently ended wars appear below, with the Chronicle's account of how they closed. Each war row carries a
-  **Focus** button: it opens what the world knows of that war — what happened in it, the towns attacked more than
-  once, who wants a town back and who holds it now, the sieges and battles your colony broke of it, and,
-  for an ended war, its ending. A dated line jumps to its place; a town that is gone is named as such.
-- **World map overlay**: the overlay button in the world view's button row has a *war fronts and recent battles*
-  mode. It keeps the faction colours faint, draws a red band along every border between two factions at war, marks
-  recent battles (repelled, plundered, captured, razed) and draws war bands and raiding parties with a known target as lines.
-- **Letters and alerts**: a band marching on a town near you, a camp before a town's walls, war requests, tribute
-  demands and bounties all reach you by letter or message.
-- **Region page → Open matters**: sieges and marches near you, each with a note on whether a caravan from your
-  colony could arrive in time.
-
-The Factions page of the Chronicle also shows, per faction, how war-weary it is and any grudge it holds against
-you — both matter when you deal with them.
-
-## War names
-
-Look for war names on the **Wars** page, on a faction's card and in exported legends. When the Chronicle
-records a town taken, reclaimed or razed, the war can become **The War for … (year)**. Without a recorded town,
-a war lasting at least three years can become **The … Years' War (year)** once it ends. The year is
-when the war began. Ancient feuds and wars that end without a battle have no name.
-
-If two wars would have the same title, the names of the two sides are added. If that still leaves a
-tie, neither gets a name. A title can change when older entries drop out of the Chronicle.
-
-## Battles between towns
-
-Towns with fighters to spare send war bands against enemy towns. Battles are settled by the band's strength
-against the town's garrison and its fortifications, and by luck. A band can be beaten back, or it can plunder a town,
-take it and hold it, or raze it. A faction that loses its towns can be destroyed outright, and the war ends with it.
-
-War bands travel the world map as visible parties (with *Parties on the world map* on), labelled with the
-faction whose band it is, and "(returning)" on the way home. A faction only sends bands it can spare from its towns'
-fighters, and a faction with three war bands out starts no further attack of its own. The world also caps how many parties are out.
-
-## Bandit camps
-
-A bandit camp is a war band of a pirate town camping on a tile near a colony or beside a road for a week or so.
-The bandits rob or turn back merchants and travellers who walk onto it, and you hear of a robbery near a colony
-once. A neighbouring town may send a band to clear a camp on its own.
-
-You learn of a camp from a message or by looking at it: roughly where it stands (in some direction of a town),
-since when, and about how strong it is.
-
-**The toll.** Your caravans pay no tolls for the first 15 days. After that, with major threats on, bandits can stop your caravan one tile before their camp. Pay, fight if
-you can, or choose **Stop here** for free. The caravan stops where it stands and cancels any road it was
-building. You can then give it a new route.
-
-- The price is 8% of what the packs are worth, at least 50 silver and at most 100 plus 4 per point of the
-  camp's strength, rounded to the nearest 10. For every 100 silver missing they look for 125 silver
-  worth of goods. Check the list before you agree.
-- They spare people, animals, worn or wielded gear, food, medicine, drugs needed for a chemical dependency
-  and anything with a quality.
-- A caravan that paid may pass that camp both ways for as long as it stands. The pass goes with its people: after a map,
-  a split or a merge, at least half the colony’s people in the caravan must have paid. Anyone who attacks that camp loses their pass.
-- They let a caravan pass when enough people in it can fight: one for every 30 points of the camp's strength.
-  Adult colonists and slaves count if they can fight and are neither downed nor in a mental break. If the
-  payment the bandits can put together comes to less than 50 silver, you pass free too.
-- The camp's own text gives its strength only [in words](#raids-on-your-colony). Select your caravan, then the camp: the text then says how many people pass free and what it would ask of that caravan.
-- When you give a caravan a route, the warning names the first visible camp that would stop you, estimates
-  its toll and counts any more behind it. You can also see it when packing or reforming a caravan.
-- A caravan already on its way when a camp goes up or you first update to tolls passes free until it stops
-  or changes destination.
-- Pods landing on the camp pay nothing. While one caravan fights the camp, others walk through unasked.
-
-What you paid lies in the camp until the bandits go home. Break the camp and you win back its worth in silver and
-goods, though not the same things.
-
-Bring a caravan next to the camp and use **Attack the bandit camp**. You need an adult colonist able
-to stand and fight, free of any mental break. Slaves count towards passing free but cannot lead the attack.
-Drive the bandits off or reduce their strength below the line in the letter to break the camp.
-If you retreat first, the survivors keep the camp.
-
-Setting: **Bandit camp frequency**, a slider from 0× to 3× that changes how often
-camps launch and the limits on how many can stand (the tooltip names the limits at the current setting). At 0×
-there are no camps, and those standing go home. It does not touch the storyteller's raid schedule.
-
-## Sieges
-
-A war band storms a hamlet at once. It camps outside a village for 24 hours first, outside a town for 36
-and outside a city for 48.
-The alert gives the time. The town eats into its stores while the band waits.
-
-You are told when a band marches on, or camps before, a town that concerns you: one of an ally's, one you follow,
-or one near your colony that thinks well of you. The alert gives the band's strength, when it arrives, how long it
-will camp, and whether a caravan from your colony could reach it before the storm.
-
-While a band camps, a caravan of yours on the camp's tile or next to it gets an **Attack the besiegers** button. Break the band and the siege lifts: the defenders thank the colony, goodwill and fame follow,
-and the war turns in their favour. You can earn only so much thanks in one war — after that, breaking a siege
-still lifts it, but earns nothing more.
-
-A band will not storm while your people are on the town's map: it waits, and in time gives up. If the town
-changes hands mid-siege, the camp is called off — the band reinforces its own town or goes home — or it camps
-afresh.
-
-Setting: **Sieges and relief**.
-
-## Attacks by animals, insects and mechanoids
-
-Maddened animals, insects and mechanoids attack towns as they attack your colony. With three or more towns near you, expect one
-or two such attacks a year among them. The first 15 days are free of them.
-
-| | Warning | Fight | Where |
-|---|---|---|---|
-| Maddened animals | about a day | about a day | where the land has animals that can go mad |
-| Insects | about two days | about three days | hills and mountains |
-| Mechanoids | about a day and a half | about a day | rich and large towns more often |
-
-A town that loses the fight loses people, soldiers, food and some of its wealth. It is never destroyed and never changes hands.
-Most towns with a full garrison win. War bands wait until the fight is over, or go home after five days.
-
-A letter tells you when the town is a friend's near one of your homes, one you follow, one of a faction you follow or a free town
-under your colony. A claw mark on the world map and a row on the Region page show the time left and how well the town holds.
-
-### Joining the defence
-
-You can help against maddened animals, in friendly and neutral towns. Against insects and mechanoids a town fights alone.
-
-1. Send a caravan. The letter compares its way from home with the end of the fight.
-2. On the town's tile, press **Join the defence of …**. The fight goes on where it stands, on the town's own map. Your people come in
-   on the far side of the animals. If they come before the attack, it begins when they go in.
-3. Fight beside the town's soldiers. The town is safe when no attacker is left, or when the animals reach nobody for four hours and give up.
-   If the town's soldiers have all fallen, your people can hold out in the same way. They can leave when they are ready. Shots at animals
-   that have given up and are leaving no longer count as help.
-
-If the town holds and your people did at least 20% of the damage to the animals, it thanks you: up to 12 goodwill, a better name in
-the town and a line in the chronicle. The same holds when the town's soldiers have all fallen and your people beat the last of the animals.
-A faction pays goodwill for this at most twice in 120 days. After less than 20% there are no thanks and no blame. If your people leave before
-the end, the town fights on alone. If a second caravan of yours is still there and strikes at the animals, the help goes on.
-
-- **Stray shots** — A shot or an explosion that hits the town's people or walls within 8 cells of an attacker is forgiven, up to 30
-  goodwill in each fight. Aimed shots, blows, captures and fire cost what the game says. If you turn the town against you, the help is over.
-- **The dead** — The town's dead leave no weapons and no clothes. What the animals leave is yours to take. There is nothing to loot.
-- **One at a time** — You can help one town at a time and go in once in each attack. A second caravan can join your people while they
-  are there, also to bring home somebody who cannot walk. A colonist who lies there keeps the town's map open until somebody fetches them.
-- **Animals and mechs left behind** — They do not keep the map open. When nobody of yours is left there, they join a caravan of yours at the town.
-  Without one they go home on their own, with what they carry. If they cannot, they wait outside the town as a caravan. A message says which.
-- **Not every town** — The button is grey when a war band besieges the town, when too few soldiers or animals are left, or when
-  your people left the town within the last day. Its tooltip says why.
-- **People who know the town** — A colonist who grew up in a town of friends may ask to go and defend it on their own. The town is
-  stronger while they are there. Former colonists who live in the town stand among its defenders. They keep
-  their own weapon and belongings when they fall. What the town lent them goes back to the town.
-
-**Before you remove the mod**, bring your people out of the town and prepare the save. If you switch Living World off while your people are
-on such a map, the game takes the town for one you have destroyed: it becomes a ruin, and if it was its faction's last, the
-faction is gone.
-
-Settings: **Animals, insects and mechanoids attack towns** and **How often towns are attacked**. The idea came from
-Chris_::;[NOR] on Steam.
-
 ## Raids on your colony
 
-With *Raids come from real settlements* and *Parties on the world map* on, a storyteller raid arriving
-on foot can march from an enemy town. It needs an open town within reach. A full world map
-does not stop it, up to five times *Parties on the map at most*. Quest raids and drop pods arrive as usual.
-If a raid comes on foot without such a march, the last sentence of its letter says so, except for quest raids and
-for mechanoids and others without towns. Raids that other mods stage themselves do not march, and their letters stay as they are.
-When a band sets out, the scouts tell you
-where it came from, about how strong it is and when to expect it.
+With *Raids come from real settlements* and *Parties on the world map*, an ordinary raid on foot can march from an open enemy town within reach. Scouts name the town, likely strength and arrival time. Click [Why?](history.md#why) for the reason when available. Raids can exceed the normal [party limit](settings.md#scale).
 
-Every text about a band on the road gives its strength in the same words. How many really come is drawn when they
-arrive: well-armed people cost more of the band's strength, so there are fewer of them.
+**No warning?** Drop pods and quest raids arrive as usual. Even a raid on foot can come at once if there's no suitable town or route. With both settings on, check the last sentence of the raid letter. Factions without towns, such as mechanoids, lack that explanation. Other mods' own raids usually keep their normal timing and letters.
 
-| Words | Usually |
-| --- | --- |
-| one or two people | 1 or 2 |
-| a handful of people | 1 to 8 |
-| a strong band | 2 to 22 |
-| a large band | 5 to 42 |
-| a small army | 12 to 100 |
-| an army | 31 or more |
+**Mercenaries For Me (Continued)** is an exception. A hired squad can march from a town of the faction paying it. Intercept it and you'll fight that faction's regular troops. At your colony the other mod creates the squad and may raise its strength by up to 60%. The warning says “maybe” if that could change its size category. Drop pods and squads without a sending town still arrive at once. Your own hires, including a revolt over pay, stay under that mod's control.
 
-With major threats on, an enemy war band or raiding party of at least 30 strength can ambush your
-caravan when it enters the caravan's tile. A raid stopped this way never reaches your colony.
-Returning raiders can also attack a caravan.
+**Pillagers from VFE Medieval 2** march from a town of their clan and may bring its warlord. You can intercept them. At your colony they burn and steal, with that mod's own letter. If no town can send them, they arrive at once.
 
-From 500 raid points, a warlord of that town may lead the band in person. The letter warns you that
-killing or capturing them will be felt back home. It also tells you if their ruler has sworn revenge.
+### How many fighters?
 
-If the band is turned back or held back, a message says so. After a raid at your colony the survivors go home.
-If the raid cost its town part of the garrison, a message gives the loss and the strength left. The estimate
-of how long the town will be weaker takes returning fighters into account.
+Strength is an estimate. The game picks fighters on arrival. Better equipment costs more points, so the same warning can mean fewer people with better guns.
+
+| Scouts report | Usual number |
+|---|---:|
+| one or two people | 1–2 |
+| a handful of people | 1–8 |
+| a strong band | 2–22 |
+| a large band | 5–42 |
+| a small army | 12–100 |
+| an army | 31+ |
+
+From 500 raid points a warlord may lead the attack. The warning names a leader and any ruler's vow of vengeance. War weariness or losing home can make raiders flee sooner. At standard danger, sworn vengeance can make them hold out longer.
+
+With major threats on, an enemy band of at least 30 strength can ambush a caravan on its tile. Even returning raiders can attack. If your caravan intercepts a raid bound for home, the raid stops there even if you lose.
+
+Survivors may head for another town their faction holds. Check messages for a cancelled or delayed raid, garrison losses and the time the town may stay weak. Returning fighters count toward recovery.
 
 ## Revenge
 
-Revenge raids, rescues by force and tribute demands need *Danger from the world* at *standard* and major
-threats on. Turning either off recalls outstanding demands and cancels raids that have yet to set out.
-Bands on the road march on. Grudges and feuds stay, and an avenger can still lead a raid the storyteller sends.
+Reprisals, hostage rescues and tribute demands need *Danger from the world → standard* and major threats. Turning either off withdraws demands and cancels raids still waiting to leave. Marching bands continue. Grudges and feuds remain. An avenger can still lead an ordinary storyteller raid.
 
-Factions remember. Killing their warlord, destroying or taking their towns, a blood feud, a hostage held in your
-cells, a refused tribute demand, or a ruler's vow of vengeance — each can bring warriors knocking later. Lesser
-offences (plundering a town, demanding tribute, handing over one of their people) leave grudges that sour
-relations. Only one reprisal at a time can be on its way to a home. After a major threat there, the next
-waits at least eight days to set out. The warning tells you who wants revenge.
+Taking or destroying towns, killing warlords, keeping hostages, refusing tribute, taking sides and a ruler's vow can bring reprisals. Plunder, tribute demands and handing over captives can leave grudges. Only one reprisal at a time can head for each home. After a major threat there, another waits at least eight days to set out.
 
-Individuals remember too. A warlord whose kin you have killed can ride out as an avenger in person — you are
-warned that they have sworn to kill a particular colonist, and the band shows who leads it. A warlord never rides with
-a handful: while raids on your colony are still small, an avenger waits. In the raid they make for that colonist and
-shoot at them whenever they are in range and in sight, unless their own people stand in the way. Keep the one they are after
-behind cover or out of sight. While that colonist is invisible, the avenger fights the others. This also holds with Smarter Combat AI, which leads only the rest of the raid. Blood feuds sworn
-against your colonists can be ended with a blood price offered through the diplomacy dialog. At most two avengers
-hunt any one colonist at a time.
+### Blood feuds
 
-With **Hostages** on, one captive per faction can divert a raid from their town if another town can
-send it. A warlord, ruler or close relative of the ruler can count if they are at least 18. A band sent to rescue them or
-settle a feud can still march from their town. Their people may offer peace for their return or
-raise the ransom every 15 days. If their home town is gone or has changed hands, their nearest town asks instead. Once they offer the most they can pay, they wait 30 days between offers.
-When the rescue band arrives, the hostage has a 50% chance of trying to escape if they can take part. No other
-raid sets this off.
+Kill a warlord and a child or sworn comrade may swear to kill the slayer. Up to two avengers can hunt one colonist. Each waits for a large enough band and can try twice. The target feels the threat until the feud ends.
 
-When someone of a faction you know by name dies and leaves a body, their people may ask you to bring it home. A
-raid to avenge the dead can be called off before it sets out. Setting: **Return the war dead**.
+Keep the hunted colonist out of sight or behind cover. An avenger shoots when in range with a clear line past their own people. If the target turns invisible the avenger fights others. Smarter Combat AI controls the rest of the raid. Kill or capture the avenger or offer a blood price through **Diplomacy**.
+
+Returning [war dead](trade.md#couriers-returning-the-war-dead) can prevent revenge before a band leaves. Peace through an envoy can also cancel a pending raid.
+
+### Hostages in your cells
+
+With *Hostages*, a captured warlord, ruler or close relative of the ruler aged 18 or older can count as a hostage. One per faction counts. Ordinary walking raids prefer another source town when possible. Rescue and feud parties can still leave from the hostage's home.
+
+Their faction can offer peace or raise the ransom every 15 days. At the maximum price the wait becomes 30 days. If home falls or changes hands, another town can ask. Up to two rescue attempts can follow at 30-day intervals. Only a rescue raid triggers the hostage's 50% chance of trying to escape, if able.
+
+A prisoner leaving the map without release counts as an escape. Sale and kidnapping end your custody. See [returning prisoners](history.md#prisoners-and-the-walk-home) for ordinary ransoms.
 
 ## Kidnapped colonists
 
-When raiders from one of the world's towns carry off a colonist, a message names the town. Its inspect pane and story
-list the captives. The guest heir and lodgers staying for a quest are exempt. **Hostages** concerns people
-in your cells, so you can still ransom your own people with it off.
+When raiders carry a colonist to a known town, a message names it. Check the town's report, **Story** or **Chronicle → Region → Open matters**. Guest heirs and quest lodgers are exempt. *Hostages* controls your prisoners only.
 
-Only the town can ask for this ransom. After at least three days it asks 1.2 times the colonist's market value, rounded to the nearest 50 silver
-with a minimum of 50. Pay in the letter or choose **Pay** under **Region → Open matters**. Keep the whole
-sum unforbidden at one home on the planet. The first home that can pay in full gets the colonist back.
+- **Pay.** After at least three days, even pirates and savage tribes may ask for 1.2 times market value, rounded to the nearest 50 silver, minimum 50. Use the letter or **Pay** in Region. No console needed. The first surface home with the full sum in unforbidden silver gets the colonist back.
+- **Watch the deadline.** You have 42 days from the first offer. A reminder comes with 15 days left. The price stays fixed. After expiry the captive joins the town. Shut gates or having no surface home pause both the first offer and the countdown. Payment and even release at peace can wait for open gates and a home.
+- **Make peace or rescue them.** Peace frees the captive. Attack the town yourself and they rejoin you when its last defenders fall. Take them when reforming your caravan or risk losing them again. If another mod brings them back, the ransom ends.
 
-You have 42 days from the first letter. The reminder gives you 15 days at the same price. Both letters
-show the time left when you open them. If nobody pays or frees the colonist, they join the town's people.
+If the town burns or falls to your enemy, the captors move the prisoner to their nearest open town. Price and remaining days carry over. If all towns are shut, both move and countdown wait. If the captors run out of towns or lose the town to a friendly or neutral faction, the prisoner goes free.
 
-The first offer and the countdown wait while you have no home on the planet or the town's gates are shut.
-You cannot pay through shut gates. Even if you make peace, the town waits for the gates to open before
-letting the captive go. Anyone set free needs a home to return to.
+## How wars start
 
-If the town burns or falls to your enemy, the captors move the colonist to their nearest open town.
-If all their towns are shut, the move and the countdown wait. The price and time left stay the same.
-The colonist goes free if the captors have nowhere left to hold them or lose the town to a friend or
-a neutral faction.
+Factions use RimWorld's goodwill. Border disputes, hunger for land and grudges can turn neighbours hostile. A faction may fight to recover a town it founded, even a free town you hold. Allies can join a war or answer a call to arms. A rebellion, disputed succession, rival house claim or [split](rulers.md#splits-rebellions-successions-and-restored-peoples) can start a war or pass an old quarrel to a new faction.
 
-Peace with the captors also brings the colonist home. If another mod brings them home first, the ransom ends. Or attack the town. When its last defenders fall, the captive stands free among your people.
-Take them with you when you reform the caravan. Leaving them behind can put them back in captivity.
+Permanent enemies such as pirates raid without declaring war. They never make peace or split.
 
-## Joining a side
+## Where you see them
 
-The diplomacy dialog — opened from a faction's page in the Chronicle, from the **Diplomacy** gizmo when you
-select a town on the world map, or from the comms console's *Regional desk* — sends an envoy walking to that
-faction's town to bring their answer back, and shows the chance they agree. What you can ask depends on
-relations:
+- **Chronicle → Wars** shows causes, duration, battle counts and who's ahead. Hover for the declaration date and current grudges. A recent war may show only its end date if the account is gone.
+- **Focus** opens a war's events, repeatedly attacked towns, claims, current owners, your interventions and the ending. Click a date to jump to the site. Lost towns stay named. **Why?** shows the facts behind a declaration.
+- **Factions** shows war weariness and grievances against you.
+- On the world map choose **War fronts and recent battles** for red borders between enemies, battles in the last 30 days and lines to disclosed targets.
+- **Region → Open matters** shows local marches and sieges. Check whether a caravan could reach the fight in time.
 
-- **Enemies**: offer peace, with a gift or without. Weary, honourable factions with few grudges against you are
-  most willing. If they refuse, they keep half the gift — treacherous hosts may keep all of it, and the envoy.
-- **Allies**: ask them to march against the enemy town nearest you. They may declare war if they are not already.
-- **Weaker factions** — You can demand tribute from a faction with at least 50 silver unless it is an
-  ally or a town you hold. If they agree, they pay in multiples of 50 from what they have when the envoy
-  arrives. After a payment, wait 30 days to ask again. They resent the demand either way.
-- **Feuds against your colonists**: offer a blood price to end them.
-- **Back a rising** — Open diplomacy with the founders of an occupied town. They must still be enemies of
-  the occupiers. You need *Conquest and razing*, *Settlement economies*, *Faction diplomacy* and *Parties
-  on the world map*. The price is 1,000 silver plus 3 per person in the town.
-  The offer estimates when unrest will reach 60%. You cannot back a town too calm to reach that point.
-  If the founders cannot take the town back when your envoy arrives, the silver comes home.
-  If they accept, you have 60 days from then. At 60% unrest the town rises and returns to them.
-  Shut gates can delay the rising without extending the deadline. If time runs out, the silver is gone.
-  If the town rises, the occupiers bear a grudge. The offer shows how your goodwill with each
-  faction could change.
+## Choosing a side in a war
 
-Other ways wars touch you:
+A new declaration may offer **Stand with …** for either faction if both are at peace with you and each has a town near one of your homes. Choose either to preview the cost before committing. Close the letter to stay out.
 
-- **War requests** — A friendly faction may ask you to destroy an enemy town within 30 days for silver and
-  goodwill. Look under *Open matters*. You lose nothing if the town changes hands first. Letting the time
-  pass costs nothing either, unless you gave a ruler your word in an audience. Then you lose the goodwill
-  your promise earned.
-- **Tribute demands** — With *Danger from the world* at *standard* and major threats on, a strong enemy can
-  demand tribute after your first 30 days. Their strength is judged at a threat scale of at least 100%. Raids still use your settings. You have five days to pay for a season's truce. Refusing or
-  letting the time pass risks a raid. If they can no longer send one, the demand lapses without payment.
-- **Hire war bands** — Pay a faction at peace with you to attack a town of a common enemy.
-  You cannot hire a band against a town with shut gates. You hear how the attack ended.
-- **Arms to the front** — Sell or give weapons to a town at war with another faction to strengthen its
-  defence by up to 20%. The trader's faction must still own the town, track goodwill and be at peace
-  with you. Medicine left after plague treatment counts at half value. Each of the buyer's enemies
-  still at peace with you may lower their goodwill by up to 5 per deal.
-- **Military aid**: with *Military aid from real towns* on, a call for aid — and unrequested reinforcements — is
-  answered by one town of the ally within reach, with a share of its garrison. The town is weaker until its
-  fighters come home, and those who fall do not. A held town's levy stirs unrest.
-- **Bounties**: a faction at war may put a price on a named warlord of its enemy who threatens you. Kill them when
-  they raid you or when a caravan meets their band, or take them alive and hand them over, and the poster pays.
-  Offers last 60 days. If you take the warlord alive, you have 15 days to hand them over.
-  No bounties are offered in your first 15 days.
+You can back one side in one war at a time. Wars already running at upgrade, ancient feuds, allied interventions, wars you called for and factions whose goodwill a quest locks don't offer this choice.
+
+| If you commit | Effect |
+|---|---|
+| Goodwill | About +20 with your side and −40 with the other. The game adjusts toward natural goodwill, so a loss can reach 50. Check the preview for exact standings and hostility. |
+| Grudge | The opposing faction gains a grudge of 30 that fades over time. |
+| Trade and travel | Its merchants stay away, even if requested by radio. Its towns refuse visits by land or air, trade, orders, handovers and help on their maps. Gifts still pass, even if the faction turns hostile. |
+| Reprisal | If the choice makes the opponent hostile, it can send a raid within the usual reprisal limit. Stepping back or ending the war cancels it before departure. |
+
+Use **Wars → Step back** on the war's card to leave early. Check the price before confirming. Expect about −20 goodwill and a grudge of 20 with your former side. The opponent keeps its grudge. Its towns reopen unless it's hostile.
+
+Losing your last home doesn't end the commitment. Peace or defeat does. The card records who you backed. Joining and leaving earn no renown.
+
+## Battles between towns
+
+Towns spare fighters for attacks. A faction with three bands out starts no more attacks of its own. Garrison, fortifications, attacking strength and luck decide each battle. Defenders may repel a band, or the attackers may plunder, capture or raze the town. Losing the last town can destroy a faction.
+
+## Sieges
+
+Ordinary war bands storm hamlets at once. They camp for 24 hours outside villages, 36 outside towns and 48 outside cities. The town consumes supplies while they wait. Hired bands skip the siege.
+
+With *Sieges and relief*, follow a nonhostile town or faction for march alerts at any distance. Otherwise watch for allies or factions at +40 goodwill or better within 25 tiles. Held towns have separate letters. Alerts give strength, arrival, camp time and your chance to reach the town. Limits are one per town every 24 hours and four per day, shared with nearby robbery messages.
+
+Select your caravan on or beside the camp and choose **Attack the besiegers**. Break the band to lift the siege, earn a deed and help the defenders in the war. Goodwill and fame rewards are limited per war.
+
+A band waits while your people occupy the town's map and eventually gives up. If ownership changes, it can reinforce its own town, go home or start a fresh siege. Turning sieges off stops the food drain. A band already camped can still storm.
+
+## Bandit camps
+
+Pirates can camp near a colony or road for 6–10 days. Select a camp for a sighting date, direction and rough strength. Camps can rob merchants between towns and turn back travellers or settlers. Traders and visitors heading to your colony pass safely. Neighbours may send a clearing party.
+
+### Crossing a camp
+
+With major threats on, after your first 15 days bandits can stop you one tile short. Route, packing and reforming warnings estimate the first visible toll and count more ahead. Select your caravan, then the camp, for its price and how many fighters would get through free.
+
+- **Pay** for passage both ways until the camp breaks up. After a map visit, split or merger, at least half the colony people in the caravan must have paid. Attacking voids the pass.
+- **Stop here** is free. It cancels road work and lets you reroute.
+- **Fight** if able. Pods landing on camp pay nothing. Other caravans pass during a fight.
+
+The toll is 8% of pack value, rounded to the nearest 10 silver. Minimum 50, maximum 100 plus 4 per point of camp strength. For each 100 silver missing they seek goods worth 125. Check the list. They spare people, animals, worn or wielded gear, food, medicine, dependency drugs and items with quality.
+
+You pass for free if they can take less than 50 silver or you have one fighter per 30 points of strength. Able adult colonists and slaves count unless downed or in a mental break. A caravan already travelling when a camp appears or tolls are introduced passes free until it stops or changes destination.
+
+### Breaking a camp
+
+Bring a caravan alongside and choose **Attack the bandit camp**. You need a standing adult colonist able to fight and free of a mental break. A slave cannot lead the attack. Drive the bandits off or reduce their strength below the threshold in the letter to earn a deed. Retreat first and survivors keep the camp.
+
+Loot appears when battle starts. While the camp stands, you can recover the value of tolls in silver and goods. The actual items may differ. [Bandit camp frequency](settings.md#world-simulation) controls new camps and limits.
+
+## Attacks by animals, insects and mechanoids
+
+After 15 days with the feature, expect one or two attacks a year among three or more nearby towns at normal settings. Difficulty, scenario and major threat rules apply.
+
+| Attack | Warning | Fight | Likely site |
+|---|---|---|---|
+| Mad animals | About a day | A day | Land with animals that can go mad |
+| Insects | Two days | Three days | Hills and mountains |
+| Mechanoids | A day and a half | A day | Wealthier, larger towns |
+
+Most full garrisons win. Defeat costs people, soldiers, food and wealth. The town survives under the same owner. War bands wait for the fight or leave after five days.
+
+Look for a claw above the town or check **Region** for time and strength. Reports cover nearby friends, towns or factions you follow and free towns you hold. Enemy towns are excluded. Expect at most one warning letter a day, then shorter messages.
+
+### Joining the defence
+
+Against mad animals you can help a friendly or neutral town. Towns face insects and mechanoids alone.
+
+1. Check the letter's travel estimate. Send a caravan to the tile and choose **Join the defence of …**. Hover over a grey button for the reason. A siege, too few fighters or animals, siding against the faction or having just left can block you.
+2. Your caravan comes in close to the fight, at the side of the town or on its far side. Close is most likely, the far side least. If the land has no room there, you come in on another side, or the caravan stays outside. The first message says where. Arrive early and the attack starts then. Fight beside the guards until the last attacker falls or the animals fail to reach anyone for four hours. You can hold out even if every defender falls.
+3. Deal at least 20% of the damage in a successful defence for local fame, a Chronicle entry and up to 12 goodwill. Shooting animals already leaving doesn't count. A faction pays goodwill twice per 120 days at most. Below 20% there's no reward or blame.
+
+Accidents get up to 30 goodwill of forgiveness per fight. A stray shot counts when it hits people or walls within eight cells of an attacker, or farther away if it was aimed at one. It must fit into what is left of the 30. A blast counts as one accident while any is left. Aimed attacks, melee blows, captures and fire carry normal penalties. Hostility ends your help.
+
+Recognised training on town targets costs no goodwill: recreation or combat training that undrafted colonists do by themselves. Attacks you order, explosions and hits on people are never training. Modded weapons, such as Combat Extended guns, may still cost goodwill.
+
+Take what the animals leave. Fallen guards leave no gear to loot. Former colonists defending their new home keep personal belongings. Borrowed gear goes back to town. A colonist from the town may [volunteer](history.md#sending-a-colonist-away) separately.
+
+Help one town at a time, once per attack. A second caravan can join while you're there and continue the defence or collect wounded people. Leaving early lets the town fight on alone. A downed colonist keeps the map open. Animals and mechs left behind join your caravan there, travel home with their loads or form a waiting caravan. A message tells you which.
+
+**Bring everyone out before [removing the mod](../../README.md#upgrading-or-removing-the-mod).** Disabling it with the map open can turn the town into a ruin and wipe out its faction.
+
+## How wars end
+
+Peace, better relations or a faction's fall can end a war. After landing the pair must wait 15 days to declare another.
+
+With *Faction diplomacy*, an ordinary war without a battle can end after 30 days in play. At most one ends this way per day, oldest first. Both parties must be able to make peace. A siege, march, hired band or open bounty can delay it.
+
+The rule skips wars involving your colony, current or former holdings, calls to arms, allied interventions and attempts to reclaim towns.
+
+## War names
+
+Look in **Wars**, faction profiles and exported legends. A recorded capture, recovery or razing can produce *The War for …*. Without one, a war lasting three years or more can earn *The … Years' War* when it ends. The date marks its start. Ancient feuds and wars without battles stay unnamed.
+
+Duplicate names gain both factions' names. If still identical, both titles disappear. Titles can change as news expires.
+
+<a name="joining-a-side"></a>
+
+## Sending an envoy
+
+Open **Chronicle → Factions → Diplomacy**, select **Diplomacy** at a town or use the comms console's **Regional desk**. An envoy walks to a town and receives an answer there. Only one can be out per faction. Check **Region** or **Factions** for progress.
+
+- **Peace.** Offer an enemy peace with or without a gift. War weariness, honour and few grudges help. The preview can estimate who pays, destination and travel time. Odds depend on known goodwill limits. Sending checks the route and payer again. On refusal hosts usually keep half. Treacherous hosts may keep everything and kill the envoy.
+- **Call to arms.** Ask allies to march on the nearest enemy town. They may declare war.
+- **Demand tribute.** A weaker faction with at least 50 silver can pay in multiples of 50 from its funds on arrival. Allies and towns you hold are exempt. Wait 30 days after payment. They resent even a failed demand.
+- **Blood price.** Offer silver to settle a feud against a colonist.
+- **Hire a war band.** Select an enemy town with open gates and press **Hire a war band**, or use diplomacy with its enemy. The faction you hire must be at peace with you and have zero goodwill or better. Check odds, time and the price based on strength. The envoy brings back the fee on refusal. Cancellation may return half the net fee. Hostility, losing the band or having nowhere to deliver can cost the refund. You hear the outcome. The hired faction keeps any conquest. These troops attack a town, so they won't join your colony.
+
+### Back a rising
+
+Approach an occupied town's founders while they're enemies of the occupiers. Enable *Conquest and razing*, *Settlement economies*, *Faction diplomacy* and *Parties on the world map*. Pay 1,000 silver plus 3 per resident. Check projected unrest and goodwill first. A town too calm to reach 60% unrest is ineligible.
+
+If the founders can't take the town back when your envoy arrives, the silver returns. Once they accept, the town has 60 days to reach 60% unrest and rise. Shut gates can delay revolt without extending the deadline. Success returns the town to its founders and earns the occupiers' grudge. If time runs out you lose the money.
+
+## Requests, demands and aid
+
+- **War requests.** At +40 goodwill a friend may offer silver and goodwill to destroy or hold a hostile town within 30 days. Check **Open matters**. A change of hands or ordinary expiry costs nothing. Breaking a promise made to a ruler loses the goodwill it earned.
+- **Tribute demands.** After 30 days a strong enemy may give you five days to buy a quadrum's truce. Dismissing or ignoring the demand counts as refusal. A reprisal can follow at least five days later. If the faction can't send one, the demand lapses. The strength comparison assumes at least 100% threat scale. Raids use your actual settings.
+- **Military aid.** An ally can answer a call or send reinforcements from a nearby town. Up to three quarters of its garrison can go, leaving a reserve. Nearby tribes can walk. Survivors restore strength on return. Calling up a held town's fighters raises unrest.
+- **Arms to the front.** Sell or give at least 50 silver worth in one deal to improve a warring town's defence by up to 20%. Weapons count fully. Medicine left after plague treatment counts half. The trader's faction must own the town, track goodwill and be at peace with you. Each enemy still at peace with you can take up to 5 goodwill per deal. Hover over the price before trading.
+- **Bounties.** After 15 days, check **Region** for a price on a nearby enemy warlord. The poster reserves payment for 60 days. Kill the target for silver and goodwill or capture them and decide within 15 days whether to hand them over, keep them or negotiate a ransom. Death in custody can count. Escape leaves the bounty open. A warlord can lead only one band at a time.
 
 ## Taking and holding towns
 
-With **Hold conquered towns** on, victory can give you a choice. Raze the town or hold it as a free
-town that pays you tribute. With *Wars to take back lost towns* on, its founders may go to war to
-recover it. See [holding conquered towns](rulers.md#tributaries-holding-conquered-towns) for setting
-tribute, paying for defenders, taking sides and releasing a town.
+Select the town to check its likely defence. With *Town maps follow the world*, larger towns have larger grounds. Guards reflect the garrison, loot reflects wealth, shortages thin stockpiles and recent sacks leave rubble. Starving defenders arrive hungry. Quest settlements keep their usual maps.
+
+With *Friends inside the walls*, each available former captive living there can reduce defence by 12%, up to 25%. Check the town report and letter for names. Attacking a colonist's home or family can upset them.
+
+After victory choose **Raze** or, when eligible, **Hold**. See [free towns](rulers.md#tributaries-and-holding-conquered-towns) for tribute, rebellion and defending a conquest.

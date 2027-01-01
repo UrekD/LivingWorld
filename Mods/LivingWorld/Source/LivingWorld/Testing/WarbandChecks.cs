@@ -45,6 +45,107 @@ namespace LivingWorld.Testing
                 if (RaidMorale.Test_Said(ReloadProbeFaction)) moraleProbeSurvived = true;
             });
             AutoTest.Checks.Add(RaidMoraleThrottleClearedByLoad);
+            if (AutoTest.Plan != "normal") return;
+            AutoTest.BeforeSave.Add(MoraleBeforeSave);
+            AutoTest.AfterReload.Insert(0, MoraleAfterReload); // before the aid case takes away what came onto the map after its own start
+            AutoTest.Checks.Add(RaidMoraleKeptByLoad);
+        }
+
+        private static int moraleLordId = -1;
+        private static float moraleShare;
+        private static string moraleProblem = "the case never ran";
+
+        /// <summary>The share of losses at which the lord's people flee, or -1.</summary>
+        private static float FleeShare(Lord lord)
+        {
+            foreach (Transition t in lord.Graph.transitions)
+                if (t.target is LordToil_PanicFlee)
+                    foreach (Trigger trigger in t.triggers)
+                        if (trigger is Trigger_FractionPawnsLost lost)
+                            return AccessTools.FieldRefAccess<Trigger_FractionPawnsLost, float>("fraction")(lost);
+            return -1f;
+        }
+
+        /// <summary>A weary faction's raid stands on the map while the game is saved.</summary>
+        private static void MoraleBeforeSave()
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Map map = Neighbourhood.Home;
+            FactionState fs = comp?.factionStates.FirstOrDefault(s => s.faction is { defeated: false, IsPlayer: false } f && f.def.autoFlee && FactionState.IsSimulated(f)
+                && s.goal != RulerGoalKind.Avenge && SettlementOps.CapitalOf(f) != null);
+            if (map == null || fs == null)
+            {
+                moraleProblem = "no colony map or no faction for the fixture";
+                return;
+            }
+            float weariness = fs.warWeariness;
+            List<Message> live = AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages");
+            Message[] saved = live.ToArray();
+            try
+            {
+                Faction f = fs.faction;
+                Settlement home = SettlementOps.CapitalOf(f);
+                fs.warWeariness = 0f;
+                Pawn pawn = TestPeople.New(f.def.basicMemberKind ?? f.RandomPawnKind(), f);
+                GenSpawn.Spawn(pawn, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+                Lord lord = LordMaker.MakeNewLord(f, new LordJob_DefendPoint(map.Center), map, new List<Pawn> { pawn });
+                comp.contexts.RemoveAll(c => c.lordId == lord.loadID);
+                var ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Raid, originId = home.ID, originName = home.Label, factionId = f.loadID,
+                    partyId = -1, lordId = lord.loadID, lordRef = lord, createdTicks = Find.TickManager.TicksGame };
+                comp.contexts.Add(ctx);
+                float plain = FleeShare(lord);
+                fs.warWeariness = 0.6f;
+                RaidMorale.Notify_RaidLordMade(lord, ctx);
+                moraleLordId = lord.loadID;
+                moraleShare = FleeShare(lord);
+                moraleProblem = plain > 0f && moraleShare < plain - 0.01f ? "the reload never checked it" : $"precondition: weariness left the share at {moraleShare:F2} (from {plain:F2})";
+            }
+            finally
+            {
+                fs.warWeariness = weariness;
+                live.Clear();
+                live.AddRange(saved);
+            }
+        }
+
+        private static void MoraleAfterReload()
+        {
+            if (moraleLordId < 0) return;
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Lord lord = Find.Maps.SelectMany(m => m.lordManager.lords).FirstOrDefault(l => l.loadID == moraleLordId);
+            if (lord == null)
+            {
+                moraleProblem = "the raid did not come back with the save";
+                return;
+            }
+            if (moraleProblem == "the reload never checked it")
+            {
+                List<IncidentContext> all = comp.contexts;
+                comp.contexts = all.Where(c => c.lordId == moraleLordId).ToList(); // the other groups are other cases'
+                try
+                {
+                    Bridge.SweepOrphanedContexts(); // the first tick after a load runs it
+                    Bridge.SweepOrphanedContexts(); // and every hour again: the share is scaled once
+                }
+                finally { comp.contexts = all; }
+                float share = FleeShare(lord);
+                moraleProblem = Mathf.Abs(share - moraleShare) < 0.005f ? null : $"a weary raid fled at {moraleShare:F2} lost before the save and at {share:F2} after the load";
+                if (moraleProblem == null) Log.Message($"[LivingWorld:test] raid-morale: the share {share:F2} came through the load (good)");
+            }
+            comp.contexts.RemoveAll(c => c.lordId == moraleLordId);
+            Map map = lord.Map;
+            foreach (Pawn p in lord.ownedPawns.ToArray())
+            {
+                lord.Notify_PawnLost(p, PawnLostCondition.Vanished);
+                p.Destroy();
+                if (Find.WorldPawns.Contains(p)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
+            }
+            if (map.lordManager.lords.Contains(lord)) map.lordManager.RemoveLord(lord);
+        }
+
+        private static IEnumerable<string> RaidMoraleKeptByLoad()
+        {
+            if (moraleProblem != null) yield return "raid-morale load: " + moraleProblem;
         }
 
         private const int ReloadProbeFaction = -777;
@@ -1063,6 +1164,14 @@ namespace LivingWorld.Testing
                 else Log.Message($"[LivingWorld:test] bonus-boundary: no bonus without the warlord, {earned:F0} points with him (good)");
                 // The first march took the rider with it: he is free again for the next.
                 if (party != null) BridgeChecks.RetireBand(map, party);
+                // The bonus stops at vanilla's 10,000 points, and takes nothing from a raid that came with more.
+                foreach ((float asked, float marched) in new[] { (9000f, 10000f), (14000f, 14000f) })
+                {
+                    party = DispatchRaid(map, life, f, asked);
+                    if (party == null || Mathf.Abs(party.strength - marched) > 1f)
+                        yield return $"bonus-boundary: the {asked:F0}-point renowned raid marched with {party?.strength ?? 0f:F0} points, expected {marched:F0}";
+                    if (party != null) BridgeChecks.RetireBand(map, party);
+                }
                 party = null;
                 // With the war-band def gone the same march is refused rather than launched with no kind.
                 PartyKindDef saved = LWPartyDefOf.LW_WarBand;

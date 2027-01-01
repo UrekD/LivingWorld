@@ -156,7 +156,7 @@ namespace LivingWorld.Testing
                     comp.SetTributeTruce(enemy, -1);
                     string terms = "LW_WarRequestText".Translate(friend.NameColored.Named("ASKER"), enemy.NameColored.Named("ENEMY"),
                         near.Label.Named("TARGET"), 500.Named("REWARD"), 30.Named("DAYS")).Resolve().StripTags();
-                    if (!terms.Contains(enemy.Name + " still hold it") || !terms.Contains("25 goodwill") || !terms.Contains("changes hands"))
+                    if (!terms.Contains(enemy.Name + " still holds it") || !terms.Contains("25 goodwill") || !terms.Contains("changes hands"))
                         problems.Add("war request omits the owner or reward: " + terms);
                     // War request: the colony destroys the target → reward and chronicle.
                     Demands.ForceWarRequest(friend, near);

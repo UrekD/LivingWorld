@@ -48,7 +48,7 @@ internal static class Locality
         FactionState state = LivingWorldComponent.Instance.ExistingStateFor(f);
         CompSettlementLife town = Nearest(state, home, includeDistant ? float.PositiveInfinity : range, out float distance);
         if (town == null || distance > range || f.def.permanentEnemy) return new Sender(distance, false, 0, 0, false, false);
-        return new Sender(distance, !f.HostileTo(Faction.OfPlayer), f.PlayerGoodwill,
+        return new Sender(distance, !f.HostileTo(Faction.OfPlayer) && !Sides.ShutTo(f), f.PlayerGoodwill,
             town.fame, state.tradePactUntil > Find.TickManager.TicksGame, joined(town.Settlement));
     }
 

@@ -40,32 +40,31 @@ namespace LivingWorld.Testing
             CloseDialogs();
             CameraJumper.TryHideWorld();
             TimeSpeed speed = Find.TickManager.CurTimeSpeed;
+            // The page checks the live orders on every repaint, even when paused.
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            const int id = NoticesChecks.MattersFixture.Id;
+            var fixture = new NoticesChecks.MattersFixture();
             HoldTraceFixture(() =>
             {
+                fixture.Dispose();
                 Find.TickManager.CurTimeSpeed = speed;
                 Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+                if (comp.aidRequests.Any(r => r.id == id) || comp.figures.Any(f => f.id == id))
+                    throw new InvalidOperationException("Synthetic notices matters remain in the world");
             });
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
             var window = Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() ?? throw new InvalidOperationException("Chronicle did not open");
             window.SelectPage(1);
             var page = (Page_Region)Traverse.Create(window).Field("pages").GetValue<List<ChroniclePage>>()[1];
-            LivingWorldComponent comp = LivingWorldComponent.Instance;
-            const int id = NoticesChecks.MattersFixture.Id;
-            // The paused page retains its resolved rows. Release the live records before returning to the game loop.
-            using (var fixture = new NoticesChecks.MattersFixture())
-            {
-                fixture.Aid.renewed = true;
-                if (settingsOff) LivingWorldMod.Stored.marketPrices = LivingWorldMod.Stored.figures = false;
-                page.Refresh(comp.chronicle, Find.TickManager.TicksGame, UnityEngine.Time.realtimeSinceStartup);
-            }
-            if (comp.aidRequests.Any(r => r.id == id) || comp.figures.Any(f => f.id == id))
-                throw new InvalidOperationException("Synthetic notices matters remain in the world");
+            fixture.Aid.renewed = true;
+            if (settingsOff) LivingWorldMod.Stored.marketPrices = LivingWorldMod.Stored.figures = false;
+            page.Refresh(comp.chronicle, Find.TickManager.TicksGame, UnityEngine.Time.realtimeSinceStartup);
             Matter sale = page.matters.Find(m => m.kind == MatterKind.Aid && m.sortId == id && m.groupHeader != null);
             Matter handover = sale?.groupedAfter.Find(m => m.kind == MatterKind.Commission && m.sortId == id);
             if (handover == null)
                 throw new InvalidOperationException("The notices tour did not group the Region actions");
-            Log.Message($"[LivingWorld:ui] notices matters (live fixture absent): {sale.groupHeader} | {sale.what} | {handover.what}");
+            Log.Message($"[LivingWorld:ui] notices matters: {sale.groupHeader} | {sale.what} | {handover.what} | {handover.due}");
         }
 
         /// <summary>The Region tab's open-matters badge with the Chronicle open on another page, then Show all revealing the tail.

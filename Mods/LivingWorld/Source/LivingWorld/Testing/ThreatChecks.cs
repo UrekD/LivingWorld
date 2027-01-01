@@ -884,7 +884,15 @@ internal static partial class ThreatChecks
         Near(id, "the ally's men", x.comp.StateFor(x.attacker).settlements.Sum(s => s.garrison), men, 0.01f);
         Near(id, "the town's garrison", target.garrison, guards, 0.01f);
         string text = "LW_Dipl_CallYesNoArmyText".Translate(x.attacker.NameColored.Named("FACTION"), envoy.Destination.Label.Named("TOWN"), 0.Named("SILVER"), x.enemy.NameColored.Named("ENEMY"), target.Settlement.Label.Named("TARGET")).Resolve();
-        Expect(id, Find.LetterStack.LettersListForReading.Skip(letters).Any(l => l is ChoiceLetter cl && cl.Text.Resolve().StripTags() == text.StripTags()), $"no letter says '{text}'");
+        var letter = Find.LetterStack.LettersListForReading.Skip(letters).OfType<ChoiceLetter>()
+            .FirstOrDefault(l => l.relatedFaction == x.attacker && l.Text.Resolve().StripTags() == text.StripTags());
+        Expect(id, letter != null, $"no letter says '{text}'");
+        string label = "LW_Dipl_CallYesNoArmyLabel".Translate(x.attacker.Name).Resolve();
+        Expect(id, letter?.Label.Resolve() == label && !label.Replace(x.attacker.Name, "").Contains("march"), $"expected '{label}', got '{letter?.Label.Resolve()}'");
+        string record = x.comp.chronicle.entries.FindLast(e => e.def == LWChronicleDefOf.LW_PlayerCallToArms)?.text;
+        // A faction or colony name can itself contain "march".
+        string words = record?.Replace(x.attacker.Name, "").Replace(x.enemy.Name, "").Replace(Faction.OfPlayer.Name, "");
+        Expect(id, words != null && !words.Contains("march"), $"the chronicle sends a band: '{record}'");
     }
 
     // ---- What keeps a threat away --------------------------------------------------------------------------------

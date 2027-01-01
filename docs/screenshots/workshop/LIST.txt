@@ -1,10 +1,10 @@
-01-world-map.png | The world map: every faction's land, towns, ruins and groups on the road
+01-world-map.png | The world map: every faction's land, its towns, the ruins and the groups on the road
 02-world-history.png | Before you land: watch the history your world has already had
-03-region.png | Chronicle, Region: what waits on you, and what happened near you
-04-news.png | Chronicle, News: what the world does without you
-05-town-story.png | Every town has a story
-06-groups-on-the-move.png | Merchants, war bands, raiding parties and envoys travel the map for real
-07-markets.png | Chronicle, Markets: what each town is short of
-08-hostage.png | A town wants its warlord back: silver or peace
-09-town-has-fallen.png | You took a town: hold it as a free town, or raze it
-10-free-town.png | A free town under your colony pays tribute and has commands of its own
+03-why.png | Why this war? One click on Why? tells you what led to it
+04-choose-a-side.png | Two factions go to war: stand with one of them, or stay out of it
+05-town-story.png | Every town has a story: who held it, its hard years and its better days
+06-going-home.png | A prisoner you let go walks home, and you can follow them on the map
+07-who-fights.png | A town asks for a fighter: see everyone's chances before you send somebody
+08-people.png | The world remembers people, also your former prisoners and how you treated them
+09-free-town.png | A town you took can live on as a free town and pay you tribute
+10-the-reeve.png | The Reeve, a storyteller of its own: roads, trade pacts and a good name bring more visitors

@@ -116,6 +116,7 @@ rw_slot_acquire
 # The launcher's optional timing watcher can override a successful exit during cleanup.
 for n in "${allnames[@]}"; do
   log=$work/probe-$n.log
+  rm -f "$work/probe/Saves/LW-removal-probe.rws" || fail "stale probe save"
   rm -f -- "$log" || fail "cannot clear the probe log on $n"
   RW_SAVEDATA=$work/probe RW_LOG=$log RW_TIMEOUT=${RW_TIMEOUT:-900} RW_WAIT_FOR= \
     setsid --wait "$runner" "-removal-probe=$n" < /dev/null > "$work/probe-$n.out" 2>&1
@@ -125,6 +126,17 @@ for n in "${allnames[@]}"; do
   [[ $rc -eq 0 ]] || fail "the probe exited $rc on $n"
   [[ -n $line ]] || fail "no result on $n"
   [[ $line == '[LivingWorld:test] PASS plan=removal'* ]] || fail "the probe did not pass on $n"
+  if [[ $n == LW-reeve || $n == LW-reeve-raw ]]; then
+    cp "$work/probe/Saves/LW-removal-probe.rws" "$work/maker/Saves/$n-copy.rws" || fail "no vanilla copy of $n"
+    cp "$work/maker/Saves/$n.info" "$work/maker/Saves/$n-copy.info" || fail "no expected letters for $n"
+  fi
+done
+# autotest.sh takes its own slot. Release the probe slot before asking for another.
+exec {RW_SLOT_FD}>&-
+for n in LW-reeve-raw LW-reeve LW-reeve-raw-copy LW-reeve-copy; do
+  make_saves maker reeveremoval "-livingworld-loadsave=$n" || fail "return load of $n"
+  grep -q "PASS plan=reeveremoval .*return $n," "$work/maker.log" || fail "no paused return inspection for $n"
+  cp "$work/maker.log" "$work/return-$n.log" || fail "cannot keep return log"
 done
 
 # The errors of a held town's load are all among those of the load that held nothing.

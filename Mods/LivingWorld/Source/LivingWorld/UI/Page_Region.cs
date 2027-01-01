@@ -164,6 +164,8 @@ namespace LivingWorld
         // The robbery lines of the followed towns: one wrapped cached line per matching live town, no separate target.
         private readonly List<RobberyView> robberies = new List<RobberyView>();
         private readonly Dictionary<RobberyKey, (string text, float height)> robberyCache = new Dictionary<RobberyKey, (string, float)>();
+        /// <summary>How many lines both caches hold, for tests.</summary>
+        internal int CachedLineCount => recoveryCache.Count + robberyCache.Count;
         private readonly List<(int id, int town, float left, int deadline, CommodityDef good)> aidRows = new();
 
         private readonly List<(int figure, int order, int town, OpenMatters.Collection route)> collectionRows = new();
@@ -507,7 +509,9 @@ namespace LivingWorld
             if (Mouse.IsOver(row))
             {
                 Widgets.DrawHighlight(row);
-                TooltipHandler.TipRegion(row, m.due == null ? m.what : m.what + "\n" + m.due + m.note);
+                string details = m.due == null ? m.what : m.what + "\n" + m.due + m.note;
+                if (m.kind == MatterKind.Commission) details += "\n" + "LW_Order_GoodsCondition".Translate().Resolve();
+                TooltipHandler.TipRegion(row, details);
             }
             if (Widgets.ButtonInvisible(row))
             {
@@ -535,17 +539,13 @@ namespace LivingWorld
                 snapshot?.Highlight(null, real);
                 return;
             }
-            // The source tab is escaped only where the emphasis is drawn (the Movement overlay on); outside it a siege
-            // click is a plain jump.
-            var source = jumpBand != null && WorldOverlay.MovementMode ? MainTabWindow_Chronicle.CaptureSourceTab() : null;
-            CameraJumper.TryJumpAndSelect(m.target);
+            MainTabWindow_Chronicle.Jump(m.target);
             if (jumpBand != null)
             {
                 if (MovementOverlay.ArmSelected(jumpBand, jumpBand.ID, real, real + MovementOverlay.HighlightSeconds)
                     && MovementOverlay.SiegeRowCurrent(m, now) == jumpBand)
                     snapshot?.Highlight(jumpBand, real);
                 else snapshot?.Highlight(null, real); // a failed arm clears the old focus
-                if (source != null) MainTabWindow_Chronicle.EscapeSourceTab(source);
             }
             else snapshot?.Highlight(null, real); // an unrelated row clears the old focus too
         }
@@ -590,7 +590,7 @@ namespace LivingWorld
             if (Widgets.ButtonInvisible(row) && r.exists)
             {
                 GlobalTargetInfo target = r.newest != null && r.newest.Target.IsValid ? r.newest.Target : Follows.FallbackTarget(r.key);
-                if (target.IsValid) CameraJumper.TryJumpAndSelect(target);
+                if (target.IsValid) MainTabWindow_Chronicle.Jump(target);
             }
         }
 
@@ -782,6 +782,8 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             UpdateNewest(log, comp.followed);
             followRows.Clear();
+            recoveryCache.Clear(); // kept by row, and the rows are made anew
+            robberyCache.Clear();
             foreach (FollowKey k in comp.followed)
                 followRows.Add(new FollowRow { key = k, newest = newestId.TryGetValue((k.kind, k.id), out int id) && id >= 0 ? log.Get(id) : null, exists = Follows.Exists(k) });
             context ??= NewsRelevance.Build();

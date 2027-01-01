@@ -4,18 +4,23 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using Verse;
 
 namespace LivingWorld
 {
     /// <summary>
     /// They Remember tells how a prisoner was let go, and by whom: the release in the Chronicle, which their town retells, says so. The other
-    /// way round, a prisoner who goes home by ransom or by peace is known to it, since it has neither. By reflection, through its public API
-    /// only; without that mod nothing happens.
+    /// way round, a prisoner who goes home by ransom or by peace is known to it, since it has neither. That goes through its public API only.
+    /// It also drops, with every load, what it knows of people the game no longer has. Whoever travels with a world party is in none of the
+    /// game's lists of people: for the length of that one cleanup the passengers count as living, so a friend on the way home stays one.
+    /// By reflection; a member that is missing switches off its own half, and without that mod nothing happens.
     /// </summary>
     public static class TheyRememberCompat
     {
         internal const string PackageId = "reziro.theyremember";
+
+        private static bool cleaning;
 
         private static Func<Pawn, Pawn, string, string, float, string, bool> remember;
 
@@ -30,6 +35,29 @@ namespace LivingWorld
         public static void Init(Harmony harmony)
         {
             if (ModLister.GetActiveModWithIdentifier(PackageId, ignorePostfix: true) == null) return;
+            InitMemories(harmony);
+            InitFarewells();
+        }
+
+        /// <summary>It keeps what it knows of people on the road.</summary>
+        private static void InitMemories(Harmony harmony)
+        {
+            MethodInfo cleanup = AccessTools.Method(AccessTools.TypeByName("TheyRemember.Memory"), "CleanDeadIds");
+            MethodInfo people = AccessTools.PropertyGetter(typeof(PawnsFinder), nameof(PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead));
+            if (cleanup == null || people == null)
+            {
+                LWLog.Warning("They Remember is active but its cleanup after a load was not found; it may forget people who are walking home when a save is loaded");
+                return;
+            }
+            // The list first: a cleanup that is marked but finds no passengers would only be half of it.
+            harmony.Patch(people, postfix: new HarmonyMethod(typeof(TheyRememberCompat), nameof(Postfix_People)));
+            harmony.Patch(cleanup, prefix: new HarmonyMethod(typeof(TheyRememberCompat), nameof(Prefix_Cleanup)), finalizer: new HarmonyMethod(typeof(TheyRememberCompat), nameof(Finalizer_Cleanup)));
+            LWLog.Message("They Remember detected: it keeps its memories of people who travel with a world party");
+        }
+
+        /// <summary>It tells of releases, and is told of ransoms and peace.</summary>
+        private static void InitFarewells()
+        {
             Type api = AccessTools.TypeByName("TheyRemember.Api");
             EventInfo remembered = api?.GetEvent("OnRemembered"), seeOff = api?.GetEvent("OnSeeOff");
             MethodInfo call = AccessTools.Method(api, "Remember", new[] { typeof(Pawn), typeof(Pawn), typeof(string), typeof(string), typeof(float), typeof(string) });
@@ -43,6 +71,17 @@ namespace LivingWorld
             remembered.AddEventHandler(null, onRemembered);
             seeOff.AddEventHandler(null, onSeeOff);
             LWLog.Message("They Remember detected: towns hear how their people were released, and it knows who went home by ransom or by peace");
+        }
+
+        public static void Prefix_Cleanup() => cleaning = true;
+
+        public static void Finalizer_Cleanup() => cleaning = false;
+
+        /// <summary>The game fills this list anew at every call, so nothing of ours stays in it.</summary>
+        public static void Postfix_People(List<Pawn> __result)
+        {
+            if (!cleaning) return;
+            foreach (WorldParty party in WorldParty.All) __result.AddRange(party.Passengers);
         }
 
         private static Delegate Handler(EventInfo source, string method) => source == null ? null

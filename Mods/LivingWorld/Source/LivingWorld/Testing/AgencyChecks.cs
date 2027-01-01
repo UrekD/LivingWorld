@@ -92,6 +92,7 @@ namespace LivingWorld.Testing
             Run("filters", () => Filters(home));
             Run("travel", () => Travel(home));
             Run("staleness", () => Staleness(home));
+            Run("stock", () => Stock(home));
             Run("better market", () => BetterMarketCase(comp, home));
             Run("price factor", () => Factors(comp, home));
             Run("performance", () => Performance(home));
@@ -135,6 +136,7 @@ namespace LivingWorld.Testing
             private readonly (int goodwill, FactionRelationKind kind)[] goodwill;
             private readonly HistoryEventsManager originalHistory;
             private readonly Dictionary<ThingDef, float> vteLedger, originalVteLedger;
+            private readonly object debt;
 
             internal Settlement Town => life.Settlement;
             internal Pawn Carrier { get; }
@@ -158,6 +160,7 @@ namespace LivingWorld.Testing
                 if (defs.Length != 2) throw new InvalidOperationException("SKIP settlement needs two stackable trade goods");
                 (SellDef, BuyDef) = (defs[0], defs[1]);
                 originalStock = StockField(Town.trader);
+                debt = (DebtField?.GetValue(life) as float[])?.Clone();
                 originalSession = (TradeSession.trader, TradeSession.playerNegotiator, TradeSession.deal, TradeSession.giftMode);
                 letters = Find.LetterStack.LettersListForReading.Concat(LetterQueue(Find.LetterStack)).ToHashSet();
                 archive = Find.Archive.ArchivablesListForReading.ToHashSet();
@@ -254,6 +257,7 @@ namespace LivingWorld.Testing
                 (TradeSession.trader, TradeSession.playerNegotiator, TradeSession.deal, TradeSession.giftMode) = originalSession;
                 (LivingWorldMod.Settings.marketPrices, LivingWorldMod.Settings.armsTrade) = settings;
                 StockField(Town.trader) = originalStock;
+                DebtField?.SetValue(life, debt);
                 if (originalHistory != null) Find.History.historyEventsManager = originalHistory;
                 Stock.ClearAndDestroyContents();
                 foreach (Letter letter in Find.LetterStack.LettersListForReading.Where(l => !letters.Contains(l)).ToArray())
@@ -910,6 +914,48 @@ namespace LivingWorld.Testing
         }
 
         // ---- Staleness ----
+
+        /// <summary>The colony's stock moves while the page is open: the shown rows follow at the game's next count, without a rebuild, and with "what I have" on
+        /// a good that ran out takes its rows along.</summary>
+        private static void Stock(Map home)
+        {
+            Dictionary<ThingDef, int> counts = home.resourceCounter.AllCountedAmounts;
+            void NextCount() => Traverse.Create(typeof(TradePlanner)).Field("haveBucket").SetValue(-1);
+            TradePlanner.Rebuild(home, null, false);
+            Drive(FrameLimit);
+            SellRow row = TradePlanner.Sell.FirstOrDefault(r => r.have >= 0 && counts.Keys.Any(d => Commodities.Of(d) == r.good && DrugTrade.HookChance(d) <= 0f));
+            if (row.town == null)
+            {
+                Log.Message("[LivingWorld:test] planner: no shown row of a counted good, stock check skipped");
+                return;
+            }
+            var was = counts.Where(kv => Commodities.Of(kv.Key) == row.good).ToList();
+            ThingDef item = was.First(kv => DrugTrade.HookChance(kv.Key) <= 0f).Key;
+            int Shown() => TradePlanner.Sell.Where(r => r.town == row.town && r.good == row.good).Select(r => r.have).DefaultIfEmpty(-2).First();
+            try
+            {
+                counts[item] += 7;
+                NextCount();
+                Expect(!TradePlanner.RebuildIfStale(home, null, false), "a stock that moved rebuilt the page");
+                Expect(Shown() == row.have + 7, $"7 more {item.defName} in store: the row says {Shown()}, expected {row.have + 7}");
+                TradePlanner.ValidateShown();
+                Expect(Shown() == row.have + 7, "the recounted row was taken for stale");
+
+                TradePlanner.Rebuild(home, row.good, true);
+                Drive(FrameLimit);
+                Expect(TradePlanner.Sell.Count > 0, "\"what I have\" shows no row of a good in store");
+                foreach (var kv in was) counts[kv.Key] = 0;
+                NextCount();
+                Expect(TradePlanner.RebuildIfStale(home, row.good, true), "a good that ran out did not pick the rows again");
+                Expect(TradePlanner.Sell.Count == 0, $"\"what I have\" still shows {TradePlanner.Sell.Count} rows of a good that ran out");
+            }
+            finally
+            {
+                foreach (var kv in was) counts[kv.Key] = kv.Value;
+                TradePlanner.Rebuild(home, null, false);
+                Drive(FrameLimit);
+            }
+        }
 
         private static void Staleness(Map home)
         {

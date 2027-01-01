@@ -17,7 +17,7 @@ namespace LivingWorld.Testing
         private const float People = 300f, SavedHooked = 42.5f;
         private static readonly List<string> problems = new List<string>();
         private static bool ran, reloadChecked;
-        private static int savedTown = -1;
+        private static int savedTown = -1, savedLord, savedTrader;
 
         private static ThingDef Flake => Drug("Flake");
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
@@ -914,12 +914,41 @@ namespace LivingWorld.Testing
             savedTown = s.Settlement.ID;
             (s.drugOpening, s.drugExposure, s.drugCured) = (0f, 43.5d, 1f);
             (s.hooked, s.hookedTold, s.hookedOn) = (SavedHooked, DrugStage.Epidemic, Psychite.defName);
+            Map map = Neighbourhood.Home;
+            Faction f = s.Settlement.Faction;
+            Pawn trader = Member(f), guard = Member(f);
+            foreach (Pawn p in new[] { trader, guard })
+                GenSpawn.Spawn(p, CellFinder.RandomClosewalkCellNear(map.Center, map, 8), map);
+            var previous = Bridge.Scope;
+            try
+            {
+                Bridge.Scope = From(s, ContextKind.Trade);
+                Lord lord = LordMaker.MakeNewLord(f, new LordJob_DefendPoint(map.Center), map, new[] { trader, guard });
+                trader.mindState.wantsToTradeWithColony = true;
+                (savedLord, savedTrader) = (lord.loadID, trader.thingIDNumber);
+                Expect("G4", Comp.drugArrivals.Any(a => a.lord == lord) && !Addicted(guard), "no arrival waiting at save");
+            }
+            finally { Bridge.Scope = previous; }
         }
 
         private static void AfterReload()
         {
             if (savedTown < 0) return;
             reloadChecked = true;
+            Comp.WorldComponentTick();
+            Lord lord = VisitorStories.FindLord(savedLord);
+            Pawn guard = lord.ownedPawns.Single(p => p.thingIDNumber != savedTrader);
+            Expect("G4", Addicted(guard) && lord.ownedPawns.Count(Addicted) == 1, "arrival lost or trader hooked on reload");
+            if (Addicted(guard)) guard.health.RemoveHediff(guard.health.hediffSet.GetFirstHediffOfDef(Psychite.addictionHediff));
+            const string slot = "LW-drugs-consumed";
+            GameDataSaveLoader.SaveGame(slot);
+            AutoTest.SecondLoadName = slot;
+            AutoTest.AfterSecondLoad.Add(() =>
+            {
+                Comp.WorldComponentTick();
+                Expect("G4", !VisitorStories.FindLord(savedLord).ownedPawns.Any(Addicted), "drained arrival reapplied after a second load");
+                System.IO.File.Delete(GenFilePaths.FilePathForSavedGame(slot));
+            });
             foreach (CompSettlementLife s in Comp.activeSettlements.Concat(new[] { Saved() }).Where(x => x != null).Distinct())
             {
                 bool saved = s.Settlement.ID == savedTown;

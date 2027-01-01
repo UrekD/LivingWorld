@@ -509,7 +509,27 @@ internal static class SurvivorChecks
         Expect(!p.Destroyed && !p.Holding && p.Destination == refuge, "the group sent on did not choose the refuge");
         Expect(NextStop.InspectLine(p) == null, "the movement view sends the survivors home after their refuge: " + NextStop.InspectLine(p));
         Expect(Said(Told("LW_Survivors_Onward", e.placeName, refuge)), "the walk to the refuge was not told");
-        ArriveAtGoal(p);
+        // An open order: the silver set aside for it is the old people's.
+        const int price = 240;
+        FactionState payer = LivingWorldComponent.Instance.StateFor(p.Faction);
+        float treasury = payer.treasury;
+        Figure ordering = Figures.ById(e.figures.First());
+        (ordering.commissionDef, ordering.commissionCount, ordering.commissionPrice) = (ThingDefOf.MealSimple, 10, price);
+        ordering.commissionDue = Find.TickManager.TicksGame + GenDate.TicksPerDay * Commissions.DueDays;
+        ordering.commissionId = LivingWorldComponent.Instance.NextId();
+        float returned;
+        bool open;
+        try
+        {
+            ArriveAtGoal(p);
+            (returned, open) = (payer.treasury - treasury, ordering.commissionDef != null);
+        }
+        finally
+        {
+            payer.treasury = treasury;
+            ordering.ClearCommission();
+        }
+        Expect(!open && Math.Abs(returned - price) < 1f, $"the order of a merchant who changed people: still open {open}, {returned:F0} of {price} silver went back to those who set it aside");
         Expect(p.Destroyed, "the group did not end its journey at the refuge");
         Expect(Said(Told("LW_Survivors_Arrived", e.placeName, refuge)), "the refuge was not told");
         foreach (int id in e.figures)

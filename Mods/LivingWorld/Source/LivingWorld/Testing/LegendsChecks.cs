@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using Verse;
 
 namespace LivingWorld.Testing
@@ -146,6 +147,7 @@ namespace LivingWorld.Testing
                 }
             }
             if (victim.faction.Name == Nasty) bad.Add("legends: the test left the faction renamed");
+            Places(bad, comp);
         }
 
         private static LegendsExport.Result ExportWhileIdsPending(List<string> bad, LivingWorldComponent comp, ChronicleEntry savedEntry, string dir)
@@ -264,6 +266,38 @@ namespace LivingWorld.Testing
             foreach (string html in Directory.GetFiles(sub, "*.html"))
                 if (!File.Exists(Path.ChangeExtension(html, ".txt"))) bad.Add("legends: a failed export left a page without its text file: " + html);
             if (files.Length > 2) bad.Add($"legends: a failed export left {files.Length} files");
+        }
+
+        /// <summary>A town the colony destroyed keeps its name, and a town on old ruins is not its forerunner's founding.</summary>
+        private static void Places(List<string> bad, LivingWorldComponent comp)
+        {
+            ChronicleLog.State saved = comp.chronicle.Snapshot();
+            List<LegendRecord> legends = comp.legends;
+            try
+            {
+                CompSettlementLife town = comp.activeSettlements.FirstOrDefault(s => s.Settlement.Faction != null && comp.FactionById(s.Settlement.Faction.loadID) != null
+                    && !comp.chronicle.entries.Any(e => e.tile == s.Settlement.Tile && e.defName is "LW_SettlementFounded" or "LW_RuinResettled"));
+                Faction first = town == null ? null : comp.factionStates.Select(s => s.faction).FirstOrDefault(f => f is { IsPlayer: false } && f != town.Settlement.Faction && comp.FactionById(f.loadID) == f);
+                PlanetTile empty = PlanetTile.Invalid;
+                for (int i = 0; i < Find.WorldGrid.TilesCount && !empty.Valid; i++)
+                    if (!Find.WorldObjects.AnyWorldObjectAt(new PlanetTile(i)) && !comp.chronicle.entries.Any(e => e.tile == new PlanetTile(i)) && !legends.Any(r => r.tile == i)) empty = new PlanetTile(i);
+                if (first == null || !empty.Valid || !comp.HasIds(3)) { bad.Add("legends: no town, second people or empty tile for the places"); return; }
+                comp.chronicle.Record(LWChronicleDefOf.LW_SettlementFounded, "The first town.", first, tile: town.Settlement.Tile, silent: true);
+                comp.chronicle.Record(LWChronicleDefOf.LW_RuinResettled, "The town on its ruins.", town.Settlement.Faction, wo: town.Settlement, silent: true);
+                comp.chronicle.Record(LWChronicleDefOf.LW_PlayerDestroyedSettlement, "The colony destroyed a town.", Faction.OfPlayer, first, tile: empty, silent: true);
+                comp.legends = new List<LegendRecord>(legends) { new LegendRecord { id = int.MaxValue - 1, kind = LegendKind.Ruin, tile = empty.tileId, place = "Razed Probe", nameA = first.Name } };
+                List<LegendBlock> places = LegendsExport.Build(comp).sections.Single(s => s.id == "settlements").blocks;
+                LegendBlock razed = places.Find(b => b.anchor == "t" + empty.tileId), stands = places.Find(b => b.anchor == "t" + town.Settlement.Tile.tileId);
+                if (razed?.heading != "Razed Probe") bad.Add($"legends: the town the colony destroyed is headed '{razed?.heading}'");
+                string resettled = LegendsExport.Plain("LW_Export_PlaceResettled".Translate(town.Settlement.Faction.Name)), founded = LegendsExport.Plain("LW_Export_PlaceFounded".Translate(first.Name));
+                if (stands == null || !stands.lines.Contains(resettled) || stands.lines.Contains(founded))
+                    bad.Add($"legends: a town on old ruins is told as its forerunner: {(stands == null ? "no block" : string.Join(" | ", stands.lines))}");
+            }
+            finally
+            {
+                comp.legends = legends;
+                comp.chronicle.Restore(saved);
+            }
         }
 
         /// <summary>Every faction of the simulation (the renamed one too) is in both files.</summary>

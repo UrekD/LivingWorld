@@ -153,6 +153,16 @@ namespace LivingWorld
         }
     }
 
+    /// <summary>The game gives the order kept on an ambush map to the caravan formed there, which the ruin must know by then.</summary>
+    [HarmonyPatch(typeof(RetainedCaravanData), nameof(RetainedCaravanData.Notify_CaravanFormed))]
+    public static class Patch_RetainedCaravanData_RuinOrder
+    {
+        public static void Prefix(Caravan caravan, CaravanArrivalAction ___arrivalAction)
+        {
+            if (caravan != null && ___arrivalAction is RuinCaravanArrivalAction order) RuinExpeditions.OrderPassesOn(order, caravan);
+        }
+    }
+
     public static class RuinExpeditions
     {
         private static ThingDef[] Candidates() => new[]
@@ -259,6 +269,14 @@ namespace LivingWorld
             record.State = RuinExpeditionState.Outbound;
             record.caravanId = caravan.ID;
             return record;
+        }
+
+        /// <summary>After an ambush the group goes on as a new caravan, and the order kept for it goes to that one. A caravan that still exists keeps its order.</summary>
+        internal static void OrderPassesOn(RuinCaravanArrivalAction order, Caravan formed)
+        {
+            RuinExpedition record = FindRecord(LivingWorldComponent.Instance, order.RuinId);
+            if (record?.State == RuinExpeditionState.Outbound && LivingWorldComponent.WorldObjectById(record.caravanId) is not Caravan { Destroyed: false })
+                record.caravanId = formed.ID;
         }
 
         internal static void Enter(Caravan caravan, DestroyedSettlement ruin)
@@ -426,7 +444,8 @@ namespace LivingWorld
         internal static List<RuinFind> FallbackFinds(LivingWorldComponent comp, LegendRecord legend, int ruinId)
         {
             var finds = new List<RuinFind>(4);
-            if (comp == null || legend == null) return finds;
+            // A home of yours has no stock the world knew of: whatever was there you took, or it went with the map.
+            if (comp == null || legend == null || LegendRecords.IsHome(legend)) return finds;
             TechLevel tech = TechLevel.Undefined;
             Faction former = comp.FactionById(legend.factionA);
             if (former?.def != null) tech = former.def.techLevel;

@@ -210,6 +210,15 @@ namespace LivingWorld.Testing
             return true;
         }
 
+        /// <summary>In a headless fight the wait job can hit the missing CE texture while choosing a target.
+        /// Require that exact check and the game's job recovery caller, in addition to the CE cause and stack checks.</summary>
+        private static bool CeWaitCombat(string text, string stack) =>
+            text.StartsWith("Exception in JobDriver tick for pawn ", StringComparison.Ordinal)
+            && text.Contains(" driver=JobDriver_Wait (toilIndex=0) driver.job=(Wait_Combat ")
+            && FrameLines(text).Any(l => l.StartsWith("at Verse.AI.JobDriver_Wait.CheckForAutoAttack(", StringComparison.Ordinal))
+            && stack != null && OnlyOwnFrames(stack, CeTickOwnFrames)
+            && FrameLines(stack).Any(l => l.StartsWith("at Verse.AI.JobUtility.TryStartErrorRecoverJob(", StringComparison.Ordinal));
+
         /// <summary>One rule per catcher for the stack the error was logged from.</summary>
         private static bool CeCatcherStack(System.Text.RegularExpressions.Regex catcher, string stack)
         {
@@ -312,6 +321,7 @@ namespace LivingWorld.Testing
             {
                 System.Text.RegularExpressions.Regex catcher = new[] { CeCatcherParallel, CeCatcherJob, CeCatcherTick }.FirstOrDefault(c => c.IsMatch(text));
                 if (catcher != null && CeCatcherStack(catcher, stack)) return CeBoundsReason;
+                if (CeWaitCombat(text, stack)) return CeBoundsReason;
             }
             // KCSG's link road with fewer than three doors: text only, as the room generation's (no stack rule).
             if (text.StartsWith("Error while resolving symbol \"kcsg_generateroad\"", StringComparison.Ordinal) && KcsgRoadOverflow.IsMatch(text)
@@ -467,7 +477,7 @@ namespace LivingWorld.Testing
             bool roundsLoad = Plan == "rounds" && saves.Length != 0;
             bool survivorsLoad = Plan == "survivors" && saves.Length != 0;
             bool mournersLoad = Plan == "mourners" && saves.Length != 0;
-            if (movementTour || oldCourier || historyLoad || roundsLoad || survivorsLoad || mournersLoad
+            if (movementTour || oldCourier || historyLoad || roundsLoad || survivorsLoad || mournersLoad || Plan == "reeveremoval" && saves.Length != 0
                 || Plan is "upgrade" or "locality-census" or "reeve-census" or "splits-legacy" or "splits-removal")
             {
                 if (saves.Length != 1 || string.IsNullOrWhiteSpace(saves[0])
@@ -490,6 +500,7 @@ namespace LivingWorld.Testing
             if (Plan == "history") LivingWorldMod.Stored.historyYears = 10;
             if (Plan == "history-twice") LivingWorldMod.Stored.historyYears = 50; // long enough for rulers to die: in 10 years often none does
             if (Plan == "stress") LivingWorldMod.Stored.historyYears = 5;
+            if (Plan == "landrecovers") LivingWorldMod.Stored.historyYears = 1; // a full planet: one year of history is enough, the checks step the years themselves
             if (Plan == "history-limit") LivingWorldMod.Stored.historyYears = 1;
             if (Plan == "deephistory") LivingWorldMod.Stored.historyYears = 3;
             // history-long: the long history of deep history P1 (300 years); LIVINGWORLD_HISTORY_YEARS sets another length for any plan (balance lines at 10, 100, 300 years).
@@ -875,12 +886,24 @@ namespace LivingWorld.Testing
             // The unattended colony of these plans cannot defend itself from a hive generated beside the crash site.
             if (Plan is "normal" or "courier") Current.Game.storyteller.difficulty.allowCaveHives = false;
             // stress: a full planet (about three times the settlements). threats-world and threats-census play both sizes: LIVINGWORLD_THREATS_WORLD=big.
-            bool fullPlanet = Plan == "stress" || Plan is "threats-world" or "threats-census" && Environment.GetEnvironmentVariable("LIVINGWORLD_THREATS_WORLD") == "big";
+            bool fullPlanet = Plan is "stress" or "landrecovers" || Plan is "threats-world" or "threats-census" && Environment.GetEnvironmentVariable("LIVINGWORLD_THREATS_WORLD") == "big";
             float coverage = fullPlanet ? 1f : 0.3f;
             // LIVINGWORLD_SEED: another world for balance runs over several seeds (the goldens and every plan use the default).
             string seed = Environment.GetEnvironmentVariable("LIVINGWORLD_SEED");
-            Current.Game.World = WorldGenerator.GenerateWorld(coverage, string.IsNullOrEmpty(seed) ? "livingworld" : seed, OverallRainfall.Normal, OverallTemperature.Normal,
-                fullPlanet ? OverallPopulation.High : OverallPopulation.Normal, LandmarkDensity.Normal);
+            // Quick games omit optional factions. Include the rough clan as the normal new-game page does.
+            FactionDef clan = Plan == "compat" && PillageCompat.Active ? DefDatabase<FactionDef>.GetNamedSilentFail("VFEM2_ClanRough") : null;
+            int required = clan?.requiredCountAtGameStart ?? 0;
+            try
+            {
+                if (clan != null) clan.requiredCountAtGameStart = Math.Max(1, required);
+                Current.Game.World = WorldGenerator.GenerateWorld(coverage, string.IsNullOrEmpty(seed) ? "livingworld" : seed, OverallRainfall.Normal, OverallTemperature.Normal,
+                    fullPlanet ? OverallPopulation.High : OverallPopulation.Normal, LandmarkDensity.Normal,
+                    pollution: Plan == "landrecovers" ? 0.05f : 0f); // landrecovers: the stains of a new game; every other plan keeps its clean planet
+            }
+            finally
+            {
+                if (clan != null) clan.requiredCountAtGameStart = required;
+            }
             // And its colonists and its map get other thing ids, as the varying map of another process gives them: history must not notice.
             if (secondWorld)
                 for (int i = 0; i < 137; i++) Find.UniqueIDsManager.GetNextThingID();
@@ -1095,6 +1118,12 @@ namespace LivingWorld.Testing
                 GenScene.GoToMainMenu();
                 return;
             }
+            if (Plan == "reeveremoval" && LoadSaveName != null)
+            {
+                var errors = ReeveChecks.ReturnLoad(LoadSaveName);
+                Finish(errors.Count == 0 && ErrorCount == 0, $"return {LoadSaveName}, errors={ErrorCount} " + string.Join(", ", errors));
+                return;
+            }
             if (!reloaded || (Plan == "load" && startTick == 0))
             {
                 // Like a player's colony: a painted home area (some mods, e.g. Hospitality, use it for guests).
@@ -1166,6 +1195,7 @@ namespace LivingWorld.Testing
                 }
                 int elapsed = tm.TicksGame - startTick;
                 FrontierYears.Current?.Observe(elapsed);
+                if (Plan == "homeward") HomewardChecks.GateStep(elapsed);
                 bool courierSave = Plan == "courier" && CourierChecks.Step(elapsed);
                 bool mournerSave = Plan == "mourners" && MournerChecks.Step(elapsed);
                 bool upgradeSave = Plan == "upgrade" && UpgradeChecks.Step(elapsed);

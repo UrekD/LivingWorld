@@ -61,7 +61,8 @@ public static partial class PrisonerChecks
                     story = (byte)HomeStory.War, createdTicks = DNow - 4 * GenDate.TicksPerHour,
                 }, lord);
                 ChoiceLetter_VisitorPlea l = DNewLetters(x).OfType<ChoiceLetter_VisitorPlea>().Single();
-                string text = l.Text.Resolve().StripTags();
+                string text = l.OfferText.Resolve().StripTags();
+                DExpect("P1", l.asker == fighter && text.Contains(FighterRisk.For(fighter).Chances.Resolve()), $"missing fighter odds in '{text}'");
                 bool ok = days switch
                 {
                     < 1 => text.Contains("under a day"),

@@ -45,8 +45,17 @@ namespace LivingWorld
                 Step("outpost guests", () => OutpostsCompat.Init(harmony));
                 Step("Hospital patients", () => HospitalRoster.Init(harmony, AccessTools.TypeByName));
                 Step("patients from sick towns", () => TownPatients.Init(harmony, AccessTools.TypeByName));
+                Step("Hospital mass casualties", () => Patch_Hospital_MassCasualty.Init(harmony));
                 Step("Hospitality adapter", () => HospitalityCompat.Init(harmony));
                 Step("They Remember adapter", () => TheyRememberCompat.Init(harmony));
+                Step("Eternal Pawns adapter", () => EternalPawnsCompat.Init(harmony));
+                Step("Remember Me adapter", RememberMeCompat.Init);
+                Step("Dynamic Trade Interface adapter", () => DynamicTradeCompat.Init(harmony));
+                Step("VFE Medieval 2 adapter", () => PillageCompat.Init(harmony));
+                Step("Mercenaries For Me adapter", () => MercenariesCompat.Init(harmony));
+                Step("Simple Warrants hunts", SimpleWarrantsCompat.Init);
+                Step("Trading Control dismissal", () => TradingControlCompat.Init(harmony));
+                Step("VFE Settlers protection demands", UnmarchedRaids.InitSettlers);
                 Step("storyteller workers", Bridge.VerifyWorkers);
                 Step("aid worker", MilitaryAid.VerifyWorker);
                 // The player's performance log (setting): times our systems and known heavy mods, one CSV line per day.
@@ -69,9 +78,12 @@ namespace LivingWorld
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "war-focus") { Testing.WarFocusChecks.Register(); Testing.WarFocusFeature.Register(); Testing.WarTitleChecks.Register(); } // its own registrations only, like the census plans
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "history-twice") Testing.HistoryChunkChecks.Register(); // the other checks keep state of one world, this plan makes two
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "pollution") Testing.PollutionChecks.Register();
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "landrecovers") Testing.LandRecoveryChecks.Register(); // a full planet with pollution, its own checks only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "balance") Testing.BalanceRuleChecks.Register(); // the three balance rules, with their own save/reload fixtures
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is ("silent" or "silent-ano")) Testing.SilentTownChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "faith-spread") Testing.FaithSpreadChecks.Register(); // its own plan only
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "why") Testing.WhyChecks.Register(); // the Why? button (specs/v22.md A1)
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "side") Testing.SidesChecks.Register(); // choose a side (specs/v22.md C1)
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "drugs") Testing.DrugTradeChecks.Register(); // its own plan only
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan is "followups" or "followups-census" or "followups-visits")
             {
@@ -90,6 +102,7 @@ namespace LivingWorld
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "survivors") Testing.SurvivorChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeve") Testing.ReeveChecks.Register(); // specs/storyteller-reeve.md: the A/B plan runs the Reeve checks only (control and test arms differ by LIVINGWORLD_STORYTELLER)
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "reeveremoval") Testing.ReeveChecks.RegisterRemoval(); // the saves for tools/removal-check.sh
+            else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "fighter-gear") Testing.FighterChecks.Register();
             else if (Testing.AutoTest.Active && Testing.AutoTest.Plan == "faults") Testing.FaultChecks.Register();
             else if (Testing.AutoTest.Active)
             {
@@ -113,7 +126,9 @@ namespace LivingWorld
                 Testing.WardChecks.Register(); // plan ward only
                 Testing.TakenChecks.Register(); // plan taken only
                 Testing.EndCreditsChecks.Register(); // plan credits only
+                Testing.AfterYouChecks.Register(); // plan afteryou only (specs/v22.md part B, slice 1)
                 Testing.LeaverChecks.Register(); // plan leavers only
+                Testing.HomewardChecks.Register(); // plan homeward only
                 Testing.RoadChecks.Register();
                 Testing.FaithChecks.Register();
                 Testing.XenoChecks.Register();
@@ -138,6 +153,7 @@ namespace LivingWorld
                 Testing.CommsHubChecks.Register(); // diplomacy plan only, after the other diplomacy checks
                 Testing.NoticesChecks.Register();
                 Testing.SettingsChecks.Register();
+                Testing.SignpostChecks.Register(); // plan signposts only
                 Testing.CampChecks.Register(); // the bandits plan (and the tuning acceptance run); its last check prepares the run's world for removal
                 Testing.TrafficChecks.Register();
                 Testing.RoundsChecks.Register();

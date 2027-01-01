@@ -5,6 +5,14 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_22_0</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.22.0</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[<b>Before you unpause:</b> with Biotech, polluted land on the world map now slowly cleans itself, also in this save. Turning that off later does not bring the pollution back. If you want to keep it, switch off <b>The land recovers</b> in the mod settings now. Keep the copy of your save from before the update: a save from 0.22 is not safe in 0.21.|<b>Why?</b> A button on wars, rulers' goals and raids shows what led to them. Events from before this update have no reasons.|<b>Choose a side.</b> When two peoples at peace with you go to war near you, the letter lets you stand with one of them. You see the price first. The other side's merchants stay away and its towns let you in neither to visit nor to trade until the war ends or you step back. A war that already runs offers no side.|<b>Look at a fighter's weapon and armour before you send them.</b> Gear, skill and health now decide how a mercenary contract or the defence of a former home ends, also for those already away. Weak or badly armed fighters die more often than before. The letter shows the chances.|<b>People walk home.</b> Prisoners you release or ransom, slaves you free and colonists you banish walk to their town on the world map. <b>Chronicle - People</b> remembers former prisoners, and some come back.|When your last home is gone, the world remembers your colony. A home you abandon leaves a ruin with its name.|In a town's defence your caravan often comes in close to the fight. Recognised training on town targets costs no goodwill. Joining a defence goes back to an idea by Chris_::;[NOR] on Steam. Thank you!]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_21_0</defName>
     <modNameReadable>Living World</modNameReadable>
     <assemblyVersion>0.21.0</assemblyVersion>

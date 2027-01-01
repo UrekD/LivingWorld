@@ -8,7 +8,7 @@ using Verse;
 namespace LivingWorld;
 
 /// <summary>The story of one town, standing or in ruins (<see cref="TownStory"/>, told by <see cref="TownTale"/>). Read once
-/// when it opens, and again when the language changes; a people's name opens its card, a person's the People page.</summary>
+/// when it opens, and again when the day, the chronicle or the language changes; a people's name opens its card, a person's the People page.</summary>
 public class Dialog_TownStory : Window
 {
     private const float HeadHeight = 26f, LineGap = 3f, SectionGap = 10f;
@@ -19,6 +19,7 @@ public class Dialog_TownStory : Window
     private TownStory story;
     private List<(string head, List<ProfileLine> lines)> sections;
     private object builtFor;
+    private int builtDay, builtRevision;
     private string title;
     private readonly List<(Rect rect, string text, ProfileLine link, bool heading)> rows = new();
     private float rowsWidth = -1f, rowsHeight, viewHeight;
@@ -64,6 +65,8 @@ public class Dialog_TownStory : Window
     private void Build(LivingWorldComponent comp)
     {
         builtFor = LanguageDatabase.activeLanguage;
+        builtDay = SimClock.Now / GenDate.TicksPerDay;
+        builtRevision = comp.chronicle.Revision;
         sections = TownTale.Sections(comp, story);
         title = (story.Ruin ? "LW_TownStory_RuinTitle".Translate(story.Name).Resolve() : story.Name).CapitalizeFirst();
         rowsWidth = -1f;
@@ -156,7 +159,7 @@ public class Dialog_TownStory : Window
             return;
         }
         LivingWorldComponent comp = LivingWorldComponent.Instance;
-        if (!ReferenceEquals(builtFor, LanguageDatabase.activeLanguage))
+        if (!ReferenceEquals(builtFor, LanguageDatabase.activeLanguage) || builtDay != SimClock.Now / GenDate.TicksPerDay || builtRevision != comp.chronicle.Revision)
         {
             story = TownStory.Read(comp, story.tile) ?? story;
             Build(comp);

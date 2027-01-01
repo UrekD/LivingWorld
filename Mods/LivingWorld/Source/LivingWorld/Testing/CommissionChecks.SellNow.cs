@@ -281,8 +281,8 @@ namespace LivingWorld.Testing
             int count = offer.count, price = offer.price;
             string text = offer.Text.Resolve().StripTags();
             Expect(text.Contains($"{count} {Commissions.LabelFor(def, count)}") && !text.Contains($"x{count}"), $"sell now: the terms do not name the goods as '{count} {Commissions.LabelFor(def, count)}': {text}");
-            Expect(text.Contains("Order: ") && text.Contains("\nPayment") && text.Contains("\nDue") && text.Contains("\nFill") && text.Contains("\nIf not"),
-                "sell now: the offer must end with the five terms lines");
+            Expect(NoticesChecks.ShortOrder(text) && text.Contains($"You get {price} silver on delivery.") && text.Contains("Accept within"),
+                "sell now: expected a short offer with a payment and a deadline: " + text);
             List<DiaOption> choices = offer.Choices.ToList();
             Expect(choices.Count > 0 && SameText(OptionLabel(choices[0]), SellNowLabel(price)) && !choices[0].disabled, $"sell now: the first choice is '{OptionLabel(choices.FirstOrDefault())}', not the enabled sale (+{price} silver)");
             Expect(choices.Any(c => SameText(OptionLabel(c), TakeLabel(price))) && TakeLabel(price).Contains($"+{price} silver"), "sell now: the Take the order choice is missing or does not carry '+N silver'");
@@ -735,13 +735,15 @@ namespace LivingWorld.Testing
             Expect(line is { Disabled: false }, $"sell order: the menu's sale is {(line == null ? "missing" : "disabled: " + line.Label)}");
             Command_Action command = SellCommand(pawn, def, count, price);
             Expect(command != null && !command.Disabled && !command.groupable, $"sell order: the command is {(command == null ? "missing" : command.Disabled ? "disabled (" + command.disabledReason + ")" : "groupable")}");
-            Expect(command != null && command.defaultDesc.Contains($"pays you {price} silver for them, left at your trade drop spot."), $"sell order: the command's description does not say who pays: {command?.defaultDesc}");
+            Expect(command != null && command.defaultDesc.Contains($"pays {price} silver") && command.defaultDesc.Contains("trade drop spot"), $"sell order: the command's description does not say who pays: {command?.defaultDesc}");
             if (command == null || command.Disabled) return true;
             int onMap = CountOnMap(r.Map, def), silver = Demands.ColonySilver(r.Map);
             float treasury = r.Fs.treasury;
             g.tradedSilver = 0f;
             line?.action?.Invoke();
-            Confirm(Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault());
+            var confirmation = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault();
+            Expect(confirmation?.buttonAText == $"Sell (+{price} silver)", "sell order: confirmation must show proceeds");
+            Confirm(confirmation);
             Expect(CountOnMap(r.Map, def) == onMap - count, $"sell order: the map lost {onMap - CountOnMap(r.Map, def)} of {count} {def.label}");
             Expect(Demands.ColonySilver(r.Map) - silver == price, $"sell order: the colony was paid {Demands.ColonySilver(r.Map) - silver} of {price}");
             Expect(g.tradedSilver == price, $"sell order: the sale for {price} counts as {g.tradedSilver} silver of trade with the merchant");

@@ -172,7 +172,7 @@ namespace LivingWorld.Testing
         {
             if (p?.courier?.stage != TripStage.Approaching) return;
             object[] terms = { p, null };
-            if (Invoke("TermsValid", terms) is not true)
+            if (Invoke("TermsHold", terms) is not true) // as BeforeMove asks: the body is not weighed at each step
             {
                 Log.Message(Tick("approach-cancel", $"party={p.ID} term {TermsDetail(p, p.courier, terms[1] as Corpse)}"));
                 return;

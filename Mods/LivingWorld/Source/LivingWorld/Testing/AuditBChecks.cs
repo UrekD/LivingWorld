@@ -623,7 +623,7 @@ internal static class AuditBChecks
                 var figure = c.figures.Single(x => x.id == figureId);
                 var order = new ChoiceLetter_Commission { figureId = figure.id, orderId = obligation, thing = ThingDefOf.Steel,
                     count = 1, price = 300, delivery = true };
-                if (deliver) { Commissions.Accept(order); Commissions.Accept(order); }
+                if (deliver) CommissionChecks.While(figure, map, () => { Commissions.Accept(order); Commissions.Accept(order); });
                 else { Commissions.End(figure); Commissions.End(figure); }
             }
             else

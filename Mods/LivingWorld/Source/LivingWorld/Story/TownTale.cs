@@ -38,6 +38,7 @@ internal static class TownTale
         ["LW_SettlementRazed"] = (Part.Held, "Razed"),
         ["LW_TownSilent"] = (Part.Held, "Razed"),
         ["LW_PlayerDestroyedSettlement"] = (Part.Held, "Razed"),
+        ["LW_ColonyFell"] = (Part.Colony, "Other"),
         ["LW_SettlementPlundered"] = (Part.Hard, "Plundered"),
         ["LW_AttackRepelled"] = (Part.Hard, "Repelled"),
         ["LW_Famine"] = (Part.Hard, "Famine"),
@@ -46,6 +47,7 @@ internal static class TownTale
         ["LW_SicknessOver"] = (Part.Better, null),
         ["LW_PatientDied"] = (Part.Hard, null),
         ["LW_PatientHome"] = (Part.Colony, null),
+        ["LW_ColonistWentHome"] = (Part.Colony, "Other"),
         ["LW_Blight"] = (Part.Hard, "Blight"),
         ["LW_SettlementShrank"] = (Part.Hard, "Shrank"),
         ["LW_SettlementGrew"] = (Part.Better, "Grew"),
@@ -190,6 +192,7 @@ internal static class TownTale
         string by = foe?.Name ?? fall.razedBy, at = story.At(fall);
         bool yours = foe is { IsPlayer: true };
         string text = (yours ? "LW_TownStory_Open_RuinYours".Translate(story.Name, at)
+            : fall.player && fall.factionA < 0 ? "LW_TownStory_Open_RuinLeft".Translate(story.Name, at) // the player's own home, abandoned (Story/ColonyEnds.cs)
             : by.NullOrEmpty() ? "LW_TownStory_Open_RuinRazed".Translate(story.Name, at)
             : "LW_TownStory_Open_RuinBy".Translate(story.Name, by, at)).Resolve();
         if (held.FindLast(e => e != fall && KindOf(e).kind is "Settled" or "Razed") is { } first
@@ -205,7 +208,8 @@ internal static class TownTale
     {
         var lines = new List<ProfileLine>();
         bool founded = held.Count > 0 && KindOf(held[0]).kind == "Settled";
-        if (!founded && held.Count + hard.Count > 0) lines.Add(Plain("LW_TownStory_NoFounder".Translate().Resolve()));
+        bool own = held.Count > 0 && held[0] is { player: true, defName: "LW_SettlementRazed" }; // the player knows who settled there
+        if (!founded && !own && held.Count + hard.Count > 0) lines.Add(Plain("LW_TownStory_NoFounder".Translate().Resolve()));
         Tell(comp, story, lines, held, spans: 1, keepFirst: founded);
         return lines;
     }

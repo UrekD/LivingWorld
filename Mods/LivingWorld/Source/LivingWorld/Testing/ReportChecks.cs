@@ -50,7 +50,7 @@ internal static class ReportChecks
     {
         LivingWorldSettings settings = LivingWorldMod.Stored;
         (int days, int overlay) = (settings.digestDays, settings.overlayModeRaw);
-        int repairs = HookGuard.RuinStays.repairs;
+        int repairs = HookGuard.RuinStays.repairs, captives = HookGuard.CaptiveRoll.repairs, raids = HookGuard.RaidLord.repairs;
         string text, menu;
         const string Staged = "ruin expedition entry: Zorblax";
         string commodity = settings.overlayCommodity;
@@ -60,6 +60,8 @@ internal static class ReportChecks
             settings.digestDays = 9;
             settings.overlayModeRaw = (int)WorldOverlayMode.Trade;
             HookGuard.RuinStays.repairs = 2;
+            HookGuard.CaptiveRoll.repairs = 4;
+            HookGuard.RaidLord.repairs = 5;
             LivingWorldComponent.Faults["the daily step staged failed"] = 3;
             LWLog.Warning(Staged);
             text = ReportFile.Build(comp);
@@ -69,7 +71,7 @@ internal static class ReportChecks
         {
             (settings.digestDays, settings.overlayModeRaw) = (days, overlay);
             settings.overlayCommodity = commodity;
-            HookGuard.RuinStays.repairs = repairs;
+            (HookGuard.RuinStays.repairs, HookGuard.CaptiveRoll.repairs, HookGuard.RaidLord.repairs) = (repairs, captives, raids);
             LivingWorldComponent.Faults.Remove("the daily step staged failed");
         }
         foreach (string key in new[] { "Versions", "Mods", "Settings", "World", "Hooks", "Faults", "Errors" })
@@ -103,7 +105,8 @@ internal static class ReportChecks
         expect(menu.Contains(Text("LW_Report_NoGame")) && !text.Contains(Text("LW_Report_NoGame")), "the main menu's report does not say that no game is running, or the colony's does");
         bool past = comp.chronicle.entries.Any(e => e.defName == "LW_StoryBegins");
         expect(!past || ReportFile.WorldDays(comp) >= GenDate.DaysPassed + GenDate.DaysPerYear, "the age of the world leaves out its history");
-        expect(text.Contains(HookGuard.RuinStays.Name + ": 2"), "a hook that was put back is missing");
+        foreach ((string hook, int times) in new[] { (HookGuard.RuinStays.Name, 2), (HookGuard.CaptiveRoll.Name, 4), (HookGuard.RaidLord.Name, 5) })
+            expect(text.Contains(hook + ": " + times), "a hook that was put back is missing: " + hook);
         expect(text.Contains("the daily step staged failed: 3"), "a part that failed is missing");
         expect(text.Contains(Text("LW_Report_Warning") + ": [LivingWorld] ruin expedition entry"), "a warning of the log is missing");
         foreach (string report in new[] { text, menu })

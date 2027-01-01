@@ -151,12 +151,22 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The towns the faction has at this moment. Its own list is the morning's: a town taken since then is not in it, a lost one still is.</summary>
+        private static List<CompSettlementLife> TownsNow(FactionState fs)
+        {
+            if (Tuning.Inert) return fs.settlements;
+            var towns = new List<CompSettlementLife>();
+            foreach (Settlement st in Find.WorldObjects.Settlements)
+                if (st.Faction == fs.faction && st.GetComponent<CompSettlementLife>() is { Active: true } s) towns.Add(s);
+            return towns;
+        }
+
         /// <summary>The faction loses one learned age (never below its kind's), and what it had learned toward the next.</summary>
         private static void LoseAge(LivingWorldComponent comp, FactionState fs, string cause)
         {
             fs.techBonus = Mathf.Max(0, fs.techBonus - 1);
             fs.techProgress = 0f;
-            foreach (CompSettlementLife s in fs.settlements) SettlementEconomy.RecomputeProfile(s);
+            foreach (CompSettlementLife s in TownsNow(fs)) SettlementEconomy.RecomputeProfile(s);
             DeepTotals.NoteLoss(fs.factionId);
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_TechLost;
@@ -268,7 +278,7 @@ namespace LivingWorld
             fs.techBonus++;
             DeepTotals.NoteGain(fs.factionId);
             fs.techProgress = 0f;
-            foreach (CompSettlementLife s in fs.settlements) SettlementEconomy.RecomputeProfile(s);
+            foreach (CompSettlementLife s in TownsNow(fs)) SettlementEconomy.RecomputeProfile(s);
             Faction f = fs.faction;
             ChronicleEventDef def = LWChronicleDefOf.LW_KnowHowGained;
             comp.chronicle.Record(def, def.text.Formatted(f.Name.Named("FACTION"), Effective(f).ToStringHuman().Named("TECH"),
@@ -305,7 +315,7 @@ namespace LivingWorld
                 // Only a faction whose effective level falls loses capacity and output (World Tech Level's cap can hold it at its kind's level anyway).
                 bool lowered = Effective(fs.faction) < was;
                 if (lowered) factions++;
-                foreach (CompSettlementLife s in fs.settlements)
+                foreach (CompSettlementLife s in TownsNow(fs))
                 {
                     SettlementEconomy.RecomputeProfile(s);
                     if (!lowered || !s.initialized) continue;

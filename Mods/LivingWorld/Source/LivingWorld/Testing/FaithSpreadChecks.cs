@@ -250,7 +250,7 @@ internal static class FaithSpreadChecks
         Check(RecordOf(escaped) == null, "someone who escaped counts");
         // Ransomed.
         Pawn ransomed = Convert(f);
-        Prisoners.ReturnHome(World, new PrisonerRecord { pawn = ransomed, factionId = f.loadID, homeId = town.ID, capturedTick = -1 }, f);
+        Homeward.SendOff(new PrisonerRecord { pawn = ransomed, factionId = f.loadID, homeId = town.ID, capturedTick = -1 }, f, town, HomewardReason.Ransomed);
         Check(RecordOf(ransomed)?.townId == town.ID, "a ransomed prisoner does not count");
         // A guest or a trader who leaves. One who fought here is no guest, a traveller passing by goes on, and a way out that failed leads nowhere.
         foreach ((ContextKind kind, bool completed, bool unlinked, bool counts) in new[]
@@ -273,6 +273,7 @@ internal static class FaithSpreadChecks
         // A colonist who gives up and has their home there.
         Pawn colonist = Colonist(town);
         colonist.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+        HomewardChecks.Walk(colonist); // they walk home (Story/Homeward.cs): the faith counts when they arrive
         Check(RecordOf(colonist)?.townId == town.ID, "a colonist who went home does not count");
         if (captive.Spawned) captive.Destroy();
     }
@@ -315,9 +316,11 @@ internal static class FaithSpreadChecks
         Pawn free = Colonist(town);
         (s.sickKind, s.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
         free.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+        bool walking = HomewardChecks.Walk(free, toGate: true); // on the road they wait before the shut gates instead
         Check(RecordOf(free) == null, "preaches behind shut gates");
         Sickness.Clear(s);
-        Leavers.RetryHomes(World);
+        if (!walking) Leavers.RetryHomes(World);
+        else HomewardChecks.Walk(free);
         Check(RecordOf(free)?.townId == town.ID, "a colonist who waited for the gates does not count");
     }
 
@@ -355,13 +358,21 @@ internal static class FaithSpreadChecks
                     p.mindState.SetNoAidRelationsGainUntilTick(int.MaxValue);
                     if (shut) (s.sickKind, s.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
                     p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                    HomewardTrip trip = Homeward.TripOf(p); // they walk home (Story/Homeward.cs); the capture travels on the trip
                     if (shut)
                     {
-                        Check(Roots.Of(p) is { waiting: true, fled: false } root && root.arrivalFaith == Faiths.KeyOf(arrived)
+                        if (trip != null)
+                        {
+                            HomewardChecks.Walk(p, toGate: true);
+                            Check(trip.faith == Faiths.KeyOf(arrived) && trip.capturedTick == held.capturedTick && RecordOf(p) == null && Roots.Of(p) is { waiting: false }
+                                && Homeward.TripOf(p) == trip, "lost the capture while waiting for the gates");
+                        }
+                        else Check(Roots.Of(p) is { waiting: true, fled: false } root && root.arrivalFaith == Faiths.KeyOf(arrived)
                             && root.capturedTick == held.capturedTick && RecordOf(p) == null, "lost the capture while waiting for the gates");
                         (s.sickKind, s.sickSince) = (was.sickKind, was.sickSince);
-                        Leavers.RetryHomes(World);
+                        if (trip == null) Leavers.RetryHomes(World);
                     }
+                    HomewardChecks.Walk(p);
                     Check(p.Faction == f && !Leavers.Held(p) && Roots.Of(p) is { waiting: false }, "the emancipated pawn did not get home free");
                     Check(converted ? RecordOf(p)?.townId == town.ID : RecordOf(p) == null,
                         $"emancipated with gates shut={shut}, converted={converted}: wrong preacher record");
@@ -430,6 +441,7 @@ internal static class FaithSpreadChecks
                 GenGuest.SlaveRelease(p);
                 p.mindState.SetNoAidRelationsGainUntilTick(int.MaxValue);
                 p.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                HomewardChecks.Walk(p); // they walk home (Story/Homeward.cs)
                 Check(p.Faction == f && !Leavers.Held(p) && !root.waiting, "the bought slave did not get home free");
                 Check(converted && !legacy ? World.lw_preachers?.Count == 1 && RecordOf(p)?.townId == town.ID : World.lw_preachers == null,
                     $"wrong preacher count after purchase, converted={converted}, legacy={legacy}");
@@ -633,6 +645,7 @@ internal static class FaithSpreadChecks
             captive.ideo.SetIdeo(Ours);
             Check(Hostages.CountingFor(f) == record, "the fixture's hostage does not count for their people");
             Hostages.AcceptPeace(captive, record.capturedTick);
+            HomewardChecks.Walk(captive);
             Check(!f.HostileTo(Faction.OfPlayer) && Prisoners.RecordOf(captive) == null, "no peace for the hostage");
             Check(RecordOf(captive)?.townId == town.ID, "a prisoner handed back for peace does not count");
         }

@@ -160,6 +160,7 @@ namespace LivingWorld.Testing
                 if (below < CaravanPackingAdvice.PaysWellFactor && advice.Rows.Any(r => r.Contains(belowBar.good.label, StringComparison.OrdinalIgnoreCase)))
                     problems.Add($"{pass}: a good below the bar ('{belowBar.good.label}', factor {below:F2}) was listed anyway");
             }
+            PlagueGate(pass);
             Refusals(pass);
             TitledTown(pass);
             if (!CaravanPackingAdvice.TryGetCached(liveDialog, out _)) problems.Add($"{pass}: TryGetCached missed the cache AdviceFor just built");
@@ -167,6 +168,29 @@ namespace LivingWorld.Testing
             CaravanPackingAdvice.Advice none = CaravanPackingAdvice.BuildAdvice(LivingWorldComponent.Instance, null, new List<Thing>(), GenTicks.TicksAbs);
             if (none.Rows.Count != 0) problems.Add($"{pass}: a null-town build still produced advice rows");
             if (pass == "first") firstPassDone = true; else reloadPassDone = true;
+        }
+
+        private static void PlagueGate(string pass)
+        {
+            ThingDef cloth = ThingDefOf.Cloth;
+            foreach (Settlement town in Find.WorldObjects.Settlements)
+            {
+                if (town.GetComponent<CompSettlementLife>() is not { } life || TradePlanner.TownCandidateFault(life, out var trader) != null
+                    || !TradePlanner.WillBuy(trader, cloth) || life.DailyConsumption(Commodities.Of(cloth)) <= 0f || Sickness.Shut(life)) continue;
+                var saved = (life.sickKind, life.sickSince);
+                try
+                {
+                    life.sickKind = SickKind.Plague;
+                    life.sickSince = SimClock.Now - 3 * GenDate.TicksPerDay;
+                    NoAdvice(pass, "cloth at shut gates", town, life, cloth);
+                    life.sickKind = SickKind.None;
+                    if (AdviceWhenScarce(pass, "cloth after recovery", town, life, cloth, out _).Rows.Count != 1)
+                        problems.Add($"{pass}: no cloth advice after recovery");
+                }
+                finally { (life.sickKind, life.sickSince) = saved; }
+                return;
+            }
+            problems.Add($"{pass}: no cloth buyer for the plague case");
         }
 
         /// <summary>No advice where the planner would not trade: a good the town's trader refuses, and any good at a hostile town.</summary>

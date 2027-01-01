@@ -88,6 +88,9 @@ namespace LivingWorld
             private static void Postfix() => Draw();
         }
 
+        /// <summary>Where the town's own icon is now. Towns have a switch of their own for it, apart from the one of the groups.</summary>
+        private static Rect TownIcon(Settlement town) => ScreenRect(town, ExpandableWorldObjectsUtility.TransitionPct(town), GenWorldUI.CurUITileSize());
+
         // A barred gate on the town icon, independent of the player's style for moving groups.
         private static void DrawClosedGates(PlanetLayer layer)
         {
@@ -96,11 +99,12 @@ namespace LivingWorld
                 var town = s.Settlement;
                 if (!Sickness.Shut(s) || !s.Active || !Invitations.TryTile(town.Tile, out var on) || on != layer
                     || town.HiddenBehindTerrainNow()) continue;
-                Rect icon = ScreenRect(town, ExpandableWorldObjectsUtility.RawTransitionPct, GenWorldUI.CurUITileSize());
+                Rect icon = TownIcon(town);
                 if (!TrySnap(new Rect(icon.xMax - 13f, icon.yMin - 3f, 16f, 16f), out Rect badge)) continue;
                 Widgets.DrawBoxSolid(badge, Color.black);
                 Widgets.DrawBoxSolid(badge.ContractedBy(1f), new Color(0.78f, 0.19f, 0.08f));
                 Widgets.DrawBoxSolid(new Rect(badge.x + 3f, badge.y + 6f, 10f, 4f), Color.white);
+                TooltipHandler.TipRegion(badge, new TipSignal(() => Signposts.Gates(s) ?? "", 0x4c571512 ^ town.ID));
             }
         }
 
@@ -115,7 +119,7 @@ namespace LivingWorld
             {
                 Settlement town = life.Settlement;
                 if (!Invitations.TryTile(town.Tile, out var on) || on != layer || town.HiddenBehindTerrainNow()) continue;
-                Rect icon = ScreenRect(town, ExpandableWorldObjectsUtility.RawTransitionPct, GenWorldUI.CurUITileSize());
+                Rect icon = TownIcon(town);
                 if (!TrySnap(new Rect(icon.center.x - 12f, icon.yMin - 22f, 24f, 24f), out Rect mark)) continue;
                 GUI.DrawTexture(mark, LWIcons.TownThreat);
                 TooltipHandler.TipRegion(mark, new TipSignal(() => ThreatNews.Line(r, life, Find.TickManager.TicksGame), 0x4c570bbd ^ r.id));

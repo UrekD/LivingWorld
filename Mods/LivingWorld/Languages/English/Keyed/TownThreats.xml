@@ -61,17 +61,21 @@
   <LW_Siege_HelpMap>Your people are fighting in {TOWN}. Bring them out before you attack this camp.</LW_Siege_HelpMap>
   <!-- The button of a caravan at the town, and why it cannot be used. -->
   <LW_Help_Gizmo>Join the defence of {TOWN}</LW_Help_Gizmo>
-  <LW_Help_GizmoDesc>Lead this caravan into {TOWN} and fight beside its people. The fight goes on where it stands now, on the town's own map, and your people come in on the far side of the attackers. {TOWN} stays a friend. Only what you do to its people there can change that, and stray shots close to an attacker are forgiven up to a point.
+  <LW_Help_GizmoDesc>Lead this caravan into {TOWN} and fight beside its people. The fight goes on where it stands now, on the town's own map. Where your people come in depends on the road: often close to the fight, sometimes at the side of the town or on its far side. {TOWN} stays a friend. Only what you do to its people there can change that, and stray shots close to an attacker are forgiven up to a point.
 
 If the town holds and your people did at least {SHARE} of the damage to the attackers, it will thank you. If you leave earlier, it fights on alone. You can go in once in each attack.</LW_Help_GizmoDesc>
+  <!-- The first message on the map: where the caravan came in. -->
+  <LW_Help_Enter_Near>You come in close to the fight.</LW_Help_Enter_Near>
+  <LW_Help_Enter_Side>You come in at the side of {TOWN}.</LW_Help_Enter_Side>
+  <LW_Help_Enter_Far>You come in on the far side of {TOWN}, away from the fight.</LW_Help_Enter_Far>
   <LW_Help_Gizmo_Open>Join your people in {TOWN}</LW_Help_Gizmo_Open>
   <LW_Help_GizmoDesc_Open>Lead this caravan to your people in {TOWN}, to fight beside them or to bring home whoever cannot walk.</LW_Help_GizmoDesc_Open>
   <LW_Help_NoOneFit>No one in the caravan can lead it in.</LW_Help_NoOneFit>
   <LW_Help_No>Your people cannot join the fight at {TOWN}.</LW_Help_No>
   <LW_Help_No_Visited>Your people have already fought for {TOWN} in this attack.</LW_Help_No_Visited>
   <LW_Help_No_Slot>Your people are still in {OTHER}. Only one town can be helped at a time.</LW_Help_No_Slot>
-  <LW_Help_No_Hostile>{DEFENDER} are your enemies. {TOWN} does not let you in.</LW_Help_No_Hostile>
-  <LW_Help_No_NoGoodwill>{DEFENDER} trust no strangers inside their walls.</LW_Help_No_NoGoodwill>
+  <LW_Help_No_Hostile>{DEFENDER} is your enemy. {TOWN} does not let you in.</LW_Help_No_Hostile>
+  <LW_Help_No_NoGoodwill>{DEFENDER} trusts no strangers inside its walls.</LW_Help_No_NoGoodwill>
   <LW_Help_No_Map>Something else is going on at {TOWN} right now.</LW_Help_No_Map>
   <LW_Help_No_Cooldown>Your people left {TOWN} only a short while ago. They cannot go back in yet.</LW_Help_No_Cooldown>
   <LW_Help_No_Siege>A war band besieges {TOWN}. Nobody gets in.</LW_Help_No_Siege>
@@ -87,7 +91,7 @@ If the town holds and your people did at least {SHARE} of the damage to the atta
   <!-- After they left, and did too little of the damage for thanks. {LOSSES} as above. -->
   <LW_Help_Fallen_Won>The soldiers of {TOWN} fell, but your people finished the {ATTACKERS}. The town lost {LOSSES}.</LW_Help_Fallen_Won>
   <LW_Help_NoThanks>Your people helped to save {TOWN} from the {ATTACKERS}, but it belongs to {DEFENDER} now. Nobody thanks you for it.</LW_Help_NoThanks>
-  <LW_Help_NoThanks_Hostile>Your people helped to save {TOWN} from the {ATTACKERS}, but {DEFENDER} are your enemies now. Nobody thanks you for it.</LW_Help_NoThanks_Hostile>
+  <LW_Help_NoThanks_Hostile>Your people helped to save {TOWN} from the {ATTACKERS}, but {DEFENDER} is your enemy now. Nobody thanks you for it.</LW_Help_NoThanks_Hostile>
   <!-- The letter of thanks: the text, LW_Threat_Won or LW_Threat_Won_Cost, and one of the last three. {GOODWILL} is like "+12". The _Fallen text is for whoever stayed when the town's soldiers were dead (with them or after them, the attackers were beaten too); LW_Help_Thanks_Cost comes after it. -->
   <LW_Help_Thanks_Label>{TOWN} is saved</LW_Help_Thanks_Label>
   <LW_Help_Thanks_Text>Your people fought beside {TOWN} against the {ATTACKERS} and did {SHARE} of the damage to them. The town thanks you.</LW_Help_Thanks_Text>
@@ -95,7 +99,7 @@ If the town holds and your people did at least {SHARE} of the damage to the atta
   <LW_Help_Thanks_Cost>The fight cost the town {LOSSES}.</LW_Help_Thanks_Cost>
   <LW_Help_Thanks_Goodwill>Goodwill with {DEFENDER}: {GOODWILL}. Your name is better known in the town.</LW_Help_Thanks_Goodwill>
   <LW_Help_Thanks_Full>Your goodwill with {DEFENDER} cannot rise any further. Your name is better known in the town.</LW_Help_Thanks_Full>
-  <LW_Help_Thanks_Enough>{DEFENDER} have already thanked you {COUNT} times for such help in the last {DAYS} days, so goodwill does not change.</LW_Help_Thanks_Enough>
+  <LW_Help_Thanks_Enough>{DEFENDER} has already thanked you {COUNT} times for such help in the last {DAYS} days, so goodwill does not change.</LW_Help_Thanks_Enough>
   <!-- The colony's animals (and mechs) that were left on the town's map when it closed. {ANIMALS} is one of the two counts or both, {ETA} like "9 hours", {WHO} one of the three names below; it can begin a sentence. -->
   <LW_HelpAnimals_Who>your animals</LW_HelpAnimals_Who>
   <LW_HelpAnimals_WhoMechs>your mechs</LW_HelpAnimals_WhoMechs>

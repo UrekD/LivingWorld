@@ -59,7 +59,7 @@ internal static class TownPageChecks
         var life = (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays);
         try
         {
-            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, NamesLead, OpenTwice, Export, CrowdedPane })
+            foreach (Action fixture in new Action[] { HardPast, LongPast, Siege, Raids, Swings, Ruin, RuinStory, RuinCull, YouRazed, OnlyLegends, Rebuilt, Quiet, OnlyYou, PeopleAndColony, JoinedAndDied, ParentOnTheRoad, Links, NamesLead, OpenTwice, StaysFresh, TabForgets, Export, CrowdedPane })
             {
                 (comp.chronicle, comp.legends, comp.figures, comp.roots) = (new ChronicleLog(), new List<LegendRecord>(), new List<Figure>(), new List<PawnRoot>());
                 (town.originalFactionId, town.occupiedSinceTicks, town.sackedTicks, town.sackSeverity, town.famineDays) = (-1, -1, FactionState.Never, 0f, 0);
@@ -553,6 +553,34 @@ internal static class TownPageChecks
         try { Expect(!Dialog_TownStory.Open(town.Settlement.Tile), "the page opens in a save prepared for removal"); }
         finally { comp.preparedForRemoval = false; }
         CloseStories();
+    }
+
+    /// <summary>The page does not stop the game: what happens to the town while it is open is told at the next draw.</summary>
+    private static void StaysFresh()
+    {
+        Tell("LW_SettlementFounded", 30f, "FOUNDED.", owner);
+        CloseStories();
+        Dialog_TownStory.Open(town.Settlement.Tile);
+        Dialog_TownStory page = Find.WindowStack.Windows.OfType<Dialog_TownStory>().Single();
+        Paint(page, 660f);
+        Tell("LW_SettlementPlundered", 0f, "SACKED JUST NOW.", foe, owner);
+        Paint(page, 660f);
+        Expect(page.Rendered().Any(l => l.Contains("SACKED JUST NOW")), "an open page does not tell what happened since it was opened");
+        CloseStories();
+    }
+
+    /// <summary>The town tab lives as long as the program: when the game gives up its maps, the tab gives up the world it drew.</summary>
+    private static void TabForgets()
+    {
+        var tab = new WITab_SettlementLife();
+        HarmonyLib.AccessTools.Method(typeof(WITab_SettlementLife), "HistoryRowsFor").Invoke(tab, new object[] { town, null });
+        var fields = HarmonyLib.Traverse.Create(tab);
+        fields.Field("roadHistState").SetValue(new RoadState());
+        fields.Field("roadHistRows").SetValue(new List<RoadDay>());
+        Expect(fields.Field("histTown").GetValue() == town && fields.Field("histLog").GetValue() == comp.chronicle, "the tab did not read the town's history");
+        tab.Notify_ClearingAllMapsMemory();
+        foreach (string field in new[] { "histTown", "histLog", "roadHistState", "roadHistRows" })
+            Expect(fields.Field(field).GetValue() == null, $"the town tab keeps {field} of a world that is gone");
     }
 
     private static void Paint(Dialog_TownStory page, float height)

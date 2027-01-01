@@ -295,6 +295,7 @@ namespace LivingWorld.Testing
                     d => d.ExecuteInstead = () => fixture.Town.GiveSoldThingToTrader(d.Sale, d.Sale.stackCount, fixture.Carrier));
             }
             CheckMarketLine(life, fixture);
+            CheckDealEffects(life, fixture);
         }
 
         private static bool HasReceipt(Thing item) => TradeMemoryDeal.CurrentAttempt?.Receipts.Any(r => r.Stack == item && r.StillHeld()) == true;

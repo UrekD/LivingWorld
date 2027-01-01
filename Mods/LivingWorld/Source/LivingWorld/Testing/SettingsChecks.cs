@@ -11,6 +11,7 @@ using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.Grammar;
 
 namespace LivingWorld.Testing;
 
@@ -77,6 +78,7 @@ internal static class SettingsChecks
             Case("settings-camp-lifecycle", () => WithWorld(Lifecycle));
             Case("settings-search", Search);
             Case("settings-inactive", Inactive);
+            Case("claims", Claims);
             Case("settings-integration", Integration);
             Case("settings-search-alloc", SearchAlloc);
             Case("follow-census", FollowCensus);
@@ -88,7 +90,7 @@ internal static class SettingsChecks
         AutoTest.Checks.Add(() =>
         {
             Case("report-days", () => problems.AddRange(ReportChecks.AfterDays()));
-            foreach (string name in new[] { "report-file", "report-days", "frontier-settings", "frontier-old-save", "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "settings-integration", "settings-search-alloc", "follow-census" })
+            foreach (string name in new[] { "report-file", "report-days", "frontier-settings", "frontier-old-save", "history-years", "history-before-landing", "settings-config", "settings-camp-rate", "settings-camp-caps", "settings-camp-lifecycle", "settings-search", "settings-inactive", "claims", "settings-integration", "settings-search-alloc", "follow-census" })
                 Expect(completed.Contains(name), "missing " + name);
             if (cost) Expect(completed.Contains("settings-camp-caps-cost"), "missing settings-camp-caps-cost");
             return Results();
@@ -186,8 +188,17 @@ internal static class SettingsChecks
             LivingWorldMod.Stored.digestDays = 5;
             Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 5" }), "the formatted digest label is missed");
             Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every 6" }), "a stale digest value still matches");
+            LivingWorldMod.Stored.digestDays = 1;
+            Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_DigestDays", "digest every day" }), "a daily digest is not called one");
         }
         finally { LivingWorldMod.Stored.digestDays = savedDigest; }
+        int savedYears = LivingWorldMod.Stored.historyYears;
+        try
+        {
+            LivingWorldMod.Stored.historyYears = 1;
+            Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_HistoryYears", "1 years" }), "one year of history is called '1 years'");
+        }
+        finally { LivingWorldMod.Stored.historyYears = savedYears; }
         float savedOften = LivingWorldMod.Stored.townThreatFrequency;
         try
         {
@@ -198,6 +209,25 @@ internal static class SettingsChecks
             Expect(!(bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_TownThreatsFrequency", shown }), "a stale frequency of the attacks still matches");
         }
         finally { LivingWorldMod.Stored.townThreatFrequency = savedOften; }
+        // The rows the window draws only at times: found while they are there, not counted while they are not.
+        LivingWorldSettings stored = LivingWorldMod.Stored;
+        var savedRows = (stored.historyBeforeLanding, stored.historyTimeLapse, stored.legendDX, stored.legendDY, stored.legendW, stored.legendH, stored.boxDX, stored.boxDY);
+        bool Found(string key, string query) => (bool)SearchMatches.Invoke(null, new object[] { key, query });
+        try
+        {
+            string lapse = "LW_Settings_HistoryTimeLapse".Translate().Resolve(), years = "LW_Settings_HistoryTimeLapseYears".Translate().Resolve(), reset = "LW_Settings_LegendReset".Translate().Resolve();
+            (stored.historyBeforeLanding, stored.historyTimeLapse) = (true, HistoryTimeLapseMode.Light);
+            Expect(Found("LW_Settings_HistoryTimeLapse", lapse) && Found("LW_Settings_HistoryTimeLapseYears", years), "the time-lapse rows are missed by their own labels");
+            stored.historyTimeLapse = HistoryTimeLapseMode.Off;
+            Expect(Found("LW_Settings_HistoryTimeLapse", lapse) && (int)SearchMatchCount.Invoke(null, new object[] { years }) == 0, "the years row counts as found while the time-lapse is off");
+            stored.historyBeforeLanding = false;
+            Expect((int)SearchMatchCount.Invoke(null, new object[] { lapse }) == 0, "the time-lapse row counts as found while it is hidden");
+            (stored.legendDX, stored.legendDY, stored.legendW, stored.legendH, stored.boxDX, stored.boxDY) = (0f, 0f, 0, 0, 0f, 0f);
+            Expect((int)SearchMatchCount.Invoke(null, new object[] { reset }) == 0, "the legend's reset counts as found while no legend was moved");
+            stored.legendDX = 5f;
+            Expect(Found("LW_Settings_LegendReset", reset), "the legend's reset is missed while a legend is moved");
+        }
+        finally { (stored.historyBeforeLanding, stored.historyTimeLapse, stored.legendDX, stored.legendDY, stored.legendW, stored.legendH, stored.boxDX, stored.boxDY) = savedRows; }
         Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_BanditCampFrequency", "bandit camp frequency" }), "the bandit-camp label is missed");
         if (Current.ProgramState == ProgramState.Playing && LivingWorldComponent.Instance != null)
             Expect((bool)SearchMatches.Invoke(null, new object[] { "LW_Settings_MaxParties", "(now" }), "the live party-cap label is missed");
@@ -316,6 +346,28 @@ internal static class SettingsChecks
     }
 
     // The note reuses the cached conflict lines; presence alone proves no conflict, no new warning is added.
+    /// <summary>Texts that said more than the code does: what each of them must not claim.</summary>
+    private static void Claims()
+    {
+        void Never(string what, string text, params string[] claims)
+        {
+            foreach (string claim in claims)
+                Expect(!text.Contains(claim, StringComparison.OrdinalIgnoreCase), $"{what} says '{claim}': {text}");
+        }
+        Never("the letter policy", "LW_LetterPolicy_All".Translate().Resolve(), "every");
+        Never("famine", LWChronicleDefOf.LW_Famine.text, "price");
+        Never("blight", LWChronicleDefOf.LW_Blight.text, "dear");
+        Never("arms to both sides", LWChronicleDefOf.LW_ColonyArmedBothSides.text + "LW_Deed_ArmedBothSides".Translate("A", "B").Resolve() + "LW_Grudge_ArmedEnemy".Translate("A").Resolve(), "sold");
+        foreach (string key in new[] { "LW_SiegeBroken_Text", "LW_Siege_BrokenNoCredit", "LW_Siege_BrokenQuiet" }) Never(key, key.Translate().Resolve(), "home"); // perhaps nobody is left to go
+        foreach (string key in new[] { "LW_SiegeAttack_Text", "LW_Camp_GizmoDesc", "LW_Camp_AttackText" }) Never(key, key.Translate().Resolve(), "of them standing"); // the line is strength, not heads
+        foreach (ChronicleEventDef def in new[] { LWChronicleDefOf.LW_ColonyBrokeSiege, DefDatabase<ChronicleEventDef>.GetNamed("LW_ColonySavedTown") }) Never(def.defName, def.text, "{DEFENDER} remember ");
+        Never("couriers", "LW_Courier_Approaching".Translate().Resolve(), " are ");
+        Never("packing advice", "LW_CaravanPacking_Label".Translate().Resolve(), "(s)");
+        // One topic stands for famine and plague.
+        string talk = string.Join("\n", ((RulePack)HarmonyLib.AccessTools.Field(typeof(InteractionDef), "logRulesInitiator").GetValue(DefDatabase<InteractionDef>.GetNamed("LW_TalkFamine"))).Rules.Select(x => x.ToString()));
+        Never("talk of hardship", talk, "hungry", "starving", "plague");
+    }
+
     private static void Integration()
     {
         if (!SearchApi()) return;

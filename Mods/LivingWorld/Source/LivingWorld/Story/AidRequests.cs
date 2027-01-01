@@ -117,7 +117,7 @@ namespace LivingWorld
                 Faction f = s.Settlement.Faction;
                 if (f.HostileTo(Faction.OfPlayer) || f.def.permanentEnemy || f.PlayerGoodwill < -10) continue;
                 float d = Find.WorldGrid.ApproxDistanceInTiles(home.Tile, s.Settlement.Tile);
-                if (d > range) continue;
+                if (d > range || Sides.ShutTo(f)) continue;
                 foreach (CommodityDef c in Commodities.All)
                 {
                     if (c.defName == "LW_Animals") continue; // Pawn sales never enter the market's item receipts.
@@ -194,6 +194,10 @@ namespace LivingWorld
         public static HistoryEventDef LW_TookEnemyTown;
         public static HistoryEventDef LW_HiredOurBand;
         public static HistoryEventDef LW_ArmedOurEnemy;
+        /// <summary>Choose a side (Story/Sides.cs): the goodwill history's reasons.</summary>
+        public static HistoryEventDef LW_TookOurSide;
+        public static HistoryEventDef LW_TookEnemySide;
+        public static HistoryEventDef LW_LeftOurSide;
         public static HistoryEventDef LW_HookedOurTown;
         public static HistoryEventDef LW_InfectedMeals;
         public static HistoryEventDef LW_BrokeOurSiege;

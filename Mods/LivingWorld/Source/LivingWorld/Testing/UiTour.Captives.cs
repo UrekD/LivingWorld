@@ -30,6 +30,7 @@ public static partial class UiTour
         });
         Recent("colonist-home", ColonistHomePage);
         Recent("people-former", FormerPage);
+        Recent("people-captives", CaptivesPage);
     }
 
     private static (Settlement town, TakenRecord record) CaptivePage(TourPage p, TakenTold told = TakenTold.Nothing)
@@ -127,6 +128,27 @@ public static partial class UiTour
                 status = FigureStatus.Active, homeId = town.ID, homeName = town.Label, factionId = town.Faction.loadID };
             comp.figures.Add(former);
             p.Need(name, "LW_FigureRole_FormerColonist".Translate(town.Label).Resolve().CapitalizeFirst() + $" ({town.Faction.Name})");
+        }
+        ChronicleShot<Page_People>(p);
+    }
+
+    /// <summary>The colony's former prisoners: how they left, when, and how they were treated.</summary>
+    private static void CaptivesPage(TourPage p)
+    {
+        var comp = LivingWorldComponent.Instance;
+        var saved = comp.figures;
+        p.Undo(() => { comp.figures = saved; Figures.ResetCache(); });
+        comp.figures = new List<Figure>();
+        Figures.ResetCache();
+        var town = comp.activeSettlements.Where(s => s.Active && !s.Settlement.Faction.IsPlayer)
+            .Select(s => s.Settlement).OrderBy(t => t.Label.Length + t.Faction.Name.Length).First();
+        foreach (var (name, role, silver, treated) in new[] { ("Jo Park", FigureRole.Ransomed, 110f, Treatment.Well),
+                     ("Kit Reed", FigureRole.Returned, 0f, Treatment.Unknown), ("Sam Hale", FigureRole.Escaped, 0f, Treatment.Badly) })
+        {
+            var held = new Figure { id = 11191 + comp.figures.Count, name = name, role = role, status = FigureStatus.Active, homeId = town.ID, homeName = town.Label,
+                factionId = town.Faction.loadID, sinceTicks = SimClock.Now, visits = 1, tradedSilver = silver, treated = treated };
+            comp.figures.Add(held);
+            p.Need(name, ("LW_FigureRole_" + role).Translate(town.Label).Resolve().CapitalizeFirst() + $" ({town.Faction.Name})", Figures.HeldLine(held));
         }
         ChronicleShot<Page_People>(p);
     }

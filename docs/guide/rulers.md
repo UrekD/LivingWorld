@@ -1,157 +1,91 @@
-# Rulers, Factions and Free Towns
-
-Use the Factions page to see who rules each people, what they want and where you stand with them.
+# Rulers, factions and free towns
 
 ## The Factions page
 
-Open the Chronicle and choose the Factions page. Every living faction has a card, strongest first:
+Open **Chronicle → Factions**. Living factions appear strongest first. Check each card for temperament, ruler, aims, land, population, strength, treasury and faiths. Hover over neighbours to see how much border they share.
 
-- its name and colour, and under it what the faction is known for and its temperament;
-- its ruler: title, name, house, traits and what the ruler wants (see below);
-- its towns, people, strength and treasury;
-- whose lands touch its (hover the line for how much border each share is);
-- with Ideology on, the faiths of its towns (see Faiths below);
-- at the right, how it stands with you: ally, neutral or hostile, your standing with it, whether it is war-weary, any grudge it holds against you and why, and whether an envoy of yours is with it right now;
-- a Diplomacy button, when there is anything to discuss;
-- a **Profile** button — what the world has on record of the faction: where it came from, its rulers, its wars and
-  what it holds now. The diplomacy dialog carries the same button, and clicking a faction's name on a war's rows opens
-  it too. In the card window, selected lines link what they name: the named part carries the link colour, and clicking
-  the line opens it — a living faction on the Factions page, a town's story, a war on the Wars page while it is
-  still listed. Faction and war links work while the Chronicle is open; hover the line to see what the click opens;
-- a **Call on radio** button, when a powered comms console and a colonist able to work it are available: pick the
-  colonist and call the faction from the Chronicle.
+Before sending an [envoy](wars.md#sending-an-envoy), check goodwill, war weariness, active envoys and grudges against you. Below the card look for a split, the last goal and succession, and recent news.
 
-Below the card: a line if the faction split off from another (see Splits below), the last recorded ruler goal and succession, and the latest news about it. A faction that has fallen loses its card; its story stays in the Chronicle and the Legends page.
+- **Profile** shows origins, rulers, the main enemy, known people, holdings and wars still active or ended within three years. Dates and missing records matter. You can also open a profile from **Diplomacy** or a faction name on **Wars**.
+- Hover over a highlighted line for its destination. Click for a town's story or, while the Chronicle is open, a living faction or listed war.
+- **Call on radio** lets you send a capable colonist to a powered comms console at your current surface home. In the faction greeting, open **Regional desk**. **Towns** lists nearby surface towns with follow pins. **Recent dealings** shows goodwill changes the game recorded. You can also check news and make offers there.
 
-**Tips.** The cards are a map of who hates whom: read the hostile lines before picking a fight, because a faction at war with someone will not always help you against them. The news line tells you what a faction has been through lately — a war, a split, a dearth — which is often more useful than its strength number.
+<a name="where-to-read-more"></a>
+
+A fallen faction loses its card. [Legends](history.md#the-worlds-legend) keeps its history.
 
 ## Rulers
 
-A ruler's line can give their title, name, house, traits and goal. Look for the generation after the house
-name, as in "of House Adeling (3rd of the line)". A ruler with only one name may have no house listed.
+Look for the ruler's title, name, house and generation. A ruler with one name may lack a house name. Traits shape war decisions and replies to envoys. Goals steer conquest, revenge, wealth and settlement. The Chronicle records a new goal and whether the ruler fulfils or abandons it. Scouts warn you of vows against you.
 
-- **Temperament.** A ruler's traits shape how readily they go to war and how they answer envoys.
-- **Goals.** Rulers may want land, revenge, wealth or new towns. The Chronicle records when they
-  choose, achieve or abandon a goal.
-- **Death and succession.** When a ruler dies, their heir may succeed them. Sometimes a rival house
-  seizes the throne. This can split the faction.
-- **Visits.** A ruler may offer a trade pact, ask for a joint march or seek leave to settle near you.
-  Accepting can earn goodwill. Declining or leaving the proposal unanswered costs six goodwill.
-  Gifts are different. There is nothing to decline and a gift left unanswered still comes if the
-  ruler can pay. Colonists whose home towns are affected remember your choice.
-- **Vows.** The scouts tell you if the ruler has sworn revenge on your colony. With *Danger from the world*
-  at *standard*, the vow makes the raiders hold out longer.
+Rulers can die in the fall of their capital. Their yearly risk of dying of age starts at 45 and rises. Prehistory protects rulers tied to quests or your colonists. An heir can take over. A rival house may seize power or the faction may split.
+
+At +60 goodwill or higher, an eligible ruler has a 30% chance to join a visit. They may offer a 60-day trade pact, a joint march or, with expansion on, a new town nearby. Acceptance can earn goodwill. Refusal or silence costs six. Colonists remember choices that affect home. A gift needs no answer and still arrives if the ruler can pay.
 
 ### Ruling houses and guest heirs
 
-Open **People → Rulers and heirs** to see a ruler's home and any named heir, even one you have
-never met. With *Notable people* on, a ruler who bears the house name and holds its seat can have a
-named heir. Some rulers have no suitable heir. Select the seat to see who stands to inherit.
+**Chronicle → People → Rulers and heirs** shows the ruling seat and named heirs even before you meet. With *Notable people*, a ruler who bears the house name and holds its seat can have an heir. Some lack a suitable candidate. Select the seat to check.
 
-With the same setting on, a colonist who knows the ruler can be a friend of the house. With Royalty,
-a title from the faction swears its holder to the ruling house. Neither tie costs you anything and
-permits work as before. Inspect the colonist or read the story of the seat to see these ties.
+A colonist who knows the ruler can be a friend of the house. With Royalty, a title from the faction binds its holder to that house. Inspect the colonist or read the seat's story. These ties cost nothing and leave permits intact.
 
-**Hosting an heir** also needs *Parties on the world map*. From day 30, at most once a year, a house
-with at least 40 goodwill may ask you to host its adult heir. The heir must be free to come and the
-seat must be open and reachable within 40 tiles of your settlement.
+### Hosting an heir
 
-- You have three days to answer. Ignoring the letter costs nothing.
-- The heir lives and works as a colonist for 15 days. Riders come to take them home and may leave silver.
-  Select the heir to send them home early at no cost. They take what they carry and you get no gift.
-  An heir who walks off your map goes home too.
-- The house can call them home early to rule. If the house loses its seat for good, the heir can stay.
-  If they go home and later rule, you hear about it. Their line says "was raised with you".
-- Selling them, deliberately killing them, harvesting an organ that costs them their life or letting them starve
-  in captivity can cost 50 goodwill and start a grudge. Other deaths carry no blame.
+From day 30, at most once a year, a house with at least +40 goodwill can ask you to host its adult heir. You need *Notable people* and *Parties on the world map*. The heir must be free and the seat open and reachable within 40 tiles.
 
-## Splits: rebellions, successions and restored peoples
+- Answer within three days. Ignoring the invitation costs nothing.
+- The heir lives and works as a colonist for 15 days. Riders fetch them and may leave silver. Select the heir to send them back early without penalty. They take what they carry and leave no gift. An heir who walks off your map goes home too.
+- The house may recall an heir to rule. If the house loses its seat for good, the heir can stay. You'll hear if a former guest takes power. Look for “was raised with you”.
+- Selling an heir, killing them deliberately, killing them through organ harvesting or starving them in captivity can cost 50 goodwill and start a grudge. Other deaths carry no blame.
 
-With *Conquest and razing* on, a people can split in several ways.
+## Splits, rebellions, successions and restored peoples
 
-- **Rebellion.** A town with at least 60% unrest can break away from a faction with five or more towns.
-  The rebels go to war with their former rulers.
-- **Contested succession.** When a throne changes hands badly — a rival house seizes it — a faction large enough may break in two. The war is recorded as "a contested succession" or as one house's claim against the usurping house.
-- **Restoration.** An occupied town whose founders have fallen may rise and restore their people.
-- **The old ways.** When a faction with at least five towns learns a new age, a town away from the
-  capital may break away to keep the old ways.
+With *Conquest and razing*, watch the **Town** tab for unrest.
 
-A faction born from a split keeps a memory of its origin: its card carries a **How they expand** line — homebound, expansionist or migrants — and hovering it explains how the new faction will expand: homebound factions favour land near their birthplace, expansionist ones reach farther and try more often, migrants settle far from home. Splits also get their own colour on the map, chosen to stand out from their parents.
+- At 60% unrest a town can rebel against a faction with at least five towns. Rebels go to war with their former rulers.
+- If a rival house takes the throne, the deposed house may lead part of a large faction away. Look for a contested succession or a house claim.
+- An occupied town can restore a fallen faction. If the founders still live and oppose their occupiers, you can [back a rising](wars.md#back-a-rising).
+- When a faction with at least five towns reaches a new age, a town away from the capital may split to keep the old ways.
 
-Check unrest on the **Town** tab. If its founders still live and are enemies of the
-occupiers, you may be able to [back a rising](wars.md#joining-a-side) to give it back to them.
+New factions get contrasting colours. Hover over **How it expands** for settlement preferences. *Homebound* favours nearby land. *Expansionist* reaches farther and tries more often. *Migrants* push away from their birthplace or, if unknown, the sending town. Look for the earliest recorded new settlement. Older breakaways may gain a preference from surviving records and a new colour if too similar to a known former ruler.
+
+### Growth and collapse
+
+Under [Factions learn new ages](../FAQ.md#is-there-a-toggle-to-stop-factions-from-advancing-technologically), prosperous towns and advanced trading partners help factions progress. Chronic poverty erodes learning. Losing much land quickly or a capital during famine can bring collapse and slower learning for a generation. Overexpansion feeds unrest. Dominance can cost goodwill.
+
+Prehistory protects permanent enemies and a minimum number of survivors. Faction types can have their own minimums. After losses, newcomers may settle empty land, particularly when tribes or advanced factions disappear.
 
 ## Faiths
 
-With Ideology (and not classic mode), and the mod setting *Faiths spread between towns* on, every town carries a mix of faiths. You see it:
+With Ideology outside classic mode, turn on *Faiths spread between towns*. Read shares on the **Town** tab, summaries on faction cards and the dominant faith on the world overlay.
 
-- on each Town tab, as a line of faiths with shares;
-- on each faction's card, as a line summarising the faiths of its towns;
-- in the faiths world overlay, which colours each town's land by its prevailing faith.
-
-What moves the mix:
-
-- **The faction's main ideoligion pulls.** Towns drift toward the faction's main ideoligion over time.
-- **Neighbours and trade** carry faiths between towns; **conquest** leaves the conquerors' faith behind in what they take.
-- **Mismatch breeds unrest.** A town whose people mostly follow a faith other than the faction's main ideoligion or their ruler's is restless — visible as unrest on the Town tab, and a source of the rebellions above.
-- **Faith shapes diplomacy.** Two factions whose towns share a faith treat each other better; mismatched faiths sour relations. You see this in the relations between factions on the Factions page and in who wars on whom.
+Towns drift toward their faction's main ideoligion. Trade, neighbours and conquerors bring other faiths. A majority at odds with the ruler or faction can increase unrest. Shared faiths improve relations between other factions. Differences can sour them.
 
 ### Your ideoligion in their towns
 
-With *Your ideoligion spreads* on, people carry your colony's main ideoligion home. This works for:
+Enable *Your ideoligion spreads*. Converts carry your main ideoligion home when you release, ransom or hand back prisoners, free slaves, or send back converted visitors, guest heirs or patients. Colonists settling in town can spread it too, even after banishment. Escapees and people who already followed it before coming to you don't count.
 
-- a prisoner you converted and then released, ransomed or handed back;
-- a slave you set free;
-- a visitor, a guest heir or a patient from a town who was converted during their stay;
-- a colonist who goes to live in a town, also one you banish.
+Each person wins over about eight residents in 15 days. A known person counts double, an heir triple and a ruler fourfold. A town converts at most 1% a day. The rest takes longer. Each preacher counts once and keeps preaching the original faith if yours changes.
 
-Someone who breaks out does not count, nor does anyone who followed your ideoligion before they came to you.
+Check **Town** for shares and preachers. Messages mark 10% and first place. A faction keeps its own ideoligion. Visitors and raiders still follow faction faiths. Without new converts your following tends to shrink.
 
-Each of them wins over about 8 people of their town in 15 days: 13% of a village of 60, a little over 1% of a city of
-600. A known person counts double, an heir three times and a ruler four times. However many you send, a town turns by
-1% of its people a day at most, and the rest takes longer. The same person never counts twice.
-If your colony changes its ideoligion, those who went home with the old one go on preaching that one.
+Only rulers' responses change goodwill with you. Changes from one faction are capped at 12 per year.
 
-The Town tab shows the share of your ideoligion, who brought it and who still preaches it. A message
-tells you when a tenth of the town follows it, and another when it is the largest faith there.
+- A ruler of your faith welcomes each arrival (+2).
+- Another ruler can ban preaching at 15–30%, sooner for less tolerant faiths. Tolerant faiths never ban it. A ban costs 4 goodwill and silences preachers for a year. Nobody is expelled. New converts wait until the ban ends or the town changes hands.
+- Taking a town ends the ban. No bans or penalties for preaching apply while you hold it. Normal rules resume the day after release or loss.
 
-Visitors and raiders from there still follow a faith of their faction.
+<a name="tributaries-holding-conquered-towns"></a>
 
-**Rulers answer.** Rulers of another faith may forbid yours once 15% to 30% of the town follows it. The less their own faith
-puts up with others, the sooner. A tolerant faith never does. A ban silences everyone who preaches there, costs 4
-goodwill and lasts a year. Nobody is sent back to you. Converts who come home during it start when it ends, or when the town changes hands. Rulers
-who share your ideoligion are glad of each person who brings it (2 goodwill). One faction's answers move goodwill by at
-most 12 in a year.
+## Tributaries and holding conquered towns
 
-Taking a town ends any ban on your faith. Its rulers cannot forbid it while you hold the town. If you lose or
-release it, the usual rule applies from the next day. You lose no goodwill for preaching while you held it.
+With *Hold conquered towns*, choose **Hold** after defeating a town. Once you leave its map, it becomes a free town with its own faction, allied if goodwill permits, otherwise neutral. You can't settle there yourself. Hold up to six. If Empire handles the victory, only Empire asks.
 
-The faction's main ideoligion keeps pulling, so your following shrinks when nobody new comes home. Only the towns change: a
-faction does not take up your ideoligion because of it.
+Check **Town** for time held, rate, income share, silver collected, next payment, unrest and memories of your protection or absence. **Free town record** lists payments, shortfalls, care and unrest. On surviving towns it can show how and when a past holding ended.
 
-A town won over does not change relations by itself. Shared faiths bring other factions closer to each other, not to you.
-Only the rulers' answers above move goodwill.
+- **Tribute** sets suspended, light, normal or heavy payments. With the economy running, payments accrue over 15 simulated days. Rate changes also need 15 simulated days between them. Heavy tribute increases unrest and cuts defence.
+- **Goods** requests one type of surplus in the next payment or lets the town keep all goods. Without surplus it sends silver alone. Payment travels by convoy or, failing that, drop pod. The Chronicle lists payments. Messages flag shortfalls.
+- **Send a gift** calms unrest. A road helps too. War and religious differences add pressure. A warning can precede revolt. The town may turn hostile or return to its founders.
+- **Defend the town.** Its founders may fight to reclaim it. Standing with the town makes its enemy yours and steadies it. Silence counts as standing aside and breeds resentment. When a band marches, another letter offers to hire defenders from your stores. Paying steadies the town.
+- **Release town** ends your claim permanently on good terms. The town keeps its people, ruler and faction.
 
-## Tributaries: holding conquered towns
-
-With *Hold conquered towns* on, winning an assault can give you a choice. Raze the town or hold it
-as a **free town**. Its people keep their homes and pay you tribute. They become allies if they can.
-You cannot settle there yourself. The letter tells you when you have reached the limit on held towns.
-If Empire handles the victory, only Empire asks what to do with the town.
-
-What you see and do:
-
-- **The Town tab** shows it as a free town under your colony: how long you have held it, the tribute rate and its share of the town's income, silver taken since the last payment, an estimate of the next payment, whether the people are restless, and whether your defence or your standing aside is still weighing on them.
-- **Tribute.** Choose suspended, light, normal or heavy. Heavier tribute raises unrest and
-  costs the town defenders. At normal world pace, payments and changes of rate are each 15 days apart.
-- **Goods.** You can ask for one kind of goods in the next payment, or let the town keep its goods and pay silver only. It sends only what its stores hold above what it keeps for itself; with none to spare it pays silver only.
-- **Restlessness and revolt.** Heavy tribute, war and a foreign faith can raise unrest. If the town
-  revolts, it can turn hostile or go back to its former rulers.
-- **Wars over the town.** When a free town you hold is at war, a letter asks whether you stand with it (its enemy becomes your enemy, and its people are steadier for it) or stand aside (it faces the enemy alone and resents you for it). No answer counts as standing aside. When a war band marches on a held town, another letter offers defenders paid from your colony's stores — paying steadies the town — or leaving them to face it alone.
-- **Release.** A held town can be released: it keeps its people, ruler and faction, but you no longer hold it. This cannot be undone.
-- **If you switch the setting off**, no new towns can be held. Tribute and changes in unrest from
-  tribute stop. You can still lose a town if its people fall or turn against you.
-
-## Where to read more
-
-The Chronicle records everything on this page as it happens: rebellions, successions, rulers' goals and deaths, free towns rising and falling. The Legends page keeps the long view — houses, deeds and the fates of factions — and the Town tabs carry the local detail: unrest, faiths, and the terms of any tribute.
+Turning off the setting stops new holdings, payments and tribute-driven unrest. You can still lose an existing town through defeat or hostility.

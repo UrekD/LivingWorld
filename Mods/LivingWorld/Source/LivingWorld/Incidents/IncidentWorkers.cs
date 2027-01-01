@@ -48,6 +48,7 @@ namespace LivingWorld
                 parms.faction = null;
             if (Bridge.BypassesDispatch(this, parms)) return RunVanilla(parms, asked, RaidRefusal.None);
             if (!LivingWorldMod.Settings.raidsAsWarBands) return RunVanilla(parms, asked, RaidRefusal.SettingOff);
+            if (SimpleWarrantsCompat.Hunting) return RunVanilla(parms, asked, RaidRefusal.Warrant);
             if (Bridge.TravelTarget(parms) == null) return RunVanilla(parms, asked, RaidRefusal.NoHomeMap);
             using (CeCompat.KeepPoints()) ResolveRaidPoints(parms); // CE's strength scales the raid once, when it arrives
             if (!TryResolveRaidFaction(parms)) return false;
@@ -68,6 +69,7 @@ namespace LivingWorld
             bool direct = !Bridge.BypassesDispatch(this, parms);
             int? previous = Hostages.DirectRescue;
             RaidRefusal running = UnmarchedRaids.Running;
+            int lettersBefore = Find.LetterStack?.LettersListForReading?.Count ?? 0;
             bool ran;
             try
             {
@@ -83,7 +85,12 @@ namespace LivingWorld
             }
             if (ran && direct) UnmarchedRaids.Report(this, parms, why);
             HookGuard.AfterRaid(parms.target as Map, lords);
-            if (ran && direct) Revenge.Notify_RaidFiredByVanilla(parms, asked);
+            if (ran && direct)
+            {
+                int cause = Revenge.Notify_RaidFiredByVanilla(parms, asked);
+                // The raid letter's Why?: the storyteller's, or the world's without a band. Another people than the one asked for does not come for its cause.
+                Why.NoteRaidLetters(lettersBefore, parms, parms.faction == asked ? cause : -1);
+            }
             return ran;
         }
 
@@ -174,13 +181,14 @@ namespace LivingWorld
     {
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
-            if (parms == null) return false;
+            if (parms == null || Sides.ShutTo(parms.faction)) return false; // vanilla asks FactionCanBeGroupSource only when it draws the faction itself
             if (!IncidentWorkers.Ready(def, typeof(IncidentWorker_TraderCaravanArrival_LW), this)
                 || Bridge.BypassesDispatch(this, parms) || Bridge.TravelTarget(parms) is not Map home) return base.TryExecuteWorker(parms);
             if (def == IncidentDefOf.TraderCaravanArrival && Locality.OpenChoice(parms, LWPartyDefOf.LW_Merchants))
             {
                 // NeutralGroup resolves the entry cell BEFORE drawing a faction. A failed entry costs no
                 // faction draw. With both fields filled, vanilla continues with trader kind and points.
+                PreferOpenEntry(parms, home);
                 if (!parms.spawnCenter.IsValid && !RCellFinder.TryFindRandomPawnEntryCell(out parms.spawnCenter, home, CellFinder.EdgeRoadChance_Neutral))
                     return false;
                 List<Faction> candidates = TraderCandidates(parms);
@@ -196,6 +204,21 @@ namespace LivingWorld
             return Send(parms);
         }
 
+        protected override bool TryResolveParmsGeneral(IncidentParms parms)
+        {
+            if (parms.target is Map map) PreferOpenEntry(parms, map);
+            return base.TryResolveParmsGeneral(parms);
+        }
+
+        /// <summary>The game also lets a caravan in at a walled pocket of the edge, where the traders find no place to wait: they get no lord and the
+        /// caravan counts as not come. An entry on open ground first (60 cells outdoors, its own measure of a place to wait); without one the game's own choice.</summary>
+        private static void PreferOpenEntry(IncidentParms parms, Map map)
+        {
+            if (!parms.spawnCenter.IsValid && RCellFinder.TryFindRandomPawnEntryCell(out IntVec3 cell, map, CellFinder.EdgeRoadChance_Neutral,
+                extraValidator: c => c.GetDistrict(map) is { CellCount: >= 60 } district && district.Room.PsychologicallyOutdoors))
+                parms.spawnCenter = cell;
+        }
+
         private bool Send(IncidentParms parms) =>
             TryResolveParms(parms) && (Bridge.TryDispatchTraders(def, parms) || Bridge.RunDirectTrade(def, parms, () => base.TryExecuteWorker(parms)));
 
@@ -205,6 +228,6 @@ namespace LivingWorld
             return candidates.Count > 0 ? candidates : CandidateFactions(parms, desperate: true).ToList();
         }
 
-        public bool ExecuteNow(IncidentParms parms) => base.TryExecuteWorker(parms);
+        public bool ExecuteNow(IncidentParms parms) => !Sides.ShutTo(parms?.faction) && base.TryExecuteWorker(parms);
     }
 }

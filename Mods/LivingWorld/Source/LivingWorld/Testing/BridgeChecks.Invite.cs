@@ -894,7 +894,11 @@ namespace LivingWorld.Testing
                     "a real different-town visitor goes out from its own source and leaves the booking pending");
                 otherParty?.Disband();
             }
-            InviteDepartureAttempt(result, f, dispatched);
+            // A map at the ordinary limit refuses no invited visit, at the first look nor at the last check of the launch.
+            int cap = LivingWorldMod.Settings.maxParties;
+            LivingWorldMod.Settings.maxParties = Math.Max(1, WorldParty.All.Count);
+            try { InviteDepartureAttempt(result, f, dispatched); }
+            finally { LivingWorldMod.Settings.maxParties = cap; }
             result.Check(InviteMessageCount("LW_Invite_Coming", f) == 1, "committed ordinary slot publishes one actual Coming message");
         }
 
@@ -3837,6 +3841,8 @@ namespace LivingWorld.Testing
                 internal MethodInfo worker, planNewVisit;
             }
 
+            private static int built;
+
             internal static HospDouble Build(HospShape shape)
             {
                 bool split = shape is HospShape.SplitWrapperCore or HospShape.SplitExtraInstruction or HospShape.SplitDriftedCore
@@ -3844,8 +3850,10 @@ namespace LivingWorld.Testing
                 bool driftedCore = shape == HospShape.SplitDriftedCore;
                 bool renamedCore = shape == HospShape.RenamedCoreParameters;
                 bool t4Drift = shape == HospShape.T4ClosureDrift;
-                var asm = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("HospitalitySynthetic"), AssemblyBuilderAccess.Run);
-                var mod = asm.DefineDynamicModule("HospitalitySynthetic");
+                // Saved and loaded, not run in place: Harmony replaces only bodies that stand in an assembly's metadata.
+                string name = "HospitalitySynthetic" + ++built;
+                var asm = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
+                var mod = asm.DefineDynamicModule(name);
 
                 TypeBuilder owner = mod.DefineType("Hospitality.IncidentWorker_VisitorGroup", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, typeof(IncidentWorker));
                 TypeBuilder displayA = owner.DefineNestedType("<TryExecuteWorker>d__0", TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
@@ -3895,7 +3903,7 @@ namespace LivingWorld.Testing
                 Type[] createArgs = { typeof(Faction), typeof(IntVec3), typeof(List<Pawn>), typeof(Map), typeof(bool), typeof(bool), typeof(int) };
                 MethodBuilder createLord = DefM(owner, "CreateLord", typeof(void), Stat, createArgs);
                 MethodBuilder createCore = split ? DefM(owner, "CreateLordCore", typeof(void), MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, createArgs.Concat(new[] { typeof(bool) }).ToArray()) : null;
-                MethodBuilder recovered = split ? DefM(owner, "CreateRecoveredLord", typeof(void), MethodAttributes.Family | MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig, createArgs) : null;
+                MethodBuilder recovered = split ? DefM(owner, "CreateRecoveredLord", typeof(void), MethodAttributes.FamORAssem | MethodAttributes.Static | MethodAttributes.HideBySig, createArgs) : null;
                 ParamNames(createLord, "faction", "chillSpot", "pawns", "map", "showLetter", "getUpsetWhenLost", "duration");
                 if (createCore != null)
                     ParamNames(createCore, renamedCore
@@ -4043,7 +4051,7 @@ namespace LivingWorld.Testing
                     il.Emit(OpCodes.Newobj, actionPawnCtor);
                     il.Emit(OpCodes.Callvirt, each);
                     Increment(il, presented); // observe the actual presentation block without sending a game letter
-                    il.Emit(OpCodes.Ldarg, 4); // showLetter — the real body branches over the letters; keep that
+                    il.Emit(OpCodes.Ldarg, (short)4); // showLetter — the real body branches over the letters; keep that
                     il.Emit(OpCodes.Brfalse_S, skipLetters); // structure so the deferral rewrite meets real labels
                     PushDefaults(il, receiveLetter, receiveLetter.GetParameters().Select(p => p.ParameterType).ToArray(), new Dictionary<int, LocalBuilder>());
                     il.Emit(OpCodes.Call, receiveLetter);
@@ -4101,6 +4109,7 @@ namespace LivingWorld.Testing
                     knownPool.GetILGenerator().Emit(OpCodes.Ret);
                     planVisit.GetILGenerator().Emit(OpCodes.Ret);
                     resetForGuest.GetILGenerator().Emit(OpCodes.Ret);
+                    mapRegistered.GetILGenerator().Emit(OpCodes.Ret);
                     bedOption.GetILGenerator().Emit(OpCodes.Ret);
                 }
                 { // AskForSafety -> ShowAskMayComeDialog -> WindowStack.Add, one call each.
@@ -4153,7 +4162,7 @@ namespace LivingWorld.Testing
                         ILGenerator il = createLord.GetILGenerator();
                         if (shape != HospShape.SplitDisconnectedCore)
                         {
-                            for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, i);
+                            for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, (short)i);
                             il.Emit(OpCodes.Ldc_I4_0);
                             il.Emit(OpCodes.Call, createCore);
                         }
@@ -4162,7 +4171,7 @@ namespace LivingWorld.Testing
                     }
                     { // CreateRecoveredLord delegates with recoveredOnMap true.
                         ILGenerator il = recovered.GetILGenerator();
-                        for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, i);
+                        for (int i = 0; i < 7; i++) il.Emit(OpCodes.Ldarg, (short)i);
                         il.Emit(OpCodes.Ldc_I4_1);
                         il.Emit(OpCodes.Call, createCore);
                         il.Emit(OpCodes.Ret);
@@ -4171,20 +4180,25 @@ namespace LivingWorld.Testing
                 }
                 else CreationBody(createLord.GetILGenerator());
 
-                // Create the owner first: the display class carries a field typed with the owner, and Mono resolves
-                // field types at CreateType ("Type has not been created" otherwise). Body references stay lazy.
-                Type ownerType = owner.CreateType();
+                // Create the owner first: the display classes are nested in it. Body references stay lazy.
+                owner.CreateType();
                 displayB.CreateType();
                 displayC.CreateType();
                 displayA.CreateType();
                 utility.CreateType();
                 guests.CreateType();
-                Type genericType = generic.CreateType();
+                generic.CreateType();
                 mapComp.CreateType();
                 gameComp.CreateType();
                 guestComp.CreateType();
                 guestJob.CreateType();
-                // Re-resolve from the created type: the installer identity-checks the worker MethodInfo
+                using var file = new System.IO.MemoryStream();
+                asm.Save(file);
+                file.Position = 0;
+                Assembly loaded = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(IncidentWorker).Assembly).LoadFromStream(file);
+                Type ownerType = loaded.GetType("Hospitality.IncidentWorker_VisitorGroup", throwOnError: true);
+                Type genericType = loaded.GetType("Hospitality.Utilities.GenericUtility", throwOnError: true);
+                // Resolved from the loaded types: the installer identity-checks the worker MethodInfo
                 // (a raw MethodBuilder never equals the runtime method) and reads IL off it.
                 return new HospDouble
                 {

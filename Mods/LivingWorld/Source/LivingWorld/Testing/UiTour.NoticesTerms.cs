@@ -39,7 +39,7 @@ namespace LivingWorld.Testing
         }
 
         private static void OpenTermsLetter(Func<CompSettlementLife, ChoiceLetter> receive) =>
-            OpenNoticeLetter(receive, HasOrderTerms, "an order letter is missing the five terms lines");
+            OpenNoticeLetter(receive, NoticesChecks.ShortOrder, "an order letter does not have short order terms");
 
         /// <summary>Receives and opens a letter whose text must pass <paramref name="states"/>.</summary>
         private static void OpenNoticeLetter(Func<CompSettlementLife, ChoiceLetter> receive, Predicate<string> states, string missing)
@@ -61,9 +61,5 @@ namespace LivingWorld.Testing
             });
             letter.OpenLetter();
         }
-
-        private static bool HasOrderTerms(string text) => text != null
-            && text.Contains("Order: ") && text.Contains("\nPayment") && text.Contains("\nDue")
-            && text.Contains("\nFill") && text.Contains("\nIf not");
     }
 }

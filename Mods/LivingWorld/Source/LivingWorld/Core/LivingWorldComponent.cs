@@ -51,6 +51,8 @@ namespace LivingWorld
         internal Invitation invitation;
         internal Dictionary<int, int> inviteCooldowns = new Dictionary<int, int>();
         public List<PendingRevenge> revenge = new List<PendingRevenge>();
+        /// <summary>The Why? records and the letters that point at them (Story/Why.cs); null only in a world saved before 0.22, until it is loaded.</summary>
+        public WhyStore lw_why;
         public List<AidRequest> aidRequests = new List<AidRequest>();
         public List<PawnRoot> roots = new List<PawnRoot>();
         /// <summary>What the player follows (Story/Follows.cs).</summary>
@@ -113,6 +115,10 @@ namespace LivingWorld
         public List<HelpMap> lw_helpMaps;
         /// <summary>When a faction thanked the colony for help against a threat (<see cref="HelpMaps.Thank"/>); null while nothing of it counts.</summary>
         public List<ThreatCredit> lw_threatCredits;
+        /// <summary>The IDs of training shots in the air over a town's map (<see cref="HelpMaps.Notify_Launched"/>); null while there are none.</summary>
+        public List<int> lw_trainingShots;
+        /// <summary>People walking home over the world map (Story/Homeward.cs). Additive key, absent means none.</summary>
+        public List<HomewardTrip> lw_homeward;
         // A world added to an existing save never gets the new-game default.
         internal bool frontierEnabled;
         /// <summary>Frontier expeditions in flight (Systems/Frontier.cs): additive key, missing = inert. Lazily
@@ -120,6 +126,8 @@ namespace LivingWorld
         public List<FrontierExpedition> lw_frontierExpeditions;
         /// <summary>Ruin caravan expeditions (Systems/Ruins.cs): nullable additive key, missing = inert.</summary>
         public List<RuinExpedition> lw_ruinExpeditions;
+        /// <summary>The colonies of the player that ended (Story/ColonyEnds.cs): absent until the first end, never written empty.</summary>
+        public List<ColonyEnd> lw_colonyEnds;
         [Unsaved] internal RuinExpeditions.Inspection ruinInspection;
         public int lastWarRequestTick = FactionState.Never, lastTributeTick = FactionState.Never, lastNeighbourVisitTick = FactionState.Never;
         /// <summary>"Prepare this save for removing the mod" was used: the simulation is off in this save.</summary>
@@ -214,6 +222,8 @@ namespace LivingWorld
         private int factionByLoadIdCount = -1;
         public readonly SpatialIndex spatial = new SpatialIndex();
         private static readonly Dictionary<int, WorldObject> objectById = new Dictionary<int, WorldObject>();
+        /// <summary>Ids looked for in vain since the world's objects last changed.</summary>
+        private static readonly HashSet<int> lostIds = new HashSet<int>();
         private static int objectIndexTick = -1;
         private static World objectIndexWorld;
         private static int objectIndexCount = -1;
@@ -337,6 +347,7 @@ namespace LivingWorld
             {
                 // This runs before PostLoadInit. Paused and prepared worlds can show the Chronicle before the first tick.
                 RepairFactionStates();
+                Why.Notify_Loaded(this);
                 // A load can carry contexts whose lord vanished while the RemoveLord hook stayed silent: settle them on the first tick.
                 sweepAfterLoad = true;
                 Testing.AutoTest.Notify_Loaded();
@@ -346,7 +357,11 @@ namespace LivingWorld
                         if (Instance == this && CanAllocate) RoadContracts.Notify_SwitchedOff();
                     });
             }
-            else Testing.AutoTest.Notify_WorldReady(world);
+            else
+            {
+                Why.Notify_NewWorld(this); // nothing told in this world is older than its Why? records
+                Testing.AutoTest.Notify_WorldReady(world);
+            }
             // Borders need resolved references and the settlements' sim state: build them once the load or generation is over.
             Territory.ScheduleInitial(this, world);
         }
@@ -417,6 +432,7 @@ namespace LivingWorld
             if (silentSwarms.Count > 0 && (ticks >= silentSwarms[0].due || !SilentDead.Allowed))
                 Guard("silent town swarm", static (c, _) => SilentSwarm.Tick(c, SimClock.Now), ticks);
             if (nextOutbreakCheck != long.MaxValue) Guard("outbreaks", static (c, t) => c.TickOutbreaks(t), ticks);
+            if (sickTowns.Count > 0) Guard("end of a plague", static (c, _) => Sickness.TickEnd(c), ticks);
             if (exposedGroups.Count > 0) Guard("exposed visitors", static (c, t) => PlagueTravel.Tick(c, t), ticks);
             Guard("road contracts", static (c, _) => RoadContracts.TickCheck(c), ticks); // a link the player laid for an open road contract is judged at once
             if (ticks % 250 == 0)
@@ -438,9 +454,12 @@ namespace LivingWorld
             if (lastDailyTick < 0 || ticks - lastDailyTick >= GenDate.TicksPerDay)
             {
                 lastDailyTick = ticks;
-                Guard("daily step", static (c, _) => c.DailyStep(), ticks);
+                Guard("daily step", RunDailyStep, ticks);
             }
         }
+
+        // A separate call site lets the recorder distinguish scheduled days from history and direct calls.
+        internal static void RunDailyStep(LivingWorldComponent component, int ticks) => component.DailyStep();
 
         /// <summary>
         /// One part of the tick. A part that fails is logged once for each cause, the parts after it go on, and it runs again
@@ -490,6 +509,12 @@ namespace LivingWorld
             foreach (IncidentContext ctx in contexts)
                 try
                 {
+                    if (ctx.drugPending)
+                    {
+                        var lord = VisitorStories.FindLord(ctx.lordId);
+                        if (lord == null) ctx.drugPending = false;
+                        else if (!drugArrivals.Contains((lord, ctx))) drugArrivals.Add((lord, ctx));
+                    }
                     PlagueTravel.Register(this, ctx);
                     if (ctx.greyDue >= 0 && !greyArrivals.Contains(ctx)) greyArrivals.Add(ctx);
                 }
@@ -600,6 +625,14 @@ namespace LivingWorld
             }
         }
 
+        /// <summary>The land's part of a live day. The land recovers first, then the towns take it as it is: the other way round a town would know
+        /// its land's new low only a day later, and waste dumped in between would count too little.</summary>
+        internal void LandDaySafe()
+        {
+            RunStep("land recovers", () => LandRecovery.DailyStep(this), false);
+            RunStep("pollution", () => Pollution.DailyStep(this), false);
+        }
+
         public void DailyStep()
         {
             if (!CanAllocate || !LivingWorldStartup.SimulationReady) return;
@@ -704,7 +737,7 @@ namespace LivingWorld
                 MarkRest(sw, "contracts", ref restLast);
                 Run("sieges", () => Sieges.DailyCheck(this));
                 MarkRest(sw, "sieges", ref restLast);
-                Run("pollution", () => Pollution.DailyStep(this));
+                LandDaySafe();
                 MarkRest(sw, "pollution", ref restLast);
                 Run("seats", () => Houses.Reconcile(this)); // the town page's seat line; no draw in it, and never in the generated history
                 MarkRest(sw, "seats", ref restLast);
@@ -714,6 +747,7 @@ namespace LivingWorld
                 MarkRest(sw, "wards", ref restLast);
                 Run("taken", () => Taken.DailyCheck(this));
                 Run("homes", () => Leavers.RetryHomes(this));
+                Run("homeward", () => Homeward.DailyCheck(this));
                 MarkRest(sw, "taken", ref restLast);
                 if (lw_preachers != null) Run("faith spread", () => FaithSpread.DailyStep(this)); // after everyone who came home today
                 MarkRest(sw, "faith spread", ref restLast);
@@ -1104,7 +1138,8 @@ namespace LivingWorld
 
         /// <summary>
         /// World object by id. The index is rebuilt when the world changes, when any object comes or goes (the count alone
-        /// misses a ruin replaced in the same tick, and history never advances the tick), or when a lookup misses.
+        /// misses a ruin replaced in the same tick, and history never advances the tick), or when a lookup misses (once per
+        /// lost id: what came from a fallen home asks for it for years).
         /// </summary>
         public static WorldObject WorldObjectById(int id) => LookupObject(id, retryMiss: true);
 
@@ -1116,9 +1151,13 @@ namespace LivingWorld
             if (id < 0) return null;
             List<WorldObject> all = Find.WorldObjects.AllWorldObjects;
             int now = Find.TickManager.TicksGame;
-            if (objectIndexWorld != Find.World || objectIndexCount != all.Count || objectIndexDirty) RebuildObjectIndex(all, now);
+            if (objectIndexWorld != Find.World || objectIndexCount != all.Count || objectIndexDirty)
+            {
+                lostIds.Clear();
+                RebuildObjectIndex(all, now);
+            }
             if (objectById.TryGetValue(id, out WorldObject o) && !o.Destroyed) return o;
-            if (!retryMiss || objectIndexTick == now) return null;
+            if (!retryMiss || objectIndexTick == now || !lostIds.Add(id)) return null;
             RebuildObjectIndex(all, now);
             return objectById.TryGetValue(id, out o) && !o.Destroyed ? o : null;
         }
@@ -1185,6 +1224,7 @@ namespace LivingWorld
             silentSwarms ??= new();
             Scribe_Collections.Look(ref wars, "wars", LookMode.Deep);
             Scribe_Collections.Look(ref tradeLinks, "tradeLinks", LookMode.Deep);
+            Diplomacy.ExposeCarry();
             Scribe_Collections.Look(ref npcVisits, "lw_npcVisits", LookMode.Deep);
             Scribe_Values.Look(ref npcVisitChronicleQuarter, "lw_npcVisitChronQuarter", -1);
             Scribe_Values.Look(ref npcVisitChronicleCount, "lw_npcVisitChronCount");
@@ -1198,6 +1238,8 @@ namespace LivingWorld
             Scribe_Deep.Look(ref invitation, "lw_invitation");
             Scribe_Collections.Look(ref inviteCooldowns, "lw_inviteCooldowns", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref revenge, "revenge", LookMode.Deep);
+            if (Scribe.mode != LoadSaveMode.Saving || lw_why is { IsEmpty: false })
+                Scribe_Deep.Look(ref lw_why, "lw_why");
             Scribe_Collections.Look(ref aidRequests, "aidRequests", LookMode.Deep);
             Scribe_Collections.Look(ref roots, "roots", LookMode.Deep);
             Scribe_Collections.Look(ref followed, "followed", LookMode.Deep);
@@ -1251,9 +1293,16 @@ namespace LivingWorld
                 Scribe_Collections.Look(ref lw_helpMaps, "lw_helpMaps", LookMode.Deep);
             if (lw_threatCredits != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_threatCredits, "lw_threatCredits", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.Saving) HelpMaps.DropLostShots(this);
+            if (lw_trainingShots != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_trainingShots, "lw_trainingShots", LookMode.Value);
             ExposeFrontier();
+            if (lw_homeward != null || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_homeward, "lw_homeward", LookMode.Deep);
             if (lw_ruinExpeditions != null || Scribe.mode != LoadSaveMode.Saving)
                 Scribe_Collections.Look(ref lw_ruinExpeditions, "lw_ruinExpeditions", LookMode.Deep);
+            if (lw_colonyEnds is { Count: > 0 } || Scribe.mode != LoadSaveMode.Saving)
+                Scribe_Collections.Look(ref lw_colonyEnds, "lw_colonyEnds", LookMode.Deep);
             Scribe_Values.Look(ref lastWarRequestTick, "lastWarRequestTick", FactionState.Never);
             Scribe_Values.Look(ref lastTributeTick, "lastTributeTick", FactionState.Never);
             Scribe_Values.Look(ref lastNeighbourVisitTick, "lastNeighbourVisitTick", FactionState.Never);
@@ -1295,6 +1344,7 @@ namespace LivingWorld
                 roadState ??= new RoadState();
                 figures ??= new List<Figure>();
                 revenge ??= new List<PendingRevenge>();
+                Why.Cull(this);
                 aidRequests ??= new List<AidRequest>();
                 roots ??= new List<PawnRoot>();
                 followed ??= new List<FollowKey>();
@@ -1342,8 +1392,11 @@ namespace LivingWorld
                 if (lw_helpMaps is { Count: 0 }) lw_helpMaps = null;
                 lw_threatCredits?.RemoveAll(c => c == null || c.factionId < 0);
                 if (lw_threatCredits is { Count: 0 }) lw_threatCredits = null;
+                if (lw_trainingShots is { Count: 0 }) lw_trainingShots = null;
                 lw_frontierExpeditions?.RemoveAll(r => r == null); // no allocation: a missing key stays missing
                 lw_ruinExpeditions?.RemoveAll(r => r == null || r.ruinId < 0);
+                lw_colonyEnds?.RemoveAll(e => e == null || e.name == null);
+                if (lw_colonyEnds is { Count: 0 }) lw_colonyEnds = null;
                 warDead.RemoveAll(r => r?.pawn == null);
                 lw_mournings ??= new List<MourningRecord>();
                 lw_mournings.RemoveAll(r => r == null);
@@ -1355,6 +1408,7 @@ namespace LivingWorld
                 if (schemaVersion < Schema) schemaVersion = Schema;
                 if (!CanAllocate) ReportIdFailure();
                 objectIndexTick = -1;
+                lostIds.Clear();
                 SplitFactions.MigrateLegacy(this);
             }
         }

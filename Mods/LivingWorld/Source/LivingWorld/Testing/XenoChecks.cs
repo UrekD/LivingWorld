@@ -1758,18 +1758,22 @@ namespace LivingWorld.Testing
         }
 
 
-        /// <summary>One generation in a town's test scope with a forced mix {Genie 1}; the town's mix and the scope are put
-        /// back.</summary>
+        /// <summary>One generation in a town's test scope with a forced mix of one xenotype (Genie, or another where World Tech Level keeps that one out of
+        /// the world); the town's mix and the scope are put back.</summary>
         internal static (bool made, bool rewritten) GenerationProbe(LivingWorldComponent c, bool real = false)
         {
             Fix fx = FirstFix(c);
             if (fx == null) return (false, false);
+            string forced = !ModsConfig.BiotechActive ? "Genie" : DefDatabase<XenotypeDef>.AllDefsListForReading
+                .Where(d => d != XenotypeDefOf.Baseliner && d.canGenerateAsCombatant && HarCompat.CanUseXenotype(d, fx.kind.race) && WtlCompat.AllowsXenotype(d, fx.owner))
+                .OrderByDescending(d => d.defName == "Genie").FirstOrDefault()?.defName;
+            if (forced == null) return (false, false);
             (List<string> keys, List<float> shares, CompSettlementLife map) = (fx.town.xenoKeys, fx.town.xenoShares, TownMixScope.MapTown);
             int applied = Patch_PawnGenerator_XenotypesAvailableFor.Applied;
             Pawn pawn = null;
             try
             {
-                SetMix(fx.town, ("Genie", 1f));
+                SetMix(fx.town, (forced, 1f));
                 TownMixScope.MapTown = fx.town;
                 if (real) pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(fx.kind, fx.owner, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
                 else PawnGenerator.XenotypesAvailableFor(fx.kind, null, fx.owner);

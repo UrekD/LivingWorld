@@ -1056,9 +1056,18 @@ namespace LivingWorld.Testing
             WChk(name, rows.Any(r => r.StartsWith("\"overlap\"") && r.Contains("TraceHold") && r.Contains("TraceStatePostfix"))
                 && rows.Any(r => r.StartsWith("\"nesting\"") && r.Contains("TraceHold")),
                 "overlap did not retain both endpoints, or same-thread nesting was lost");
-            RunTraceReplacementDriver(name);
             RunTraceDispatcherControl(name);
             RunTracePostfixOverlapControl(name);
+            return null;
+        }
+
+        // A scheduled day does not depend on the host being able to wrap PerfLog.Postfix.
+        private static string RuntimeDailyCase()
+        {
+            const string name = "rcDaily";
+            using (var trace = new RuntimeCompatProbe.Fixture(new MemoryStream()))
+                WChk(name, trace.BindDailyCall(), "the scheduled callback did not bind its single DailyStep call");
+            RunTraceReplacementDriver(name);
             return null;
         }
 
@@ -1074,7 +1083,9 @@ namespace LivingWorld.Testing
             [MethodImpl(MethodImplOptions.NoInlining)]
             internal void Draw() { }
             [MethodImpl(MethodImplOptions.NoInlining)]
-            internal void Component() => Daily();
+            internal void Component() => Scheduled();
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            internal void Scheduled() => Daily();
             [MethodImpl(MethodImplOptions.NoInlining)]
             internal void Daily() => DailyRuns++;
         }
@@ -1095,7 +1106,7 @@ namespace LivingWorld.Testing
                 trace.BindPhase(Method(nameof(clock.World)), "world");
                 trace.BindPhase(Method(nameof(clock.Draw)), "world-draw");
                 trace.BindPhase(Method(nameof(clock.VanillaTick)), "single-tick");
-                trace.BindPhase(Method(nameof(clock.Component)), "component");
+                trace.BindPhase(Method(nameof(clock.Component)), "component", Method(nameof(clock.Scheduled)));
                 trace.BindPhase(Method(nameof(clock.Daily)), "daily");
                 var replacement = new Harmony(RuntimeCompatProbe.Owner + ".replacement-control");
                 try

@@ -436,9 +436,10 @@ namespace LivingWorld
         internal static int ReplayNext(int cursor, int perStep, int events) => System.Math.Min((cursor / perStep + 1) * perStep, events - 1);
 
         /// <summary>The event to name out of <paramref name="from"/>..<paramref name="to"/>: the weightiest, then one with a place on the
-        /// map, then the latest.</summary>
+        /// map, then the latest. The entry that closes the history always names its step.</summary>
         internal static int ReplayHeadline(List<ChronicleEntry> events, int from, int to)
         {
+            if (events[to].def == LWChronicleDefOf.LW_StoryBegins) return to;
             int best = to, bestWeight = -1;
             for (int i = to; i >= from; i--)
             {
@@ -686,7 +687,7 @@ namespace LivingWorld
             ChronicleEventDef def = LWChronicleDefOf.LW_StoryBegins;
             // The chunked pump leaves the live clock behind and Tail runs after the history scope is gone: stamp the landing
             // entry at the tick history was generated from, the frozen base, identical on both paths and across runs.
-            ChronicleEntry opening = comp.chronicle.Record(def, def.text.Formatted(years.Named("YEARS")).Resolve(), silent: true, ticksAbs: SimClock.FrozenTicksAbs);
+            ChronicleEntry opening = comp.chronicle.Record(def, def.text.Formatted(CountLabel.Of("LW_Count_Years", years).StripTags().Named("YEARS")).Resolve(), silent: true, ticksAbs: SimClock.FrozenTicksAbs);
             ReplayRecordOpening(opening); // the replay ends on the picture the player lands in
             ReplayAttachPicture(replayEvents.Count);
             if (runObserve) Testing.HistoryLimitChecks.ObserveBoundary(comp, years, true);

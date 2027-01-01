@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -24,7 +25,7 @@ internal static class RelationMarksChecks
     private static readonly MethodInfo Toggle = AccessTools.Method(typeof(LivingWorldSettings), "ToggleRelationMarks");
     private static readonly Type EnumType = typeof(LivingWorldSettings).Assembly.GetType("LivingWorld.RelationMarkStyle");
     private static readonly MethodInfo Choose = AccessTools.Method(typeof(LivingWorldSettings), "ChooseRelationMarks", new[] { EnumType });
-    private const int Cases = 14;
+    private const int Cases = 15;
 
     internal static void Register()
     {
@@ -43,6 +44,7 @@ internal static class RelationMarksChecks
         AutoTest.OnBegin.Add(() => Case("click-saves", ClickSaves));
         AutoTest.OnBegin.Add(() => Case("click-isolates", ClickIsolates));
         AutoTest.OnBegin.Add(() => Case("snap-fractional", SnapFractional));
+        AutoTest.OnBegin.Add(() => Case("town-icon", TownIconPlace));
         AutoTest.Checks.Add(() =>
         {
             Log.Message(Tag + $"cases={passed}/{Cases}");
@@ -418,6 +420,31 @@ internal static class RelationMarksChecks
             stored.relationMarksLast = priorLast;
             if (hadFile) File.WriteAllBytes(file, priorBytes);
             else if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
+    /// <summary>The gate and the claw sit on the town's icon also while the important icons are switched off: that switch is not the towns'.</summary>
+    private static void TownIconPlace()
+    {
+        Type marks = typeof(LivingWorldMod).Assembly.GetType("LivingWorld.RelationMarks");
+        MethodInfo place = AccessTools.Method(marks, "TownIcon");
+        Require(place != null, "RelationMarks.TownIcon is missing (the marks of a town follow the groups' switch)");
+        Settlement town = LivingWorldComponent.Instance?.activeSettlements.Select(s => s.Settlement).FirstOrDefault(s => !s.Faction.IsPlayer && !s.HasMap);
+        Require(town != null, "no town to mark");
+        FieldInfo expanded = AccessTools.Field(typeof(ExpandableWorldObjectsUtility), "transitionPct");
+        PlaySettings play = Find.PlaySettings;
+        var was = (play.showImportantExpandingIcons, play.showBasesExpandingIcons, expanded.GetValue(null));
+        try
+        {
+            (play.showImportantExpandingIcons, play.showBasesExpandingIcons) = (false, true);
+            expanded.SetValue(null, 1f);
+            Rect icon = ExpandableWorldObjectsUtility.ExpandedIconScreenRect(town), got = (Rect)place.Invoke(null, new object[] { town });
+            Require(got == icon, $"with the important icons off the town's icon is at {icon}, its marks at {got}");
+        }
+        finally
+        {
+            (play.showImportantExpandingIcons, play.showBasesExpandingIcons) = (was.Item1, was.Item2);
+            expanded.SetValue(null, was.Item3);
         }
     }
 

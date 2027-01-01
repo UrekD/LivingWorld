@@ -284,7 +284,7 @@ namespace LivingWorld
         internal static void OpenTownRecords(int townId, PlanetTile tile)
         {
             if (!TryRepeatedTarget(townId, tile, out GlobalTargetInfo target, out bool liveTown) || liveTown && TownLink.Open(target.WorldObject)) return;
-            CameraJumper.TryJumpAndSelect(target);
+            MainTabWindow_Chronicle.Jump(target);
         }
 
         /// <summary>The target of a dated entry, resolved at click time: false when the record was pruned
@@ -301,7 +301,7 @@ namespace LivingWorld
         private static void JumpToEntry(LivingWorldComponent comp, int chronicleId)
         {
             if (EntryTarget(comp, chronicleId, out GlobalTargetInfo target))
-                CameraJumper.TryJumpAndSelect(target);
+                MainTabWindow_Chronicle.Jump(target);
         }
     }
 }

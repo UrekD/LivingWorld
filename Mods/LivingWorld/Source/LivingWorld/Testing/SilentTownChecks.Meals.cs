@@ -568,7 +568,7 @@ internal static partial class SilentTownChecks
             SimClock.Restore(new(false, GenDate.TicksPerDay - 1));
             signs.Add(sign);
             World.TickOutbreaks(SimClock.Now);
-            string expected = "LW_Grey_Known".Translate(s.Settlement.Label.Named("TOWN")).Resolve();
+            string expected = GreyOutbreak.KnownText(s.Settlement);
             Check(World.nextOutbreakCheck == SimClock.Now + 1L && GreyOutbreak.Visible(s) && s.greyNotified
                 && expected.StartsWith("Meals you sent") && messages.Seen.Count(m => m.text.StripTags() == expected.StripTags()) == 1,
                 "no warning on emergence one tick before expiry");
@@ -595,7 +595,7 @@ internal static partial class SilentTownChecks
         {
             SeedMeals(s, 1);
             s.greySince = SimClock.Now;
-            string text = "LW_Grey_Known".Translate(s.Settlement.Label.Named("TOWN")).Resolve();
+            string text = GreyOutbreak.KnownText(s.Settlement);
             GreyOutbreak.DailyStep(World);
             Check(!GreyOutbreak.Visible(s) && messages.Seen.Count == 0, "infected meals message before it was known");
             s.greyRevealed = 1;
@@ -700,7 +700,7 @@ internal static partial class SilentTownChecks
             s.greyRevealed = 1;
             messages.Clear();
             GreyOutbreak.NotifyKnown(s);
-            string expected = "LW_Grey_Known".Translate(s.Settlement.Label.Named("TOWN")).Resolve();
+            string expected = GreyOutbreak.KnownText(s.Settlement);
             Check(s.greyNotified && messages.Seen.Count(m => m.text.StripTags() == expected.StripTags()) == 1,
                 "a fresh exposure in the same town could not warn again");
         }

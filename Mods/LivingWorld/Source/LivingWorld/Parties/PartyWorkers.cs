@@ -145,7 +145,7 @@ namespace LivingWorld
             {
                 Faction f = p.Faction;
                 IncidentParms requested = p.deferredParms;
-                bool friendly = f != null && !f.HostileTo(Faction.OfPlayer);
+                bool friendly = f is { defeated: false } && !f.HostileTo(Faction.OfPlayer) && !Sides.ShutTo(f);
                 // Enemies of theirs on the colony's map: they wait outside (stay on the tile, parms kept) or go home (Incidents/ArrivalHolds.cs).
                 var worker = friendly ? IncidentWorkers.ReadDeferred(p.deferredDef) : null;
                 ArrivalGate gate = friendly ? ArrivalHolds.Gate(p, worker) : ArrivalGate.Enter;
@@ -271,7 +271,7 @@ namespace LivingWorld
             {
                 Faction f = p.Faction;
                 IncidentParms parms = p.deferredParms;
-                bool friendly = f != null && !f.HostileTo(Faction.OfPlayer);
+                bool friendly = f is { defeated: false } && !f.HostileTo(Faction.OfPlayer);
                 var worker = friendly ? IncidentWorkers.ReadDeferred(p.deferredDef) : null;
                 ArrivalGate gate = friendly ? ArrivalHolds.Gate(p, worker) : ArrivalGate.Enter;
                 if (gate == ArrivalGate.Wait) return false;
@@ -292,6 +292,13 @@ namespace LivingWorld
             }
             if (p.NpcVisitStop) return NpcVisits.Arrived(p);
             return true;
+        }
+
+        /// <summary>The food they bought from the colony goes into the town's stores.</summary>
+        public override void ArrivedHome(WorldParty p)
+        {
+            if (p.OwnedOrigin?.GetComponent<CompSettlementLife>() is not { initialized: true } life) return;
+            for (int i = 0; i < p.cargo.Length && i < life.stock.Length; i++) life.stock[i] += p.cargo[i];
         }
 
         internal static bool CompleteVisit(VisitExecution visit, GuestArrivalOutcome result)

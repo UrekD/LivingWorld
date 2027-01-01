@@ -55,7 +55,7 @@ namespace LivingWorld.Testing
             "LW_Legends_Filter_Faction", "LW_Legends_Filter_AnyFaction", "LW_Legends_Filter_Fallen", "LW_Legends_Filter_Years", "LW_Legends_Filter_Major", "LW_Legends_MajorTip", "LW_Legends_Empty",
             "LW_Legends_Ages_Empty", "LW_Legends_Ages_Until", "LW_Legends_Ages_DarkAge", "LW_Legends_Peoples_Header", "LW_Legends_Peoples_HeaderFell",
             "LW_Legends_Peoples_Unattributed", "LW_Legends_House_Until", "LW_Legends_LinkTip", "LW_Legends_ShowRuin", "LW_Legends_ShowRuinTip", "LW_Legends_Now_Heading",
-            "LW_Legends_Now_War", "LW_Legends_Now_Held", "LW_Legends_Now_HeldFell", "LW_Legends_Now_Site", "LW_Legends_Now_Grudge", "LW_Legends_Now_GrudgeSee",
+            "LW_Legends_Now_War", "LW_Legends_Now_Held", "LW_Legends_Now_HeldFell", "LW_Legends_Now_Site", "LW_Legends_Now_SiteLeft", "LW_Legends_Now_Grudge", "LW_Legends_Now_GrudgeSee",
         };
 
         internal static void Register()
@@ -301,6 +301,9 @@ namespace LivingWorld.Testing
             ruin.detail = nameof(FallCause.Silent);
             input.siteDistance = r => r.id == 3 ? 1.2f : -1f;
             Expect(LegendNow.Lines(records, input).Contains("Ashford fell silent in 5521. Its ruins lie 1 tile from Testcolony."), "a silent town one tile away has the wrong distance");
+            (ruin.factionA, ruin.factionB, ruin.nameB, ruin.detail) = (Faction.OfPlayer.loadID, -1, null, nameof(FallCause.Abandoned));
+            string left = LegendNow.Lines(records, input).FirstOrDefault(l => l.StartsWith("Ashford") && l.Contains("the site is")) ?? "";
+            Expect(left == "Ashford, your home, was abandoned in year 5521; the site is 1 tile from Testcolony.", "a home that was left reads: " + left);
             input.isLive = _ => false;
             Expect(!LegendNow.Lines(records, input).Any(l => l.StartsWith("A war")), "a war of peoples that are gone is in the panel");
             input.isLive = id => true;
@@ -616,7 +619,7 @@ namespace LivingWorld.Testing
                 if (found)
                     Expect(!forbidden.IsMatch(text.RawText), $"the key {key} uses a word the truth rule bars: {forbidden.Match(text.RawText).Value}");
             }
-            Expect(newKeys.Distinct().Count() == newKeys.Length && newKeys.Where(k => k.StartsWith("LW_Legends_Now_")).Count() == 7, "the enumerated keys are not what the XML adds");
+            Expect(newKeys.Distinct().Count() == newKeys.Length && newKeys.Where(k => k.StartsWith("LW_Legends_Now_")).Count() == 8, "the enumerated keys are not what the XML adds");
             // The keys the language really holds under the prefix, less the ones that were there before this step: a key added later and not listed fails here.
             var oldKeys = new HashSet<string>
             {

@@ -1346,6 +1346,35 @@ namespace LivingWorld.Testing
             Camps.TestRoll = null;
             Camps.Step(camp, Now);
             Expect("c6", camp.Destroyed || camp.phase == PartyPhase.Outbound && !camp.Camping, $"origin gone: destroyed {camp.Destroyed}, phase {camp.phase}");
+            // The band's people are defeated: a band on its way does not set up, and a camp at the end of its dwell moves on no more (the same dwells do while they stand).
+            band = WorldParty.Launch(LWPartyDefOf.LW_WarBand, x.pirate, x.pirateTown.Settlement, null, x.cross);
+            x.made.Add(band);
+            band.mission = Camps.Camp;
+            band.strength = band.strengthPaid = 100f;
+            band.Tile = x.cross;
+            bool Roams(bool defeated)
+            {
+                for (int i = 0; i < 25; i++)
+                {
+                    WorldParty c = Camp(x, x.cross, 100f);
+                    c.campUntilTick = Now;
+                    int roams = Camps.StatRoams;
+                    x.pirate.defeated = defeated;
+                    try { Camps.Step(c, Now); }
+                    finally { x.pirate.defeated = false; }
+                    bool roamed = Camps.StatRoams > roams;
+                    if (!c.Destroyed) c.Destroy();
+                    if (roamed) return true;
+                }
+                return false;
+            }
+            x.pirate.defeated = true;
+            try { Camps.Begin(band); }
+            finally { x.pirate.defeated = false; }
+            Expect("c6", !band.Camping && (band.Destroyed || band.phase == PartyPhase.Returning), $"a band of a defeated people set up its camp: camping {band.Camping}, destroyed {band.Destroyed}, phase {band.phase}");
+            if (!band.Destroyed) band.Destroy();
+            Expect("c6", Roams(defeated: false), "precondition: none of 25 camps moved on");
+            Expect("c6", !Roams(defeated: true), "a camp of a defeated people moved on to another tile");
             // The setting turned off with camps live: the camped band goes home with everything, a marching one is called off on arrival; none vanishes.
             WorldParty live = Camp(x, x.cross, 120f);
             live.silver = 200f;

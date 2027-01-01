@@ -15,7 +15,7 @@ namespace LivingWorld
     /// <summary>
     /// Visitors act on their story: people from a starving town ask to buy food (meals, at a good price, paid by their
     /// faction), people from a sacked town ask that one of them may stay with the colony. A letter on the colony map with
-    /// two answers; silence counts as no.
+    /// a choice of answers. Silence counts as no.
     /// </summary>
     public static class VisitorPleas
     {
@@ -36,17 +36,15 @@ namespace LivingWorld
             if (story == HomeStory.Starving)
             {
                 List<Thing> meals = ColonyMeals(map);
-                int have = meals.Sum(t => t.stackCount);
-                if (have < Meals) return;
-                // Priced from the meals' base value (the cheapest kind the colony has), above the market.
-                float price = meals.Min(t => t.def.BaseMarketValue) * Meals * PriceFactor;
+                if (meals.Sum(t => t.stackCount) < Meals) return;
                 if (Testing.AutoTest.Active) LWLog.Message("[pleas] colony meals: " + string.Join(", ", meals.Select(t => $"{t.def.defName}x{t.stackCount}@{t.def.BaseMarketValue:F1}")));
-                Send(PleaKind.BuyFood, lord, ctx, null, Commissions.RoundPrice(price));
+                Send(PleaKind.BuyFood, lord, ctx, null, FoodPrice(meals));
             }
             else if (story == HomeStory.War)
             {
                 // The war is at their town: they would hire the colony's best fighter for a few days.
-                Pawn fighter = Mercenaries.BestFighter(map);
+                // A contract starts from a settlement (see Hire): no offer to a gravship landed in orbit or on a site.
+                Pawn fighter = map.Parent is Settlement ? Mercenaries.BestFighter(map) : null;
                 if (fighter != null) Send(PleaKind.Mercenary, lord, ctx, fighter, Mercenaries.PayFor(map));
             }
             else
@@ -61,7 +59,7 @@ namespace LivingWorld
         /// <summary>Tests: every eligible group asks.</summary>
         public static bool TestAlways;
 
-        /// <summary>The colony's meals, the cheapest first: visitors pay for the cheapest kind, and those are what they take.</summary>
+        /// <summary>The colony's meals, the cheapest first: the order in which visitors take them.</summary>
         internal static List<Thing> ColonyMeals(Map map)
         {
             var list = new List<Thing>();
@@ -70,6 +68,37 @@ namespace LivingWorld
                 if (t.def.ingestible != null && t.def.ingestible.IsMeal && t.GetStatValue(StatDefOf.Nutrition) >= 0.5f && t.Spawned && !t.IsForbidden(Faction.OfPlayer) && !t.Position.Fogged(map))
                     list.Add(t);
             return list.OrderBy(t => t.def.BaseMarketValue).ToList();
+        }
+
+        /// <summary>The ten meals the visitors would take now.</summary>
+        private static IEnumerable<(Thing meal, int count)> Taken(List<Thing> meals)
+        {
+            int left = Meals;
+            foreach (Thing t in meals)
+            {
+                int take = Mathf.Min(left, t.stackCount);
+                if (take <= 0) yield break;
+                left -= take;
+                yield return (t, take);
+            }
+        }
+
+        /// <summary>What those ten are worth at base value, above the market.</summary>
+        private static int FoodPrice(List<Thing> meals) =>
+            Commissions.RoundPrice(Taken(meals).Sum(x => x.meal.def.BaseMarketValue * x.count) * PriceFactor);
+
+        private static TaggedString PleaText(PleaKind kind, Faction f, string home, int silver, Pawn asker) =>
+            ("LW_Plea_" + kind + "Text").Translate(f.NameColored.Named("FACTION"), (home ?? "?").Named("HOME"), Meals.Named("COUNT"),
+                silver.Named("SILVER"), asker != null ? asker.Named("PAWN") : "?".Named("PAWN"));
+
+        /// <summary>The visitors who asked, while one of them can still carry the food home to the town the letter is from.</summary>
+        private static IncidentContext Carriers(ChoiceLetter_VisitorPlea l)
+        {
+            if (l.lookTargets == null) return null;
+            foreach (GlobalTargetInfo target in l.lookTargets.targets)
+                if (target.Thing is Pawn { Spawned: true, Dead: false, Downed: false } p && p.Map == l.map && p.Faction == l.faction
+                    && Bridge.ContextOf(p.GetLord()) is { } ctx && ctx.originId == l.homeId) return ctx;
+            return null;
         }
 
         private static void Send(PleaKind kind, Lord lord, IncidentContext ctx, Pawn asker, int silver)
@@ -87,13 +116,7 @@ namespace LivingWorld
                     f.NameColored.Named("FACTION"), (ctx.originName ?? "?").Named("HOME"),
                     silver.Named("SILVER"), asker != null ? asker.Named("PAWN") : "?".Named("PAWN"));
             }
-            else
-            {
-                var fac = f.NameColored.Named("FACTION");
-                var home = (ctx.originName ?? "?").Named("HOME");
-                var pa = asker != null ? asker.Named("PAWN") : "?".Named("PAWN");
-                letter.Text = ("LW_Plea_" + kind + "Text").Translate(fac, home, Meals.Named("COUNT"), silver.Named("SILVER"), pa);
-            }
+            else letter.Text = PleaText(kind, f, ctx.originName, silver, asker);
             letter.lookTargets = asker != null ? new LookTargets(asker) : new LookTargets(lord.ownedPawns);
             letter.relatedFaction = f;
             letter.kind = kind;
@@ -131,7 +154,7 @@ namespace LivingWorld
             : away == 1 ? "LW_Plea_MercenaryTextOne".Translate(fac, home, silver, pa)
             : "LW_Plea_MercenaryText".Translate(fac, home, silver, pa, (away * 2).Named("DAYS"), away.Named("GOING"), away.Named("BACK"));
 
-        internal static OfferResult TryAccept(ChoiceLetter_VisitorPlea l)
+        internal static OfferResult TryAccept(ChoiceLetter_VisitorPlea l, Pawn fighter = null)
         {
             if (l == null || !Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval ||
                 l.map is not { Disposed: false } map || !Find.Maps.Contains(map) || !map.IsPlayerHome ||
@@ -140,6 +163,7 @@ namespace LivingWorld
             var home = town.GetComponent<CompSettlementLife>();
             if (l.kind == PleaKind.BuyFood)
             {
+                if (Carriers(l) is not { } group) return OfferResult.Moot;
                 List<Thing> meals = ColonyMeals(map);
                 if (meals.Sum(t => t.stackCount) < Meals)
                 {
@@ -147,33 +171,45 @@ namespace LivingWorld
                     return OfferResult.Retry;
                 }
                 var fs = LivingWorldComponent.Instance.ExistingStateFor(l.faction);
-                if (fs == null || l.silver <= 0 || !(fs.treasury >= l.silver)) return OfferResult.Moot;
+                int price = FoodPrice(meals);
+                if (fs == null || price <= 0 || !(fs.treasury >= price)) return OfferResult.Moot;
+                if (price != l.silver)
+                {
+                    // Other meals are the cheapest ten now: the player agrees to the new price first.
+                    l.silver = price;
+                    l.Text = PleaText(l.kind, l.faction, town.Label, price, null);
+                    MessageLines.Send("LW_Plea_BuyFoodPrice".Translate(price.Named("SILVER")), MessageTypeDefOf.RejectInput, historical: false);
+                    return OfferResult.Retry;
+                }
                 if (!Commissions.PaySilver(map, l.silver))
                 {
                     MessageLines.Send("LW_Audit_Room".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                     return OfferResult.Retry;
                 }
                 fs.treasury -= l.silver;
-                int left = Meals;
-                foreach (Thing t in meals)
+                foreach ((Thing meal, int count) in Taken(meals).ToList())
                 {
-                    int take = Mathf.Min(left, t.stackCount);
-                    t.SplitOff(take).Destroy();
-                    left -= take;
-                    if (left == 0) break;
+                    group.lw_food += meal.def.BaseMarketValue * count / LWDefOf.LW_Food.silverPerUnit;
+                    meal.SplitOff(count).Destroy();
                 }
-                home.AddImport(LWDefOf.LW_Food, l.silver / PriceFactor / LWDefOf.LW_Food.silverPerUnit);
                 home.fame = Mathf.Clamp(home.fame + 0.1f, -1f, 1f);
                 return OfferResult.Done;
             }
 
-            Pawn p = l.asker;
-            if (p == null || p.Dead || !p.Spawned || p.Map != map || p.IsPrisoner) return OfferResult.Moot;
             if (l.kind == PleaKind.Mercenary)
             {
-                if (p.Faction != Faction.OfPlayer || l.faction.HostileTo(Faction.OfPlayer)) return OfferResult.Moot;
-                return Mercenaries.Hire(p, l.faction, town, l.silver) != null ? OfferResult.Done : OfferResult.Retry;
+                if (l.faction.HostileTo(Faction.OfPlayer)) return OfferResult.Moot;
+                // Losing a candidate need not cost the colony the offer. Never dispatch from another map.
+                fighter ??= l.asker;
+                if (fighter?.Map != map || fighter.IsPrisoner)
+                {
+                    MessageLines.Send("LW_Travel_Offer".Translate(fighter?.LabelShort ?? "?"), MessageTypeDefOf.RejectInput, historical: false);
+                    return OfferResult.Retry;
+                }
+                return Mercenaries.Hire(fighter, l.faction, town, l.silver) != null ? OfferResult.Done : OfferResult.Retry;
             }
+            Pawn p = l.asker;
+            if (p == null || p.Dead || !p.Spawned || p.Map != map || p.IsPrisoner) return OfferResult.Moot;
             if (l.kind != PleaKind.Refuge || p.Faction != l.faction) return OfferResult.Moot;
             Roots.JoinRefugee(p, town);
             if (p.Faction != Faction.OfPlayer) return OfferResult.Retry;
@@ -189,6 +225,7 @@ namespace LivingWorld
         {
             if (l.map is not { Disposed: false } map || !Find.Maps.Contains(map) || !map.IsPlayerHome) return "LW_Moot_Colony".Translate().Resolve();
             if (Commissions.IssuerTown(l.homeId, l.faction) == null) return "LW_Moot_Town".Translate().Resolve();
+            if (l.kind == PleaKind.BuyFood && Carriers(l) == null) return "LW_Moot_Visitors".Translate().Resolve();
             if (l.kind == PleaKind.BuyFood) return "LW_Moot_Silver".Translate().Resolve();
             if (l.kind == PleaKind.Mercenary && l.faction.HostileTo(Faction.OfPlayer)) return "LW_Moot_Hostile".Translate(l.faction.Name.Named("FACTION")).Resolve();
             return "LW_Moot_Asker".Translate((l.asker?.LabelShort ?? "?").Named("NAME")).Resolve();
@@ -204,8 +241,9 @@ namespace LivingWorld
         }
     }
 
-    public class ChoiceLetter_VisitorPlea : ChoiceLetter
+    public class ChoiceLetter_VisitorPlea : ChoiceLetter_Fighter
     {
+        protected override Pawn Fighter => kind == PleaKind.Mercenary ? asker : null;
         public PleaKind kind;
         public Faction faction;
         public Pawn asker;
@@ -222,20 +260,79 @@ namespace LivingWorld
                     yield return Option_Close;
                     yield break;
                 }
-                yield return new DiaOption(kind == PleaKind.BuyFood ? "LW_Plea_BuyFoodAccept".Translate(silver)
+                var accept = new DiaOption(kind == PleaKind.BuyFood ? "LW_Plea_BuyFoodAccept".Translate(silver)
                     : kind == PleaKind.Mercenary ? "LW_Plea_MercenaryAccept".Translate(asker?.LabelShort ?? "?", silver)
                     : "LW_Plea_RefugeAccept".Translate(asker?.LabelShort ?? "?"))
                 {
-                    action = () =>
-                    {
-                        if (ArchivedOnly || TimeoutPassed) return;
-                        VisitorPleas.Resolve(this, VisitorPleas.TryAccept(this), () => VisitorPleas.MootReason(this));
-                    },
+                    action = () => Answer(),
                     resolveTree = true,
                 };
+                if (kind == PleaKind.Mercenary && (ContractBlocker() ?? FighterBlocker(asker, map.mapPawns.FreeAdultColonistsSpawned) ?? DepartureBlocker()) is string reason)
+                    accept.Disable(reason);
+                yield return accept;
+                if (kind == PleaKind.Mercenary)
+                {
+                    // Keep the letter paused underneath. Dismissing the menu leaves every answer available.
+                    var choose = new DiaOption("LW_Plea_OtherFighter".Translate());
+                    choose.action = () =>
+                    {
+                        if (ArchivedOnly || TimeoutPassed) return;
+                        Find.WindowStack.Add(new FloatMenu(FighterOptions(choose.dialog)));
+                    };
+                    yield return choose;
+                }
                 yield return Option_Reject;
                 yield return Option_Postpone;
             }
+        }
+
+        private void Answer(Pawn fighter = null, Window dialog = null)
+        {
+            if (ArchivedOnly || TimeoutPassed || dialog is { IsOpen: false }) return;
+            var result = VisitorPleas.TryAccept(this, fighter);
+            VisitorPleas.Resolve(this, result, () => VisitorPleas.MootReason(this));
+            if (result != OfferResult.Retry) dialog?.Close();
+        }
+
+        private string ContractBlocker()
+        {
+            if (map is not { Disposed: false } || !Find.Maps.Contains(map) || !map.IsPlayerHome
+                || Commissions.IssuerTown(homeId, faction) == null || faction.HostileTo(Faction.OfPlayer))
+                return "LW_Moot_Because".Translate(VisitorPleas.MootReason(this).Named("REASON")).Resolve();
+            return null;
+        }
+
+        private string FighterBlocker(Pawn pawn, ICollection<Pawn> adults)
+        {
+            if (pawn?.MapHeld != null && pawn.MapHeld != map) return "LW_Travel_Offer".Translate(pawn.LabelShort).Resolve();
+            if (Mercenaries.HireBlocker(pawn, adults) is string key) return key.Translate(pawn?.LabelShort ?? "?").Resolve();
+            return null;
+        }
+
+        private string DepartureBlocker() => map.Parent is Settlement ? PartyBudget.PlayerBlocker()
+            : "LW_Moot_Because".Translate("LW_Moot_Colony".Translate().Named("REASON")).Resolve();
+
+        private List<FloatMenuOption> FighterOptions(Window dialog)
+        {
+            if (ContractBlocker() is string reason) return [new FloatMenuOption(reason, null)];
+
+            var adults = map.mapPawns.FreeAdultColonistsSpawned.ToHashSet();
+            var rows = new List<(int chance, FloatMenuOption option)>();
+            string unavailable = DepartureBlocker();
+            foreach (Pawn pawn in map.mapPawns.FreeColonists.ToList())
+            {
+                string weapon = pawn.equipment?.Primary?.LabelNoCount ?? "LW_Fighter_Unarmed".Translate().Resolve();
+                string label = "LW_Fighter_Equipment".Translate(pawn.LabelShort, weapon).Resolve();
+                if ((FighterBlocker(pawn, adults) ?? unavailable) is string why)
+                {
+                    rows.Add((-1, new FloatMenuOption(label + "\n" + why, null)));
+                    continue;
+                }
+                var risk = FighterRisk.For(pawn);
+                rows.Add((risk.Unhurt, new FloatMenuOption(label + "\n" + risk.ContractOutlook.Resolve(), () => Answer(pawn, dialog))));
+            }
+            if (rows.Count == 0) return [new FloatMenuOption("LW_Travel_Gone".Translate(), null)];
+            return rows.OrderByDescending(row => row.chance).Select(row => row.option).ToList();
         }
 
         public override void ExposeData()
@@ -246,7 +343,10 @@ namespace LivingWorld
             Scribe_References.Look(ref asker, "asker");
             Scribe_Values.Look(ref silver, "silver");
             Scribe_Values.Look(ref homeId, "home", -1);
-            Scribe_References.Look(ref map, "map");
+            // The archive can outlive the colony that received the plea.
+            Map savedMap = Scribe.mode == LoadSaveMode.Saving && !Find.Maps.Contains(map) ? null : map;
+            Scribe_References.Look(ref savedMap, "map");
+            if (Scribe.mode == LoadSaveMode.ResolvingCrossRefs) map = savedMap;
         }
     }
 }

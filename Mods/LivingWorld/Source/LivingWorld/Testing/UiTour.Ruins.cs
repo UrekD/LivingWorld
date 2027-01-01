@@ -9,7 +9,7 @@ using static LivingWorld.Testing.CommsHubChecks;
 
 namespace LivingWorld.Testing;
 
-/// <summary>Pictures of an explored ruin: the whole map, the town close up, and the ruin on the world map afterwards. Last of all, so -livingworld-tour-from=ruin-map keeps only these.</summary>
+/// <summary>Pictures of an explored ruin: the whole map, the town close up, and the ruin on the world map afterwards. Only the steps of the last home (UiTour.V22.cs) come after them, for -livingworld-tour-from=ruin-map.</summary>
 public static partial class UiTour
 {
     private static DestroyedSettlement tourRuin;

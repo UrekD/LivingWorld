@@ -67,6 +67,8 @@ namespace LivingWorld
             Faction people = town.Faction;
             if (p.Faction != people) p.SetFaction(people);
             if (p.Faction != people) return;
+            // Whoever leaves over the map's edge walks home (Story/Homeward.cs); shut gates are then a destination like any other.
+            if (!fled && Homeward.TryPlan(p, root, town, banished)) return;
             if (Sickness.Shut(town.GetComponent<CompSettlementLife>()))
             {
                 root.waiting = true;
@@ -75,16 +77,27 @@ namespace LivingWorld
                 Figures.ResetCache();
                 return;
             }
-            if (banished) Prisoners.SetNews(town.ID, people, CaptiveNews.CastOut);
-            MessageLines.Send((banished ? "LW_Left_Banished" : "LW_Left_Home").Translate(p.Named("PAWN"), town.Label.Named("TOWN")).Resolve(), town, MessageTypeDefOf.NeutralEvent);
-            if (!fled) FaithSpread.CameHome(p, town, root.capturedTick < 0 ? null : root.capturedTick, root.arrivalFaith);
+            ArrivedHome(p, town, banished, root.capturedTick < 0 ? null : root.capturedTick, root.arrivalFaith, fled, walked: false);
             root.arrivalFaith = null;
             root.capturedTick = -1;
-            Figure known = Figures.RegisterFormer(p, town);
+        }
+
+        /// <summary>One of the colony's lives in the town now: the town hears of a banishing, the faith they carry counts, they are a known
+        /// person of the town with a line in the Chronicle. At once (as before) or the day they walked there.</summary>
+        internal static void ArrivedHome(Pawn p, Settlement town, bool banished, int? capturedTick, string arrivalFaith, bool fled, bool walked)
+        {
+            LivingWorldComponent comp = LivingWorldComponent.Instance;
+            Faction people = town.Faction;
+            if (banished) Homeward.Part("news", () => Prisoners.SetNews(town.ID, people, CaptiveNews.CastOut));
+            string key = walked ? (banished ? "LW_Homeward_ArrivedBanished" : "LW_Homeward_Arrived") : (banished ? "LW_Left_Banished" : "LW_Left_Home");
+            Homeward.Part("message", () => MessageLines.Send(key.Translate(p.Named("PAWN"), town.Label.Named("TOWN")).Resolve(), town, MessageTypeDefOf.NeutralEvent));
+            if (!fled) Homeward.Part("faith", () => FaithSpread.CameHome(p, town, capturedTick, arrivalFaith));
+            Figure known = null;
+            Homeward.Part("known person", () => known = Figures.RegisterFormer(p, town));
             ChronicleEventDef def = LWChronicleDefOf.LW_ColonistWentHome;
             // Not an entry of the colony's own: these count as renown, and sending people away earns none.
-            Figures.AddDeed(known, comp.chronicle.RecordIfAvailable(def, def.text.Formatted((p.Name?.ToStringFull ?? p.LabelShort).Named("NAME"),
-                Faction.OfPlayer.Name.Named("COLONY"), town.Label.Named("TOWN"), people.Name.Named("FACTION")).Resolve(), people, wo: town, silent: true));
+            Homeward.Part("chronicle line", () => Figures.AddDeed(known, comp.chronicle.RecordIfAvailable(def, def.text.Formatted((p.Name?.ToStringFull ?? p.LabelShort).Named("NAME"),
+                Faction.OfPlayer.Name.Named("COLONY"), town.Label.Named("TOWN"), people.Name.Named("FACTION")).Resolve(), people, wo: town, silent: true)));
         }
     }
 

@@ -154,6 +154,7 @@ internal static partial class RoundsChecks
         {
             ("R1 a trader group leaves the colony, visits one town, comes home; silver counted once", R1Trader),
             ("R2 the same for travellers; their effects happen once per stop", R2Visitors),
+            ("R2b travellers whose home town fell make no further stop", R2bHomeless),
             ("R3 the town is razed or turns hostile on the way: they go home", R3Gone),
             ("R4 couriers, aid, raids and quest groups make no stop", R4NoStop),
             ("R4b an open invitation blocks a stop and ends once", R4bInvited),
@@ -266,6 +267,26 @@ internal static partial class RoundsChecks
             Expect(WorldParty.All.Count == baseline, $"parties leaked: {WorldParty.All.Count} live, {baseline} before");
         }
         finally { Kill(p); }
+    }
+
+    /// <summary>R2b: travellers walk on to one more town, but not when the town they come from is gone.</summary>
+    private static void R2bHomeless()
+    {
+        if (!FindPair(3f, 18f, out CompSettlementLife a, out CompSettlementLife b)) Skip("no two towns of one faction within 18 tiles");
+        using var pins = new Pins();
+        foreach (bool homeless in new[] { false, true })
+        {
+            WorldParty p = NpcVisits.Launch(a, b);
+            try
+            {
+                Expect(p != null, "NpcVisits.Launch made no party");
+                if (homeless) p.originId = -1;
+                ArriveAt(p, b.Settlement);
+                if (!homeless) Expect(p.NpcVisitStop, "precondition: the travellers with a home did not walk on");
+                else Expect(!p.NpcVisitStop && (p.Destroyed || p.phase == PartyPhase.Returning), $"the homeless travellers walked on to {p.Destination?.Label ?? "nowhere"} (phase {p.phase})");
+            }
+            finally { Kill(p); }
+        }
     }
 
     /// <summary>R3: the town they walk on to turns hostile or is razed on the way: the guards of the leg send them home.</summary>

@@ -312,6 +312,7 @@ namespace LivingWorld
             TaggedString text = Words(r.told == TakenTold.LastWord ? "LW_Taken_LastWord" : "LW_Taken_PriceText", r, town, OpenMatters.Left(r.EndAt(Now) - Now));
             if (r.noHomeSince >= 0 || Sickness.Shut(town.GetComponent<CompSettlementLife>()) || HomeFor(0) == null)
                 text += "\n\n" + "LW_Taken_Paused".Translate();
+            if (Signposts.Free(r.pawn, town) is string free) text += "\n\n" + free;
             return text;
         }
 

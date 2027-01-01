@@ -250,7 +250,9 @@ namespace LivingWorld.Testing
             option.action();
             Dialog_MessageBox dialog = Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault();
             ExpectText(dialog?.text.Resolve(), "the confirmation", f.name, f.homeName, q.price.ToString(), q.count.ToString(),
-                Commissions.DueDays.ToString(), "Going back costs nothing", $"send {f.name} away", "Not on this visit", "For collection", "asks you for no other goods");
+                Commissions.DueDays.ToString(), "later visit", "on delivery", "Breaking the deal costs up to 5");
+            Expect(NoticesChecks.ShortOrder(dialog?.text.Resolve()) && dialog.buttonAText == $"Offer for {q.price} silver",
+                "offers: expected short terms and the offer price on the button");
             Expect(BooksOf(r, f, def).Equals(before), "offers: opening the confirmation moved something");
             using var scope = new MessageScope();
             Confirm(dialog);
@@ -821,14 +823,16 @@ namespace LivingWorld.Testing
         }
 
         /// <summary>Runs the body with a second colony on the surface (a bare map), listed after the first; false when no tile near the first is free.</summary>
-        private static bool WithSecondColony(SellRig r, Func<Map, bool> body)
+        private static bool WithSecondColony(SellRig r, Func<Map, bool> body) => WithSecondColony(r.Map, body);
+
+        internal static bool WithSecondColony(Map first, Func<Map, bool> body)
         {
-            var tiles = new List<PlanetTile> { r.Map.Tile };
+            var tiles = new List<PlanetTile> { first.Tile };
             PlanetTile free = PlanetTile.Invalid;
             for (int i = 0; i < tiles.Count && i < 20 && !free.Valid; i++)
             {
                 var near = new List<PlanetTile>();
-                r.Map.Tile.Layer.GetTileNeighbors(tiles[i], near);
+                first.Tile.Layer.GetTileNeighbors(tiles[i], near);
                 foreach (PlanetTile t in near)
                 {
                     if (tiles.Contains(t)) continue;
@@ -869,7 +873,7 @@ namespace LivingWorld.Testing
 
         /// <summary>
         /// O19, O20: the goods are ready at the second colony only. A due visit to the first ends nothing, the merchant is sent to the second (to the first when no colony has
-        /// the goods), a lapse costs no fame, and a delivery letter answered after the merchant left takes the goods where they are.
+        /// the goods), a lapse costs no fame, and a delivery letter answered after the merchant left takes nothing.
         /// </summary>
         private static bool OfferSecondColony(SellRig r, bool own)
         {
@@ -923,8 +927,11 @@ namespace LivingWorld.Testing
                 Commissions.Open(f, def, count, 50);
                 Visit(f, r.Home, second);
                 ChoiceLetter_Commission letter = Letters(f, delivery: true).FirstOrDefault();
-                Expect(letter != null && Commissions.Accept(letter) && f.commissionDef == null && CountOnMap(second, def) == 0 && Demands.ColonySilver(second) == 50,
-                    $"offers: {label}: the letter answered late left {CountOnMap(second, def)} goods and {Demands.ColonySilver(second)} silver at the second colony");
+                Expect(letter != null && Commissions.Accept(letter) && f.commissionDef == def && CountOnMap(second, def) == count && Demands.ColonySilver(second) == 0,
+                    $"offers: {label}: the letter answered late left {CountOnMap(second, def)} of {count} goods and {Demands.ColonySilver(second)} silver at the second colony, order {f.commissionDef?.defName ?? "none"}");
+                if (letter != null) While(f, second, () => Commissions.Accept(letter));
+                Expect(f.commissionDef == null && CountOnMap(second, def) == 0 && Demands.ColonySilver(second) == 50,
+                    $"offers: {label}: with the merchant at the second colony the letter left {CountOnMap(second, def)} goods and {Demands.ColonySilver(second)} silver there");
                 Tidy(r, f);
                 return true;
             });

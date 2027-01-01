@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Choose a side in a war (specs/v22.md, part C, slice C1; Story/Sides.cs). GRUDGE and BACKGRUDGE are words ("a grudge", LW_Why_Grudge*). No colour tags: the lines stand inside a letter's dialog. -->
+  <LW_Sides_Stand>Stand with {0}</LW_Sides_Stand>
+  <LW_Sides_Back>Back to the letter</LW_Sides_Back>
+  <LW_Sides_Ask>Stand with {SIDE} against {ENEMY}?\n\nAt once: goodwill +{GAIN} with {SIDE} ({SIDEAFTER} after), -{LOSS} with {ENEMY} ({ENEMYAFTER} after{HOSTILE}), and {ENEMY} holds {GRUDGE} against the colony.\n\nUntil the war ends, the merchants of {ENEMY} stay away from the colony and its towns are shut to the colony's caravans. If the loss turns {ENEMY} hostile, its warriors may come for the colony as part of the war.\n\nThe colony can stand in one war at a time. It can step back on the Wars page, for a loss of about {BACK} goodwill with {SIDE} and {BACKGRUDGE} there. To stay out of the war, close the letter.</LW_Sides_Ask>
+  <LW_Sides_AskHostile>, hostile</LW_Sides_AskHostile>
+  <LW_Sides_Taken>The colony stands with {0} against {1}. The merchants of {1} stay away and its towns are shut to your caravans until the war ends.</LW_Sides_Taken>
+  <LW_Sides_SteppedBack>The colony stepped back from the side of {0}.</LW_Sides_SteppedBack>
+  <LW_Sides_LastHome>The colony has no home left, but it still stands with {0} in the war. "Step back" on the Wars page ends that.</LW_Sides_LastHome>
+  <LW_Grudge_TookSide>took {0}'s side against us</LW_Grudge_TookSide>
+  <LW_Grudge_LeftSide>left our side in the war</LW_Grudge_LeftSide>
+  <!-- The Wars page. -->
+  <LW_Sides_Row>you stand with {0}</LW_Sides_Row>
+  <LW_Sides_RowEnded>you stood with {0}</LW_Sides_RowEnded>
+  <LW_Sides_RowUntil>you stood with {0} until {1}</LW_Sides_RowUntil>
+  <LW_Sides_StepBack>Step back</LW_Sides_StepBack>
+  <LW_Sides_StepBackTip>Leave the side of {0} before the war ends. The dialog names the price.</LW_Sides_StepBackTip>
+  <LW_Sides_StepBackAsk>Step back from the side of {SIDE}?\n\nGoodwill -{BACK} with {SIDE} ({BACKAFTER} after{HOSTILE}), and {SIDE} holds {BACKGRUDGE} against the colony. {TOWNS}</LW_Sides_StepBackAsk>
+  <LW_Sides_StepBackOpen>{ENEMY} keeps its grudge, but its towns open to the colony's caravans again and its merchants come as before.</LW_Sides_StepBackOpen>
+  <LW_Sides_StepBackHostile>{ENEMY} keeps its grudge and stays hostile: its towns open and its merchants come only when there is peace with it.</LW_Sides_StepBackHostile>
+  <!-- The enemy's towns. -->
+  <LW_Sides_ShutReason>shut to you: you stand with {0} in the war against it</LW_Sides_ShutReason>
+  <LW_Sides_Inspect>Shut to your caravans. You stand with {0} in the war against it.</LW_Sides_Inspect>
+</LanguageData>

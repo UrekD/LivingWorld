@@ -61,7 +61,8 @@ internal static class TownPatients
         allowed = component.GetMethod("IsDiseaseAllowed", new[] { typeof(HediffDef) });
         factionAllowed = component.GetMethod("IsFactionAllowed", new[] { typeof(FactionDef) });
         job = resolve("Hospital.LordJob_VisitColonyAsPatient")?.GetConstructor(new[] { typeof(Faction) });
-        if (spawn == null || dismissed == null || allowed == null || factionAllowed == null || job == null) return;
+        if (spawn == null || dismissed == null || allowed?.ReturnType != typeof(bool) || allowed.IsStatic
+            || factionAllowed?.ReturnType != typeof(bool) || factionAllowed.IsStatic || job == null) return;
         canSpawn = check.CreateDelegate<Func<Map, bool>>();
         generate = make.CreateDelegate<Func<Faction, Pawn>>();
         harmony.Patch(discharge, prefix: new HarmonyMethod(typeof(TownPatients), nameof(Discharge)));
@@ -70,14 +71,18 @@ internal static class TownPatients
         pandemic = Enum.Parse(mode, "Pandemic");
     }
 
+    internal static bool AllowsPlague(object hospital) => !PlagueTravel.PlagueDisabled()
+        && (bool)allowed.Invoke(hospital, new object[] { HediffDefOf.Plague });
+
+    internal static bool AllowsFaction(object hospital, Faction f) => (bool)factionAllowed.Invoke(hospital, new object[] { f.def });
+
     // Use Hospital's own occasional single arrival. Its gate checks opening hours,
     // free beds, conditions and access. Leave unrelated visits and mass events alone.
     private static bool Arrival(IncidentParms __0, ref bool __result)
     {
         if (!Active || !Sickness.Any || !LivingWorldMod.Settings.townPatients || LivingWorldMod.PreparingForRemoval
-            || __0.target is not Map map || !Neighbourhood.OnSurface(map) || PlagueTravel.PlagueDisabled()
-            || map.GetComponent(HospitalRoster.Component) is not { } hospital
-            || !(bool)allowed.Invoke(hospital, new object[] { HediffDefOf.Plague })) return true;
+            || __0.target is not Map map || !Neighbourhood.OnSurface(map)
+            || map.GetComponent(HospitalRoster.Component) is not { } hospital || !AllowsPlague(hospital)) return true;
         foreach (var s in LivingWorldComponent.Instance.sickTowns)
         {
             if (!TryAdmit(map, hospital, s)) continue;
@@ -98,7 +103,7 @@ internal static class TownPatients
         Faction f = town.Faction;
         if (f.defeated || f.HostileTo(Faction.OfPlayer)
             || f.def.defName.Contains("VREA", StringComparison.OrdinalIgnoreCase)
-            || !(bool)factionAllowed.Invoke(hospital, new object[] { f.def })
+            || !AllowsFaction(hospital, f)
             || GenHostility.AnyHostileActiveThreatToPlayer(map) || !canSpawn(map)) return false;
 
         // Hospital's generator forces a fresh pawn. Its pandemic worker applies real

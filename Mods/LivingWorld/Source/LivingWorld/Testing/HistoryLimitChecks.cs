@@ -241,6 +241,7 @@ namespace LivingWorld.Testing
                 Expect(comp.chronicle.PruneRuns == pruneBefore, "the full case pruned the chronicle, so its counts no longer hold");
                 var every = comp.chronicle.entries.Where(e => !seen.Contains(e.id)).ToList();
                 Expect(every.Any(e => e.defName == "LW_StoryBegins"), "the full run's chronicle holds no opening event");
+                Expect(every.Find(e => e.defName == "LW_StoryBegins")?.text.StripTags().Contains("1 year of") == true, $"the opening of a one-year history reads: {every.Find(e => e.defName == "LW_StoryBegins")?.text}");
                 Expect(WorldHistory.ReplayEvents.Select(e => e.id).SequenceEqual(every.Select(e => e.id)),
                     $"the full replay is not every chronicle event including the opening (replayed {WorldHistory.ReplayEvents.Count} of {every.Count})");
                 int events = WorldHistory.ReplayEvents.Count;

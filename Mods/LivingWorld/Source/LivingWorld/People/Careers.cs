@@ -2,11 +2,12 @@ using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI.Group;
 
 namespace LivingWorld
 {
     /// <summary>
-    /// Careers of notable people: a merchant who keeps coming becomes a merchant prince (a heavier purse each visit), a
+    /// Careers of notable people: a merchant who keeps coming becomes a merchant prince (a heavier purse each visit, from their people's treasury), a
     /// warlord who keeps raiding becomes a dread warlord (more follow them: bigger war bands). Old merchants and warlords
     /// retire and hand the work on to a grown child, who starts out unknown.
     /// </summary>
@@ -22,13 +23,34 @@ namespace LivingWorld
         public static void Notify_Led(Figure f)
         {
             TellRenown(f);
-            if (f.role != FigureRole.Merchant || !f.Renowned || f.pawn?.inventory == null) return;
+            if (f.role != FigureRole.Merchant || !f.Renowned) return;
+            int silver = Mathf.FloorToInt(Mathf.Min(Rand.RangeInclusive(30, 60), (Commissions.PayerOf(f)?.treasury ?? 0f) / 10f)) * 10;
+            if (silver <= 0 || PurseCarrier(f.pawn?.GetLord()) is not Pawn carrier) return;
             Thing coins = ThingMaker.MakeThing(ThingDefOf.Silver);
-            coins.stackCount = Rand.RangeInclusive(30, 60) * 10;
-            int silver = coins.stackCount;
-            if (!f.pawn.inventory.innerContainer.TryAdd(coins)) return;
+            coins.stackCount = silver;
+            if (!carrier.inventory.innerContainer.TryAdd(coins))
+            {
+                coins.Destroy();
+                return;
+            }
+            // The group's opening purse was counted before this: what is not spent comes back to the treasury with the trade's earnings.
+            Commissions.PayerOf(f).treasury -= silver;
             StatPrinceSilver += silver;
             MessageLines.Send("LW_Career_PrinceSilver".Translate(f.pawn.Named("PAWN"), (f.homeName ?? "?").Named("HOME"), silver.Named("SILVER")), f.pawn, MessageTypeDefOf.PositiveEvent);
+        }
+
+        /// <summary>The pack animal that carries the caravan's silver, else its first one: the game trades from their packs, never from the merchant's own pockets. Null without one.</summary>
+        private static Pawn PurseCarrier(Lord lord)
+        {
+            if (lord == null) return null;
+            Pawn first = null;
+            foreach (Pawn p in lord.ownedPawns)
+            {
+                if (p.GetTraderCaravanRole() != TraderCaravanRole.Carrier) continue;
+                if (Bridge.SilverOf(p) > 0) return p;
+                first ??= p;
+            }
+            return first;
         }
 
         /// <summary>The rise is told once, in the chronicle.</summary>

@@ -101,6 +101,7 @@ namespace LivingWorld
             if (Mathf.Abs(season - 1f) >= 0.15f)
                 SummaryLine(ref y, outer, headW, (season > 1f ? "LW_Tab_Harvest" : "LW_Tab_LeanSeason").Translate(season.ToString("F2"), CountLabel.Days(reserve)));
             else SummaryLine(ref y, outer, headW, "LW_Tab_FoodReserve".Translate(CountLabel.Days(reserve)));
+            if (Pollution.InspectLine(s) is string pollutionLine) SummaryLine(ref y, outer, headW, pollutionLine); // with the food it takes, never in a fold
             int garrisonNow = Mathf.RoundToInt(s.garrison);
             int summaryFlags = (siege != null ? 1 : 0) | (aid != null ? 2 : 0);
             if (garrisonSummary == null || garrisonSummaryGarrison != garrisonNow || garrisonSummaryUnrest != s.unrest
@@ -124,7 +125,7 @@ namespace LivingWorld
             }
             float summaryY = y;
             SummaryLine(ref y, outer, headW, garrisonSummary);
-            TooltipHandler.TipRegion(new Rect(outer.x, outer.y + summaryY, headW, y - summaryY), glossTipUnrest);
+            Signposts.UnrestTip(new Rect(outer.x, outer.y + summaryY, headW, y - summaryY), glossTipUnrest, s);
             // Above the list, which can be scrolled away.
             if (ThreatNews.TownLine(s) is string threat) SummaryLine(ref y, outer, headW, threat);
             var view = new Rect(0f, 0f, headW, lastHeight);
@@ -224,7 +225,6 @@ namespace LivingWorld
                 int territory = Territory.TileCount(st);
                 if (territory > 0) Line(ref y, view.width, CountLabel.Of("LW_Inspect_Territory", territory));
                 if (Roads.InspectLine(st) is string road) Line(ref y, view.width, road);
-                if (Pollution.InspectLine(s) is string pollutionLine) Line(ref y, view.width, pollutionLine);
                 DrawRoadHistory(st, view.width, outer, ref y);
                 if (s.growthState != GrowthState.Unknown) Line(ref y, view.width, ("LW_Tab_Growth_" + s.growthState).Translate()); // known after the first day
                 if (Fame.Line(s, s.fame > 0f && LivingWorldMod.Settings.worldParties ? MayVisitThisHour(s, Find.TickManager.TicksGame) : null) is string fame) Line(ref y, view.width, fame);

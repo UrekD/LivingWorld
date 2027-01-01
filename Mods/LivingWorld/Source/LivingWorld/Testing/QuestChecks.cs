@@ -15,7 +15,7 @@ namespace LivingWorld.Testing
     /// failures leave vanilla's values, and with the setting off everything is vanilla.</summary>
     public static class QuestChecks
     {
-        internal const int CasesTotal = 9;
+        internal const int CasesTotal = 10;
         internal static int CasesDone;
 
         /// <summary>While not null, the items vanilla's request validator accepts (by its map-dependent tests) are exactly these.</summary>
@@ -353,6 +353,8 @@ namespace LivingWorld.Testing
                     Log.Message($"[LivingWorld:test] quests: Q2 candidates {n}, short town weight {w:F2}, picked {hits}/60");
                     CasesDone++;
                 }
+
+                SearchBudget(comp, origin, star);
 
                 {
                     ShortT();
@@ -693,6 +695,7 @@ namespace LivingWorld.Testing
                 settings.simulateEconomy = economy;
                 TradeRequests.TestThrowWeight = false;
                 TradeRequests.TestThrowValidator = false;
+                TradeRequests.TestReach = null;
                 for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
                 undo.Clear();
                 foreach (Quest q in quests)
@@ -707,6 +710,105 @@ namespace LivingWorld.Testing
                 TradeRequests.LastTownIds.Clear();
                 TradeRequests.LastThings.Clear();
                 Log.Message($"[LivingWorld:test] quests: {TradeRequests.Summary()}");
+            }
+        }
+
+        /// <summary>
+        /// Q9: a pick among many short towns looks for a way to a few of them only, and each town keeps the odds its weight gives it. A small pool, and a
+        /// big one whose towns can all be reached, give the very town and Rand state a draw over all the weights gives.
+        /// </summary>
+        private static void SearchBudget(LivingWorldComponent comp, PlanetTile origin, CommodityDef star)
+        {
+            var pool = new List<Settlement>();
+            var markets = new List<CommissionChecks.MarketSnap>();
+            int tick = Find.TickManager.TicksGame, most = 0, total = 0, draws = 0;
+
+            Settlement Draw(List<Settlement> among, int seed, bool weighAll, out (uint seed, uint iterations) rand)
+            {
+                Find.TickManager.DebugSetTicksGame(Find.TickManager.TicksGame + 1); // what is known of the roads lasts one tick
+                int searches = TradeRequests.StatTownSearches;
+                Settlement pick = null;
+                Rand.PushState(seed);
+                try
+                {
+                    if (weighAll) among.TryRandomElementByWeight(s => TradeRequests.TownWeight(s, origin), out pick);
+                    else
+                    {
+                        Expect(TradeRequests.BeginTowns(townNode, origin), "Q9: fixture: the town pick is not read");
+                        foreach (Settlement s in among) TradeRequests.CollectTown(s);
+                        pick = TradeRequests.EndTowns(among[0]);
+                    }
+                    rand = RandState();
+                }
+                finally
+                {
+                    Rand.PopState();
+                    TradeRequests.ClearTowns();
+                }
+                if (weighAll) return pick;
+                searches = TradeRequests.StatTownSearches - searches;
+                most = Math.Max(most, searches);
+                total += searches;
+                draws++;
+                return pick;
+            }
+
+            void Same(List<Settlement> among, string what)
+            {
+                most = total = draws = 0;
+                int differ = 0;
+                for (int i = 0; i < 40; i++)
+                    if (Draw(among, 5000 + i, false, out var rand) != Draw(among, 5000 + i, true, out var randAll) || rand != randAll) differ++;
+                Log.Message($"[LivingWorld:test] quests: Q9 {what}: {among.Count} short towns, {total} path searches in {draws} picks (most {most}), {differ} picks differ");
+                Expect(differ == 0, $"Q9: {what}: {differ} of 40 picks or Rand states differ from a draw over all the weights");
+            }
+
+            try
+            {
+                foreach (CompSettlementLife life in comp.activeSettlements)
+                {
+                    Settlement s = life.Settlement;
+                    if (pool.Count == 40) break;
+                    if (!life.Active || !s.Tile.Valid || s.Tile.Layer != origin.Layer) continue;
+                    markets.Add(new CommissionChecks.MarketSnap(life));
+                    if (Neutral(life) && Short(life, star)) pool.Add(s);
+                }
+                if (pool.Count < 12)
+                {
+                    CommissionChecks.problems.Add($"commissions: Q9: fixture: {pool.Count} towns can be made short (need 12)");
+                    return;
+                }
+                var far = new HashSet<Settlement>(pool.Where((s, i) => i % 2 == 1));
+                TradeRequests.TestReach = s => !far.Contains(s);
+                Same(pool.Take(8).ToList(), "a small pool, half of it too far");
+                TradeRequests.TestReach = s => true;
+                Same(pool, "a big pool in reach");
+                Expect(most <= 8, $"Q9: a pick among {pool.Count} short towns in reach made {most} path searches");
+
+                TradeRequests.TestReach = s => !far.Contains(s);
+                const int rolls = 4000;
+                most = total = draws = 0;
+                int tooFar = 0;
+                for (int i = 0; i < rolls; i++)
+                    if (far.Contains(Draw(pool, 20000 + i, false, out _))) tooFar++;
+                float p = far.Count / pool.Sum(s => TradeRequests.TownWeight(s, origin));
+                double margin = 4 * Math.Sqrt(rolls * p * (1 - p));
+                Log.Message($"[LivingWorld:test] quests: Q9 a big pool, half of it too far: {pool.Count} short towns, {total} path searches in {draws} picks (most {most}), a town too far {tooFar} times, {rolls * p:F0} by the weights");
+                Expect(Math.Abs(tooFar - rolls * p) <= margin, $"Q9: a town too far was picked {tooFar} times of {rolls}, {rolls * p:F0} +- {margin:F0} by the weights");
+                Expect(most <= 8, $"Q9: a pick among {pool.Count} short towns, half of them too far, made {most} path searches");
+
+                TradeRequests.TestReach = null;
+                most = total = draws = 0;
+                Draw(pool, 31, false, out _);
+                Log.Message($"[LivingWorld:test] quests: Q9 the real roads: {pool.Count} short towns, {total} path searches in one pick");
+                Expect(most <= 8, $"Q9: a pick on the real roads made {most} path searches");
+                CasesDone++;
+            }
+            finally
+            {
+                TradeRequests.TestReach = null;
+                Find.TickManager.DebugSetTicksGame(tick);
+                foreach (CommissionChecks.MarketSnap market in markets) market.Restore();
             }
         }
 

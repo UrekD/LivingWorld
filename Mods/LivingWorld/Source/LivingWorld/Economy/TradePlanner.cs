@@ -41,6 +41,8 @@ namespace LivingWorld
     /// </summary>
     public static class TradePlanner
     {
+        /// <summary>The game counts the colony's stock this often.</summary>
+        private const int StockTicks = 204;
         public const int SellShown = 15, RoutesShown = 10;
         private const int MaxReps = 31;
         private const float ColdReachMs = 0.25f;
@@ -128,7 +130,7 @@ namespace LivingWorld
         private static PlanetTile homeTile = PlanetTile.Invalid;
         private static CommodityDef filter;
         private static bool onlyHave, dirty = true;
-        private static int builtDay = -1, builtRoads = -1, stampRoads = -1, stampBucket = -1, probeIndex, reachable, lastStepFrame = -1;
+        private static int builtDay = -1, builtRoads = -1, stampRoads = -1, stampBucket = -1, haveBucket = -1, probeIndex, reachable, lastStepFrame = -1;
         private static bool builtPrices, builtDrugs;
         private static CaravanOptionsCompat.Snapshot caravanOptions = CaravanOptionsCompat.Absent;
         private static float negotiatorGain;
@@ -230,7 +232,7 @@ namespace LivingWorld
             filter = null;
             onlyHave = false;
             dirty = true;
-            builtDay = builtRoads = stampRoads = stampBucket = lastStepFrame = -1;
+            builtDay = builtRoads = stampRoads = stampBucket = haveBucket = lastStepFrame = -1;
             probeIndex = reachable = holdFrames = 0;
             PathsLastFrame = ColdReachLastFrame = StatRebuilds = StatSearches = StatColdReach = MaxPathsInFrame = 0;
             LastRebuildMs = LastRowsMs = PathMsMax = PathMsLastFrame = FrameLongestMs = LongestSearchMs = RowsMsMax = 0d;
@@ -252,10 +254,32 @@ namespace LivingWorld
             CaravanOptionsCompat.Snapshot options = CaravanOptionsCompat.Read();
             bool sameWorld = !dirty && home == homeMap && home != null && home.Tile == homeTile && DayNow == builtDay
                              && RoadsNow == builtRoads && LivingWorldMod.Settings.marketPrices == builtPrices && DrugTrade.On == builtDrugs && options == caravanOptions;
-            if (sameWorld && goodFilter == filter && haveOnly == onlyHave) return false;
+            if (sameWorld && goodFilter == filter && haveOnly == onlyHave)
+                return status == Status.Ready && Find.TickManager.TicksGame / StockTicks != haveBucket && Recount();
             if (sameWorld) Refilter(goodFilter, haveOnly);
             else Rebuild(home, goodFilter, haveOnly, options);
             return true;
+        }
+
+        /// <summary>Counts the colony's stock again under rows that stay. Only with "what I have" on can a good that ran out or came in change which rows there are: then
+        /// they are picked again, and it is true.</summary>
+        private static bool Recount()
+        {
+            int[] was = (int[])have.Clone(), wasDrugs = (int[])hardDrugs.Clone();
+            CountHave(homeMap);
+            for (int i = 0; onlyHave && i < have.Length; i++)
+            {
+                if (have[i] > 0 == was[i] > 0 && have[i] - hardDrugs[i] > 0 == was[i] - wasDrugs[i] > 0) continue;
+                Refilter(filter, onlyHave);
+                return true;
+            }
+            for (int i = 0; i < sell.Count; i++)
+            {
+                SellRow row = sell[i];
+                row.have = counted[row.good.index] ? HaveAt(row.town, row.good.index) : -1;
+                sell[i] = row;
+            }
+            return false;
         }
 
         /// <summary>A new good filter or "what I have" setting over the towns already taken: the candidates and who is within reach stay, only the rows are picked again.</summary>
@@ -406,6 +430,7 @@ namespace LivingWorld
 
         private static void CountHave(Map home)
         {
+            haveBucket = Find.TickManager.TicksGame / StockTicks;
             int n = Commodities.Count;
             if (have.Length != n)
             {
@@ -961,7 +986,7 @@ namespace LivingWorld
             dirty = true;
         }
 
-        private static bool Allowed(CompSettlementLife town, CommodityDef good, ThingDef item, TradeAction action) =>
+        internal static bool Allowed(CompSettlementLife town, CommodityDef good, ThingDef item, TradeAction action) =>
             Sickness.CanTrade(town, good, action) && !DrugTrade.Banned(town, item);
 
         /// <summary>The town is not fit now, or its owner or trader kind (what the row's masks and factors came from) is not the one the rows were built with. A new owner can follow the kind and the market.</summary>

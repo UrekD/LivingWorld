@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using UnityEngine;
+using UnityEngine.InputSystem;
 using Verse;
 
 namespace LivingWorld.Testing;
@@ -18,7 +20,8 @@ public static partial class UiTour
     [HarmonyPatch(typeof(UiTour), nameof(Build))]
     private static class CommissionSellNowTour
     {
-        private static bool Prepare() =>
+        private static bool Prepare() => Enabled();
+        internal static bool Enabled() =>
             (GenCommandLine.TryGetCommandLineArg("livingworld-plan", out string plan) && !plan.NullOrEmpty()
                 ? plan : Environment.GetEnvironmentVariable("LIVINGWORLD_PLAN")) == "uitour";
 
@@ -28,10 +31,113 @@ public static partial class UiTour
             if (at < 0) return;
             steps.Insert(++at, (SellNowLetterStep, SellNowLetter));
             steps.Insert(++at, (SellNowMerchantStep, SellNowMerchant));
+            steps.Insert(++at, ("orders-ready-tip", () => ShowOrderTip(sellNowVisit)));
+            steps.Insert(++at, ("commission-sell-confirm", SellConfirm));
+            steps.Insert(++at, ("commission-delivery", CommissionDelivery));
             steps.Insert(++at, (GoodsOfferStep, GoodsOffer));
-            if (at - 2 < endTraceStep) endTraceStep += 3;
-            if (at - 2 < firstTraceStep) firstTraceStep += 3;
+            if (at - 5 < endTraceStep) endTraceStep += 6;
+            if (at - 5 < firstTraceStep) firstTraceStep += 6;
         }
+    }
+
+    private static void SelectOrderSteps()
+    {
+        steps.RemoveAll(s => s.name is not ("purchase-order" or "orders-tip" or "purchase-confirm" or "purchase-delivery"
+            or "commission-handover" or SellNowLetterStep or SellNowMerchantStep or "orders-ready-tip" or "commission-sell-confirm"
+            or "commission-delivery" or GoodsOfferStep or "aid-request-terms" or "commission-offer-terms" or "notices-matters" or "act-orders"));
+        // Let the opening incidents finish before arranging a visit. Keep the trade window on its trace repaint path.
+        if (steps.Count != 15) throw new InvalidOperationException("Incomplete order tour: " + string.Join(", ", steps.Select(s => s.name)));
+        var matters = steps.Single(s => s.name == "notices-matters");
+        var trade = steps.Single(s => s.name == "act-orders");
+        steps.Remove(matters);
+        steps.Insert(0, matters);
+        steps.Remove(trade);
+        steps.Add(trade);
+        (firstTraceStep, endTraceStep) = (steps.Count - 1, steps.Count);
+    }
+
+    private static string orderTip;
+
+    private static void ShowOrderTip(TourVisit visit)
+    {
+        CloseDialogs();
+        if (visit == null) return;
+        CameraJumper.TryJumpAndSelect(visit.figure.pawn);
+        orderTip = MerchantOrders.Command(visit.figure.pawn)?.defaultDesc ?? throw new InvalidOperationException("No orders tooltip");
+        tooltipTip = orderTip;
+        tooltipContains = null;
+        tooltipHovered = tooltipPainted = tooltipRegistered = 0;
+        tooltipArmedAt = Time.realtimeSinceStartup;
+        nextFrame = AwaitTooltip;
+    }
+
+    // Commands only register their tip once the pointer is already inside the button.
+    [HarmonyPatch(typeof(Command), "GizmoOnGUIInt")]
+    private static class HoverOrders
+    {
+        private static bool Prepare() => CommissionSellNowTour.Enabled();
+        private static void Postfix(Command __instance, Rect butRect)
+        {
+            if (orderTip == null || __instance is not MerchantOrders.OrdersCommand || __instance.defaultDesc != orderTip
+                || Event.current.type != EventType.Repaint || Verse.Mouse.IsOver(butRect)) return;
+            Vector2 at = GUIUtility.GUIToScreenPoint(butRect.center);
+            InputSystem.QueueMouseMove(new Vector2(at.x, Screen.height - at.y));
+        }
+    }
+
+    private static void CheckOrderConfirmation(bool sale = false)
+    {
+        orderTip = null;
+        Dialog_MessageBox dialog = Find.WindowStack.WindowOfType<Dialog_MessageBox>();
+        if (dialog == null || !dialog.buttonAText.Contains("silver") || !sale && !NoticesChecks.ShortOrder(dialog.text.Resolve()))
+            throw new InvalidOperationException("Missing short order or price on button");
+        Log.Message($"[LivingWorld:ui] order confirmation: {dialog.text.Resolve().StripTags()} | {dialog.buttonAText}");
+    }
+
+    private static void PurchaseDelivery()
+    {
+        CloseDialogs();
+        if (purchase == null) return;
+        Figure f = purchase.figure;
+        var q = PurchaseOrders.Orderable.Select(c => PurchaseOrders.Quote(purchase.life, c, PurchaseOrders.TechOf(purchase.Town.Faction))).First(q => q.Ok);
+        var orders = LivingWorldComponent.Instance.purchaseOrders;
+        var order = new PurchaseOrder
+        {
+            id = LivingWorldComponent.Instance.NextId(), figureId = f.id, merchantName = f.name, townId = purchase.Town.ID,
+            townName = purchase.Town.Label, ownerFactionId = f.factionId, thing = q.thing, commodity = q.commodity,
+            price = q.price, count = q.count, expiresTick = Find.TickManager.TicksGame + 10 * GenDate.TicksPerDay
+        };
+        orders.Add(order);
+        purchase.undo.Add(() => orders.Remove(order));
+        PurchaseOrders.Notify_MerchantOnMap(f, purchase.Town, purchase.Home);
+        var letter = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_Purchase>().Single(l => l.orderId == order.id);
+        purchase.undo.Add(() =>
+        {
+            Find.LetterStack.RemoveLetter(letter);
+            Find.Archive.Remove(letter);
+        });
+        if (!NoticesChecks.ShortOrder(letter.Text.Resolve())) throw new InvalidOperationException("Missing short purchase delivery");
+        letter.OpenLetter();
+    }
+
+    private static void SellConfirm()
+    {
+        CloseDialogs();
+        orderTip = null;
+        if (sellNowVisit == null) return;
+        Commissions.SellCommand(sellNowVisit.figure.pawn).action();
+        CheckOrderConfirmation(sale: true);
+    }
+
+    private static void CommissionDelivery()
+    {
+        CloseDialogs();
+        if (sellNowVisit == null) return;
+        Figure f = sellNowVisit.figure;
+        Commissions.Notify_MerchantOnMap(f, sellNowVisit.Town, sellNowVisit.Home);
+        sellNowLetter = Find.LetterStack.LettersListForReading.OfType<ChoiceLetter_Commission>().Single(l => l.figureId == f.id && l.delivery);
+        if (!NoticesChecks.ShortOrder(sellNowLetter.Text.Resolve())) throw new InvalidOperationException("Missing short commission delivery");
+        sellNowLetter.OpenLetter();
     }
 
     /// <summary>The offer letter of a merchant who stands on the colony map with the goods on it: its first choice is the enabled "Sell
@@ -76,7 +182,7 @@ public static partial class UiTour
         if (first == null || first.disabled || !string.Equals(NoticesChecks.DigestChoiceLabel(first), label, StringComparison.OrdinalIgnoreCase))
             Log.Error($"[LivingWorld] ui tour: the first choice of {visit.figure.name}'s offer is {(first == null ? "missing" : first.disabled ? "disabled: " + first.disabledReason : "not '" + label + "'")}");
         Log.Message($"[LivingWorld:ui] commission sell now letter: {visit.figure.name} of {visit.Town.LabelCap} on the map, {sellNowLetter.count} {sellNowLetter.thing.label} for {sellNowLetter.price}, first choice '{label}'");
-        if (!HasOrderTerms(sellNowLetter.Text.Resolve())) Log.Error("[LivingWorld:ui] the commission offer is missing the five terms lines");
+        if (!NoticesChecks.ShortOrder(sellNowLetter.Text.Resolve())) Log.Error("[LivingWorld:ui] the commission offer does not have short order terms");
         sellNowLetter.OpenLetter();
     }
 
@@ -135,6 +241,7 @@ public static partial class UiTour
             return;
         }
         // The order of the step before was made up: no silver was set aside for it, so there is none to give back.
+        RemoveSellNowLetter();
         f.ClearCommission();
         CameraJumper.TryHideWorld();
         CameraJumper.TryJumpAndSelect(f.pawn);
@@ -151,8 +258,7 @@ public static partial class UiTour
             return;
         }
         option.action();
-        Dialog_MessageBox confirmation = Find.WindowStack.WindowOfType<Dialog_MessageBox>();
-        if (!HasOrderTerms(confirmation?.text.Resolve())) Log.Error("[LivingWorld:ui] the goods-offer confirmation is missing the five terms lines");
+        CheckOrderConfirmation();
         Log.Message($"[LivingWorld:ui] goods offer: {options.Count(o => o.action != null)} of {options.Count} goods, confirmation of '{option.Label}'");
     }
 

@@ -221,6 +221,7 @@ namespace LivingWorld
             {
                 r.attackerWon = true;
                 r.attackerSurvivors = strength * Mathf.Clamp(1f - 0.5f * def / att, 0.3f, 0.95f);
+                bool? capital = Tuning.Inert ? null : SettlementOps.IsCapital(ts); // before the battle takes its people: a town hardly larger than the next would not be the largest after it
                 float lost = target.garrison * Rand.Range(0.7f, 0.9f);
                 target.garrison -= lost;
                 float left = target.population * (1f - Rand.Range(0.03f, 0.1f));
@@ -273,7 +274,7 @@ namespace LivingWorld
                     Survivors.Notify_SettlementFell(ts, attacker, defender, true, survivorKnown);
                     Kin.TellFled(ts, survivorKnown);
                     if (!Survivors.LastLaunchSucceeded) Refugees.Notify_Disaster(ts, razed: true);
-                    SettlementOps.Raze(ts, attacker);
+                    SettlementOps.Raze(ts, attacker, FallCause.Razed, capital);
                 }
                 else if (r.captured)
                 {
@@ -288,7 +289,7 @@ namespace LivingWorld
                     Roots.Notify(ts, HomeNews.Conquered);
                     Faiths.Notify_Capturing(target);
                     if (reclaimed) Claims.Notify_Reclaimed(target, attacker);
-                    SettlementOps.Capture(ts, attacker);
+                    SettlementOps.Capture(ts, attacker, ownershipFirst: false, capital);
                     Faiths.Notify_Conquered(target, attacker, holyWar: false); // holy wars come with the war's own record
                     Peoples.Notify_Conquered(target, attacker);
                 }

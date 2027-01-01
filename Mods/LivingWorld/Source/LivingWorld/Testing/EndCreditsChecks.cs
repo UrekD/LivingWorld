@@ -355,12 +355,27 @@ namespace LivingWorld.Testing
                 endings.Add(("mechhive scavenged", SongDefOf.OdysseyCreditsSong, false));
                 endings.Add(("mechhive destroyed", SongDefOf.OdysseyCreditsSong, false));
             }
-            foreach ((string name, SongDef song, bool leaves) in endings)
+            void All(bool stay)
             {
-                string shown = Shown($"The end of {name}.", song);
-                Expect(shown.StartsWith($"The end of {name}.") && Count(shown, Heading) == 1, $"{name}: the heading stands {Count(shown, Heading)} times: {shown}");
-                Expect(shown.TrimEnd().EndsWith(leaves ? GoesOn : Stays), $"{name}: the last line is wrong: {shown}");
+                foreach ((string name, SongDef song, bool leaves) in endings)
+                {
+                    string shown = Shown($"The end of {name}.", song);
+                    Expect(shown.StartsWith($"The end of {name}.") && Count(shown, Heading) == 1, $"{name}: the heading stands {Count(shown, Heading)} times: {shown}");
+                    Expect(shown.TrimEnd().EndsWith(leaves && !(stay && song == SongDefOf.EndCreditsSong) ? GoesOn : Stays), $"{name}, {(stay ? "colonists still here" : "nobody left behind")}: the last line is wrong: {shown}");
+                }
             }
+            // A ship that leaves colonists behind takes no colony away.
+            List<Pawn> people = PawnsFinder.AllMaps_FreeColonistsSpawned.ToList();
+            Expect(people.Count > 0, "fixture: no colonists on the map");
+            All(stay: true);
+            var places = people.Select(p => (pawn: p, map: p.Map, cell: p.Position)).ToList();
+            try
+            {
+                foreach (Pawn p in people) p.DeSpawn();
+                Expect(GameVictoryUtility.PawnsLeftBehind().NullOrEmpty(), "fixture: somebody is still left behind: " + GameVictoryUtility.PawnsLeftBehind());
+                All(stay: false);
+            }
+            finally { foreach (var (pawn, map, cell) in places) GenSpawn.Spawn(pawn, cell, map); }
             int prefixes = Harmony.GetPatchInfo(AccessTools.Method(typeof(GameVictoryUtility), nameof(GameVictoryUtility.ShowCredits)))?.Prefixes.Count(p => p.owner == LivingWorldStartup.HarmonyId) ?? 0;
             Expect(prefixes == 1, $"{prefixes} prefixes of ours on the credits");
         });

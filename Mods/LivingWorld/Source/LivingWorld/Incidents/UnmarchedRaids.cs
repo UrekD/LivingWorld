@@ -6,14 +6,27 @@ using Verse;
 namespace LivingWorld
 {
     /// <summary>Why a raid on the colony came at once instead of marching from a town.</summary>
-    internal enum RaidRefusal { None, SettingOff, WorkerNotReady, Forced, Quest, NoHomeMap, NotOnFoot, NoPeople, PartyCap, NoTown, AvengerAway, NoPartyKind, NoRoute, Defeated, CombatExtended, OtherIncident }
+    internal enum RaidRefusal { None, SettingOff, WorkerNotReady, Forced, Quest, NoHomeMap, NotOnFoot, NoPeople, PartyCap, NoTown, AvengerAway, NoPartyKind, NoRoute, Defeated, CombatExtended, OtherIncident, Warrant }
 
     /// <summary>
     /// Raids that do not march: one line in the log with the reason, and one sentence in the letter when a people the player knows comes on
-    /// foot. The raids of other mods' own incidents are only logged.
+    /// foot. Other mods without a march adapter get only the log line.
     /// </summary>
     internal static class UnmarchedRaids
     {
+        private static System.Type protectionFee;
+
+        // Both Settlers fee incidents open a dialogue. Refusing queues a separate RaidEnemy.
+        internal static void InitSettlers()
+        {
+            if (ModLister.GetActiveModWithIdentifier("oskarpotocki.vanillafactionsexpanded.settlersmodule", ignorePostfix: true) == null) return;
+            var worker = AccessTools.TypeByName("VFE_Settlers.Workers.IncidentWorker_ProtectionFee");
+            if (worker?.BaseType == typeof(IncidentWorker_RaidEnemy)
+                && AccessTools.DeclaredMethod(worker, "TryExecuteWorker", new[] { typeof(IncidentParms) })?.ReturnType == typeof(bool))
+                protectionFee = worker;
+            else LWLog.Warning("VFE Settlers' protection demand has changed. Its raid logging is unchanged.");
+        }
+
         /// <summary>Why <see cref="Bridge.TryDispatchRaid"/> last said no (set each time it does).</summary>
         internal static RaidRefusal Refusal;
 
@@ -43,6 +56,7 @@ namespace LivingWorld
             RaidRefusal.WorkerNotReady => "Living World's raid worker is not in use",
             RaidRefusal.Forced => "it was forced (a site, a scenario, another mod or the debug tools)",
             RaidRefusal.Quest => "it belongs to a quest",
+            RaidRefusal.Warrant => "Simple Warrants sent hunters for a named target",
             RaidRefusal.NoHomeMap => "the target is not a colony on the surface",
             RaidRefusal.NotOnFoot => "it does not arrive on foot",
             RaidRefusal.NoPeople => "its faction has no simulated towns",
@@ -92,7 +106,8 @@ namespace LivingWorld
         {
             private static void Postfix(IncidentWorker __instance, IncidentParms parms, bool __result)
             {
-                if (__result && __instance is IncidentWorker_RaidEnemy and not IncidentWorker_RaidEnemy_LW && !Bridge.BypassesDispatch(__instance, parms))
+                if (__result && __instance is IncidentWorker_RaidEnemy and not IncidentWorker_RaidEnemy_LW && !Bridge.BypassesDispatch(__instance, parms)
+                    && __instance.GetType() != protectionFee && !ModRaids.Handles(__instance))
                     Report(__instance, parms, RaidRefusal.OtherIncident);
             }
         }

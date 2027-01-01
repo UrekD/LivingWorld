@@ -275,7 +275,7 @@ namespace LivingWorld.Testing
                     }
                     // The two live cases need a run of four days; a skipped case is one expected case fewer each.
                     int expected = (AutoTest.Days >= 4 ? ContractCaseCount : ContractCaseCount - 2)
-                        - (contractsSkip != null ? 8 : 0)          // the controlled cases
+                        - (contractsSkip != null ? 9 : 0)          // the controlled cases
                         - (ContractRemoval.Skipped ? 1 : 0)        // R-T7
                         - (ContractLive.SaveSkipped ? 1 : 0)       // R-T8
                         - (ContractLive.Skipped ? 1 : 0);          // R-T11
@@ -1022,6 +1022,7 @@ namespace LivingWorld.Testing
                     p.Discard(silentlyRemoveReferences: true);
                     continue;
                 }
+                p.health.RemoveAllHediffs(); // an illness or addiction they were born with must not lay them low in the middle of a case
                 for (int k = 0; k < 2; k++)
                 {
                     Thing meals = ThingMaker.MakeThing(ThingDefOf.MealSimple);
@@ -1226,6 +1227,25 @@ namespace LivingWorld.Testing
                     comp.CompTickInterval(250);
                     if (!comp.HasJob) bad.Add("roads (travel rest): a paused walk cancelled the job");
                     car.pather.Paused = false;
+                }
+                // Roads switched off in the main menu: after the load the caravan must not walk on while its comp waits for the next step.
+                if (Setup("off after a load", out car, out comp, out next))
+                {
+                    bool roads = LivingWorldMod.Stored.roads;
+                    try
+                    {
+                        LivingWorldMod.Stored.roads = false;
+                        car.pather.StartPath(car.pather.Destination, null, repathImmediately: true, resetPauseStatus: false);
+                        car.pather.nextTileCostLeft = 60f;
+                        PlanetTile at = car.Tile;
+                        comp.CompTickInterval(15);
+                        Walk(car);
+                        if (comp.HasJob || car.pather.Moving || car.Tile != at) bad.Add($"roads (travel off after a load): the caravan went on (job {comp.HasJob}, moving {car.pather.Moving}, left its tile {car.Tile != at})");
+                        if (!car.pather.StartPath(next, null, repathImmediately: true)) bad.Add("roads (travel off after a load): an order was refused");
+                        comp.CompTickInterval(15);
+                        if (!car.pather.Moving) bad.Add("roads (travel off after a load): a walk that is not the job's was stopped");
+                    }
+                    finally { LivingWorldMod.Stored.roads = roads; }
                 }
             }
         }
@@ -1594,7 +1614,7 @@ namespace LivingWorld.Testing
         /// <summary>Cases that reached their last assertion (pass or fail): an unwired or skipped case cannot pass (see <see
         /// cref="Controlled"/>).</summary>
         private static int contractCases;
-        private const int ContractCaseCount = 12;
+        private const int ContractCaseCount = 13;
         /// <summary>Why the controlled contract cases had no pair of towns to run on (the search's tally); null when they ran.</summary>
         private static string contractsSkip;
         /// <summary>How many searches the LIVINGWORLD_TEST_NOPAIR=1 override cleared (Controlled requires it > 0 when the switch is
@@ -2099,12 +2119,13 @@ namespace LivingWorld.Testing
 
         private static void ContractCase(List<string> bad, string name, Action test) => Guard(bad, "contracts " + name, test);
 
-        /// <summary>Road contracts, the controlled cases (R-T1 to R-T6, R-T9, R-T10): each runs in its own rig and puts back what it
+        /// <summary>Road contracts, the controlled cases (including R-T3e, two colony homes): each runs in its own rig and puts back what it
         /// touched.</summary>
         private static void Contracts(List<string> bad, LivingWorldComponent c)
         {
             if (AutoTest.Plan != "normal" || !RoadContracts.Active)
             {
+                if (AutoTest.Plan == "normal") bad.Add("roads R-T3e needs active contracts");
                 Log.Message($"{Tag}contract cases not run (plan {AutoTest.Plan}, contracts {(RoadContracts.Active ? "on" : "off")})");
                 return;
             }
@@ -2113,7 +2134,8 @@ namespace LivingWorld.Testing
             if (fx == null && PairMissingIsFault) bad.Add($"roads (contracts): no pair of towns of two factions for the contract cases (the seed world has towns): {fixtureWhy}");
             else if (fx == null)
             {
-                // The world has no eligible pair (deep history made more wars): a skip, not a fail; the count below drops the seven cases.
+                // NOPAIR deliberately removes the fixture to exercise the skip machinery.
+                if (Environment.GetEnvironmentVariable("LIVINGWORLD_TEST_NOPAIR") != "1") bad.Add($"roads R-T3e needs a contract pair: {fixtureWhy}");
                 contractsSkip = fixtureWhy;
                 Log.Message($"{Tag}contract cases: SKIP no eligible pair: {fixtureWhy}");
             }
@@ -2124,6 +2146,7 @@ namespace LivingWorld.Testing
                 ContractCase(bad, "R-T1", () => ContractCandidates(bad, c, fx));
                 ContractCase(bad, "R-T2", () => ContractOffer(bad, c, fx));
                 ContractCase(bad, "R-T3", () => ContractCompletion(bad, c, fx));
+                ContractCase(bad, "R-T3e", () => ContractPod(bad, c, fx));
                 ContractCase(bad, "R-T4", () => ContractJoinedByOthers(bad, c, fx));
                 ContractCase(bad, "R-T5", () => ContractVoids(bad, c, fx));
                 ContractCase(bad, "R-T6", () => ContractLapseAndOff(bad, c, fx));
@@ -2342,7 +2365,38 @@ namespace LivingWorld.Testing
                 Chk(bad, id, RoadContracts.TryOffer(c, Neighbourhood.FirstDays * GenDate.TicksPerDay - 1, force: false) == null && st.nextContractTick == 0 && RoadContracts.StatCandidates == candidates0,
                     "a road contract was looked for in the colony's first days");
             }
+            GraceCases(bad, id, t);
             contractCases++;
+        }
+
+        /// <summary>What is wrong with the date of the next offer in a live run, or null. A date that has passed is no fault by itself: in a run
+        /// whose save comes after the grace, the offer is due and stays unsearched until the colony's first days are over.</summary>
+        private static string GraceProblem(int next, int now, int start, int offered, int candidates)
+        {
+            if (next == FactionState.Never) return "the next offer was never set: no daily check ran";
+            int first = start + Tuning.T.roadCheckDays * GenDate.TicksPerDay;
+            string state = $"(next offer {next - now} ticks away, offered {offered}, candidates {candidates})";
+            if (now < first || Neighbourhood.InFirstDays(now))
+            {
+                if (offered != 0 || candidates != 0) return $"an offer was looked for in the grace or the colony's first days {state}";
+                // The first daily check falls in the run's first day. A search that finds nothing moves the date on as well.
+                return Mathf.Abs(next - first) > GenDate.TicksPerDay ? $"the date is not the one the first daily check sets {state}" : null;
+            }
+            return now - next > GenDate.TicksPerDay ? $"an offer has been due for more than a day and no daily check looked for it {state}" : null;
+        }
+
+        /// <summary><see cref="GraceProblem"/> itself: the save of a 5 day and of a 20 day run are right, each fault is told.</summary>
+        private static void GraceCases(List<string> bad, string id, LivingWorldTuningDef t)
+        {
+            const int start = 12;
+            int day = GenDate.TicksPerDay, grace = t.roadCheckDays * day, due = 7 + grace, open = Mathf.Max(due, Neighbourhood.FirstDays * day);
+            Chk(bad, id, GraceProblem(due, start + day * 5 / 2, start, 0, 0) == null, "the judge of the grace rejects a save inside the grace");
+            Chk(bad, id, GraceProblem(due, due + 6, start, 0, 0) == null, "the judge of the grace rejects an offer that is due in the colony's first days");
+            Chk(bad, id, GraceProblem(open + grace, open + day, start, 0, 3) == null, "the judge of the grace rejects a search after the colony's first days");
+            Chk(bad, id, GraceProblem(FactionState.Never, due + 6, start, 0, 0) != null, "the judge of the grace passes a date that was never set");
+            Chk(bad, id, GraceProblem(due, due + 6, start, 0, 1) != null, "the judge of the grace passes a search in the colony's first days");
+            Chk(bad, id, GraceProblem(due + grace, due + 6, start, 0, 0) != null, "the judge of the grace passes a date moved on by an early search");
+            Chk(bad, id, GraceProblem(due, open + day + 1, start, 0, 0) != null, "the judge of the grace passes an offer that is never looked for");
         }
 
         // R-T3
@@ -2405,6 +2459,7 @@ namespace LivingWorld.Testing
                     Chk(bad, id, RoadContracts.Pending, "the job's links did not mark the contract for judging");
                     // The tick hook (one tick in 2500 is the component's hourly one: the check is called directly then).
                     int ticks = Find.TickManager.TicksGame;
+                    var podsBefore = IncomingPods().ToHashSet();
                     int paid0 = RoadContracts.StatPaid, pods0 = PodsOn(colony), done0 = DoneEntries(c, k.payerTownName, k.otherTownName);
                     string deedText = "LW_RoadContract_Deed".Translate(k.payerTownName, k.otherTownName).Resolve();
                     int deeds0 = DeedsWith(c, deedText);
@@ -2422,6 +2477,7 @@ namespace LivingWorld.Testing
                     Chk(bad, id, k.phase == RoadContractPhase.Done && k.paid, $"the finished road's contract is {k.phase}");
                     Chk(bad, id, RoadContracts.StatPaid == paid0 + 1 && !RoadContracts.Pending, "the payment was not counted once, or the contract is still pending");
                     Chk(bad, id, Math.Abs(TreasuryOf(c, fp) - (5000f - k.amount)) < 0.01f, $"the payer's treasury is {TreasuryOf(c, fp):F2}, not {5000f - k.amount:F2}");
+                    CheckPod(bad, id, podsBefore, colony, k.amount);
                     Chk(bad, id, PodsOn(colony) == pods0 + 1, "the silver did not come by one drop pod");
                     ChronicleEntry newest = c.chronicle.entries.LastOrDefault(e => e.defName == LWRoadContractDefOf.LW_RoadContractDone.defName && e.text != null && e.text.Contains(k.payerTownName) && e.text.Contains(k.otherTownName));
                     Chk(bad, id, DoneEntries(c, k.payerTownName, k.otherTownName) == done0 + 1 && newest != null && newest.involvesPlayer && newest.text.Contains(colony.Parent?.Label ?? player.Name),
@@ -2440,6 +2496,7 @@ namespace LivingWorld.Testing
                     RoadContracts.DailyCheck(c);
                     Chk(bad, id, RoadContracts.StatPaid == paid0 + 1 && Math.Abs(TreasuryOf(c, fp) - (5000f - k.amount)) < 0.01f && PodsOn(colony) == pods0 + 1 && c.chronicle.entries.Count == chronicle0,
                         "a repeat of the checks paid again");
+                    CheckPod(bad, id, podsBefore, colony, k.amount);
                 }
                 // 3b: no colony on the surface, two caravans: the spur one is not the road's builder.
                 rig.RestoreLinks();
@@ -2478,10 +2535,12 @@ namespace LivingWorld.Testing
                             RoadContracts.Judge(c, forfeit, now);
                             Chk(bad, id + "b", forfeit.phase == RoadContractPhase.Done && forfeit.paid, $"a road built with a spur beside it is {forfeit.phase}");
                             Chk(bad, id + "b", Math.Abs(TreasuryOf(c, fp) - 5000f) < 0.01f && PodsOn(colony) == pods0, "silver was paid with no colony to send it to");
-                            string label = "LW_RoadContract_DoneLabel".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B")).Resolve();
+                            string label = "LW_RoadContract_DoneLostLabel".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B")).Resolve();
                             string lost = "LW_RoadContract_DoneLostText".Translate(forfeit.payerTownName.Named("A"), forfeit.otherTownName.Named("B"), forfeit.payerName.Named("PAYER"),
                                 forfeit.amount.Named("SILVER"), player.Name.Named("COLONY")).CapitalizeFirst().Resolve();
                             Chk(bad, id + "b", Find.LetterStack.LettersListForReading.OfType<ChoiceLetter>().Any(l => l.Label.Resolve() == label && l.Text.Resolve().StripTags() == lost.StripTags()), "no forfeit letter on the stack");
+                            string record = c.chronicle.entries.FindLast(e => e.def == LWRoadContractDefOf.LW_RoadContractDone)?.text;
+                            Chk(bad, id + "b", record != null && !label.Contains("paid") && !record.Contains("paid"), $"a forfeited price is told as paid: '{label}', '{record}'");
                             Chk(bad, id + "b", DeedsWith(c, deedText) == deeds0 + 1 && c.deeds.Any(d => d.text == deedText && d.pawn == p.PawnsListForReading[0]) && !c.deeds.Any(d => d.text == deedText && d.pawn == q.PawnsListForReading[0]),
                                 "the deed did not go to the builder of the necessary link");
                         }
@@ -2500,7 +2559,9 @@ namespace LivingWorld.Testing
                     LayRoute(rig, PlanFor(fx), null);
                     rig.SetTreasury(fp, poor.amount / 2f);
                     int pods0 = PodsOn(colony);
+                    var podsBefore = IncomingPods().ToHashSet();
                     RoadContracts.Judge(c, poor, now);
+                    CheckPod(bad, id + "c", podsBefore, colony, poor.amount);
                     Chk(bad, id + "c", poor.phase == RoadContractPhase.Done && TreasuryOf(c, fp) == 0f && PodsOn(colony) == pods0 + 1, $"a payer with half the price paid: {poor.phase}, treasury {TreasuryOf(c, fp):F2}, pods +{PodsOn(colony) - pods0}");
                 }
                 rig.RestoreLinks();
@@ -3133,8 +3194,8 @@ namespace LivingWorld.Testing
                 RoadState st = c.roadState;
                 int now = Find.TickManager.TicksGame;
                 // R-T11, part 1: the first live daily check set the grace and searched nothing.
-                if (st.nextContractTick == FactionState.Never || st.nextContractTick <= now || RoadContracts.StatOffered != 0 || RoadContracts.StatCandidates != 0)
-                    problems.Add($"roads (contracts R-T11): before the save the next offer is {(st.nextContractTick == FactionState.Never ? "never set" : (st.nextContractTick - now).ToString() + " ticks away")}, offered {RoadContracts.StatOffered}, candidates {RoadContracts.StatCandidates}: the first daily check did not only set the grace");
+                string grace = GraceProblem(st.nextContractTick, now, AutoTest.StartTick, RoadContracts.StatOffered, RoadContracts.StatCandidates);
+                if (grace != null) problems.Add($"roads (contracts R-T11): before the save {grace}");
                 var avoid = new HashSet<int>(Live.UsedTiles());
                 if (Neighbourhood.Home != null) avoid.Add(Neighbourhood.Home.Tile.tileId);
                 ContractFixture fz = FindContractPair(c, distinctFactions: true, avoidTiles: avoid);
@@ -3420,6 +3481,29 @@ namespace LivingWorld.Testing
                 return null;
             }
 
+            /// <summary>What became of the colonist whose caravan is gone: a fixture that starved reads differently from a caravan the mod lost.</summary>
+            private static string Fate(Case k)
+            {
+                Pawn p = Find.WorldPawns.AllPawnsAliveOrDead.FirstOrDefault(x => x.ThingID == k.pawnIds[0])
+                    ?? Find.Maps.SelectMany(m => m.mapPawns.AllPawns).FirstOrDefault(x => x.ThingID == k.pawnIds[0]);
+                if (p == null) return "its colonist is neither in the world nor on a map";
+                string health = string.Join(", ", p.health.hediffSet.hediffs.Select(h => $"{h.def.defName} {h.Severity:F2}"));
+                return $"its colonist {p.LabelShort} is {(p.Dead ? "dead" : "alive, faction " + (p.Faction?.Name ?? "none"))}, health: {(health.Length == 0 ? "nothing" : health)}";
+            }
+
+            /// <summary>Nobody manages the fixtures, and their meals do not last to the save of a long run (they starved from day 6 on). Only those
+            /// who starve are fed: the others eat their own meals, so the caravans weigh what they did.</summary>
+            private static void Feed(Case k)
+            {
+                if (!Open(k) || !(CaravanOf(k) is Caravan c)) return;
+                foreach (Pawn p in c.PawnsListForReading)
+                {
+                    if (p.needs?.food == null || !p.needs.food.Starving) continue;
+                    p.needs.food.CurLevelPercentage = 1f;
+                    Log.Message($"{Tag}live {k.name}: {p.LabelShort} had nothing left to eat and was fed");
+                }
+            }
+
             private static string Why(Case k) => Roads.CancelledJobs.TryGetValue(k.jobId, out string why) ? why : "no record";
 
             private static string State(Case k)
@@ -3534,7 +3618,11 @@ namespace LivingWorld.Testing
                 try
                 {
                     if (!inited) Init();
-                    foreach (Case k in all) Update(k);
+                    foreach (Case k in all)
+                    {
+                        Feed(k);
+                        Update(k);
+                    }
                 }
                 catch (Exception e)
                 {
@@ -3602,7 +3690,7 @@ namespace LivingWorld.Testing
                 Caravan c = CaravanOf(k);
                 if (c == null || c.Destroyed)
                 {
-                    Fail(k, "the caravan is gone before the case was judged");
+                    Fail(k, $"the caravan is gone before the case was judged: {Fate(k)}");
                     return;
                 }
                 CompRoadBuilder comp = c.GetComponent<CompRoadBuilder>();
@@ -3778,7 +3866,9 @@ namespace LivingWorld.Testing
                     else if (!resumed) Fail(k, "the link was laid but the job stayed in the material wait");
                     else Pass(k, $"waited across the reload, paid one link, went on as {comp.Phase}");
                 }
-                else if (Find.TickManager.TicksGame - k.blocksAddedTick > Day) Fail(k, "the blocks were there for a day and no link was paid for");
+                else if (Find.TickManager.TicksGame - k.blocksAddedTick > Day)
+                    Fail(k, $"the blocks were there for a day and no link was paid for ({State(k)}, blocks {CompRoadBuilder.StoneBlocksOwned(c)}, someone can work {CompRoadBuilder.HasWorker(c)}, "
+                        + $"{string.Join("; ", c.PawnsListForReading.Select(p => $"{p.LabelShort}: downed {p.Downed}, mental state {p.MentalStateDef?.defName ?? "none"}, {string.Join(", ", p.health.hediffSet.hediffs.Select(h => h.def.defName))}"))}; {Diagnose(k, c, comp)})");
             }
 
             /// <summary>An ordinary move order ends the job at once (not at the comp's next step) and leaves the caravan its own

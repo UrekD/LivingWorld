@@ -14,7 +14,18 @@ namespace LivingWorld
 
         public override void OnOpen() => marketAdvice = default;
 
-        public override void Notify_ClearingAllMapsMemory() => marketAdvice = default;
+        // The tab outlives the world: whatever it drew last would keep the old one in memory.
+        public override void Notify_ClearingAllMapsMemory()
+        {
+            marketAdvice = default;
+            histTown = null;
+            histLog = null;
+            histRows = new List<string>();
+            roadHistState = null;
+            roadHistRows = null;
+            roadHistLabels = null;
+            roadHistText = null;
+        }
 
         private void DrawMarketAdvice(CompSettlementLife life, float width, ref float y)
         {

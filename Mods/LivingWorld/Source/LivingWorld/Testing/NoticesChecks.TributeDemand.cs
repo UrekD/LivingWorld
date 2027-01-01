@@ -78,7 +78,7 @@ internal static partial class NoticesChecks
         var old = (tick: ticks.TicksGame, threat: lastThreat(story), home.wealthWatcher, comp.revenge, queue);
         var restoreLetters = SnapshotTributePresentation();
         const int day = GenDate.TicksPerDay;
-        const string truce = "Pay, and they send no raids of their own for 15 days.";
+        const string truce = "Pay, and it sends no raids of its own for 15 days.";
         try
         {
             comp.revenge = new List<PendingRevenge>();
@@ -90,7 +90,7 @@ internal static partial class NoticesChecks
             Log.Message("[LivingWorld:test] notices tribute receipt: " + text.Replace('\n', ' '));
             Expect(Lead(text) == TimedDemand(town, f), "the issuer, amount, messenger town and deadline must lead the timed letter");
             Expect(text.Contains(truce), "timed receipt must say what paying brings");
-            Expect(text.EndsWith("Refuse, or give no answer, and they may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "missing silence rule or conditional five-day floor");
+            Expect(text.EndsWith("Refuse, or give no answer, and it may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "missing silence rule or conditional five-day floor");
             var choices = timed.Choices.ToArray();
             Expect(timed.def == LWLetterDefOf.LW_TributeDemand && timed.relatedFaction == f && timed.lookTargets?.PrimaryTarget.WorldObject == town
                 && timed.disappearAtTick == old.tick + 5 * day && choices.Length > 0
@@ -110,8 +110,8 @@ internal static partial class NoticesChecks
             var untimed = Demands.ForceTribute(f, town, 300);
             text = untimed.Text.Resolve().StripTags();
             Expect(!untimed.TimeoutActive && !untimed.CanDismissWithRightClick && untimed.lookTargets == null && untimed.relatedFaction == null
-                && Lead(text) == $"{f.Name} demand 300 silver. Their messenger came from {town.Label}.".CapitalizeFirst() && !text.Contains("no answer")
-                && text.EndsWith("Refuse, and they may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "forced letter advertised a deadline or changed native metadata");
+                && Lead(text) == $"{f.Name} demands 300 silver. Its messenger came from {town.Label}.".CapitalizeFirst() && !text.Contains("no answer")
+                && text.EndsWith("Refuse, and it may raid you, 5 days after that at the earliest.", StringComparison.Ordinal), "forced letter advertised a deadline or changed native metadata");
             Expect(text.Contains(truce), "forced receipt must say what paying brings");
 
             var expiring = Demands.SendTributeDemand(f, town, 200, timed: true);
@@ -141,7 +141,7 @@ internal static partial class NoticesChecks
     }
 
     private static string TimedDemand(Settlement town, Faction f) =>
-        $"{f.Name} demand 200 silver. Their messenger from {town.Label} waits 5 days for your answer.".CapitalizeFirst();
+        $"{f.Name} demands 200 silver. Its messenger from {town.Label} waits 5 days for your answer.".CapitalizeFirst();
 
     private static void CheckStaleTributeDemand(Settlement town, LivingWorldComponent comp, Action<bool, string> expect)
     {

@@ -82,6 +82,10 @@ namespace LivingWorld
             _ => false,
         };
 
+        // The fall of a home of the colony is no fact of a people: every home has the same faction.
+        private static bool Placed(LegendMode mode, LegendRecord r) =>
+            Placed(mode, r.kind) && !(mode == LegendMode.Peoples && r.kind == LegendKind.Fall && LegendRecords.IsHome(r));
+
         /// <summary>The chips a kind answers to (Founding, Relic and an unknown kind: none, so a chip hides them; Timeline shows
         /// without a chip).</summary>
         public static LegendChip ChipsOf(LegendKind kind) => kind switch
@@ -262,7 +266,7 @@ namespace LivingWorld
                     if (!dynasties.TryGetValue(r.factionA, out var list)) dynasties[r.factionA] = list = new List<LegendRecord>();
                     list.Add(r);
                 }
-                if (Placed(LegendMode.Peoples, r.kind) && r.factionA >= 0)
+                if (Placed(LegendMode.Peoples, r) && r.factionA >= 0)
                 {
                     if (!d.people.TryGetValue(r.factionA, out People p)) d.people[r.factionA] = p = new People();
                     p.first = Math.Min(p.first, r.year);
@@ -302,7 +306,8 @@ namespace LivingWorld
             var rows = new List<LegendRow>();
             var picked = new List<LegendRecord>();
             for (int i = 0; i < source.Count; i++)
-                if (Placed(mode, source[i].kind) && Passes(source[i], filter)) picked.Add(source[i]);
+                if (Placed(mode, source[i]) && Passes(source[i], filter)) picked.Add(source[i]);
+            HomesOnce(picked);
             switch (mode)
             {
                 case LegendMode.Peoples: BuildPeoples(rows, picked, d); break;
@@ -319,6 +324,15 @@ namespace LivingWorld
             }
             lastKey = key;
             return lastRows = rows;
+        }
+
+        /// <summary>The end of the colony's own home has two records, its end and its ruin: where both would show, the ruin's row tells it alone.</summary>
+        private static void HomesOnce(List<LegendRecord> picked)
+        {
+            HashSet<int> told = null;
+            foreach (LegendRecord r in picked)
+                if (r.kind == LegendKind.Ruin && r.causeId >= 0 && LegendRecords.IsHome(r)) (told ??= new HashSet<int>()).Add(r.causeId);
+            if (told != null) picked.RemoveAll(r => r.kind == LegendKind.Fall && told.Contains(r.id) && LegendRecords.IsHome(r));
         }
 
         private string EntryText(LegendRecord r, Derived d)
@@ -533,7 +547,7 @@ namespace LivingWorld
                 (site, best) = (r, d);
             }
             if (site != null)
-                lines.Add((site.Silent ? "LW_Silent_Site" : "LW_Legends_Now_Site").Translate(site.place, Name(site.nameB), site.year, CountLabel.Of("LW_FirstRun_Tiles", (int)Math.Round(best)), input.colony).Resolve());
+                lines.Add((site.Silent ? "LW_Silent_Site" : LegendRecords.IsHome(site) && site.detail == nameof(LivingWorld.FallCause.Abandoned) ? "LW_Legends_Now_SiteLeft" : "LW_Legends_Now_Site").Translate(site.place, Name(site.nameB), site.year, CountLabel.Of("LW_FirstRun_Tiles", (int)Math.Round(best)), input.colony).Resolve());
 
             var grudges = new List<NowGrudge>();
             foreach (NowGrudge g in input.grudges)

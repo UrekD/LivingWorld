@@ -526,12 +526,13 @@ namespace LivingWorld
             Reward(payer);
             if (fo != payer) Reward(fo);
             ChronicleEventDef def = LWRoadContractDefOf.LW_RoadContractDone;
-            comp.chronicle.Record(def, def.text.Formatted(colony.Named("COLONY"), c.payerTownName.Named("A"), c.otherTownName.Named("B"), c.payerName.Named("PAYER")).Resolve(),
+            NamedArgument[] names = { colony.Named("COLONY"), c.payerTownName.Named("A"), c.otherTownName.Named("B"), c.payerName.Named("PAYER") };
+            comp.chronicle.Record(def, (map != null ? def.text.Formatted(names) : "LW_RoadContract_DoneLostRecord".Translate(names)).Resolve(),
                 Faction.OfPlayer, payer, wo: payerTown.Settlement, involvesPlayer: true, silent: true);
             Deed(c, TileOf(payerTown), TileOf(otherTown));
             TaggedString text = (map != null ? "LW_RoadContract_DoneText" : "LW_RoadContract_DoneLostText").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B"),
                 c.payerName.Named("PAYER"), c.amount.Named("SILVER"), colony.Named("COLONY"));
-            Find.LetterStack.ReceiveLetter("LW_RoadContract_DoneLabel".Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), text, LetterDefOf.PositiveEvent,
+            Find.LetterStack.ReceiveLetter((map != null ? "LW_RoadContract_DoneLabel" : "LW_RoadContract_DoneLostLabel").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), text, LetterDefOf.PositiveEvent,
                 new LookTargets(new GlobalTargetInfo(payerTown.Settlement), new GlobalTargetInfo(otherTown.Settlement)), payer);
         }
 

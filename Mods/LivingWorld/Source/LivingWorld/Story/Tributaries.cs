@@ -1017,7 +1017,7 @@ namespace LivingWorld
                 try
                 {
                     // Ownership first: what vanilla's capture does before it (a ruler's fall) must not be repeated by a retry.
-                    SettlementOps.Capture(s, client, ownershipFirst: true);
+                    SettlementOps.Capture(s, client, ownershipFirst: true, wasCapital: null, takenBy: Faction.OfPlayer);
                 }
                 catch (Exception)
                 {
@@ -1026,7 +1026,7 @@ namespace LivingWorld
                     LWLog.Error($"tributary: capturing {r.townName} threw after it changed hands");
                     try
                     {
-                        SettlementOps.CheckDefeated(loser, client);
+                        SettlementOps.CheckDefeated(loser, Faction.OfPlayer);
                     }
                     catch (Exception e)
                     {
@@ -1140,6 +1140,11 @@ namespace LivingWorld
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (r == null || comp == null || r.state != TributaryState.Held) return;
+            if (!LiveHeld(r, out _, out _)) // lost or in revolt since the last reconcile, which tells it and recalls its convoys
+            {
+                MessageLines.Send("LW_Tributary_NoLongerApplies".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return;
+            }
             r.state = TributaryState.Released;
             r.endedTicks = SimClock.Now;
             r.goodsRequest = null;
@@ -1266,7 +1271,7 @@ namespace LivingWorld
         public static void SetRate(TributaryRecord r, TributeRate rate)
         {
             if (r == null || r.state != TributaryState.Held || r.rate == rate || !Enabled) return;
-            string why = CannotSetRate(r);
+            string why = LiveHeld(r, out _, out _) ? CannotSetRate(r) : "LW_Tributary_NoLongerApplies".Translate().Resolve();
             if (why != null)
             {
                 MessageLines.Send(why, MessageTypeDefOf.RejectInput, historical: false);
@@ -1283,7 +1288,7 @@ namespace LivingWorld
         public static string CannotGift(TributaryRecord r, Settlement s)
         {
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
-            if (r == null || r.state != TributaryState.Held || life == null || !life.initialized || !Enabled) return "LW_Tributary_NoLongerApplies".Translate().Resolve();
+            if (!LiveHeld(r, out _, out _) || life == null || !life.initialized || !Enabled) return "LW_Tributary_NoLongerApplies".Translate().Resolve();
             Map colony = ColonyFor(s).map;
             if (colony == null) return "LW_Tributary_NoColony".Translate().Resolve();
             int wait = r.lastGiftTick + GiftCooldownDays * GenDate.TicksPerDay - SimClock.Now;
@@ -1406,7 +1411,7 @@ namespace LivingWorld
         public static string CannotAskGoods(TributaryRecord r, Settlement s)
         {
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
-            if (r == null || r.state != TributaryState.Held || life == null || !life.initialized || !Enabled) return "LW_Tributary_NoLongerApplies".Translate().Resolve();
+            if (!LiveHeld(r, out _, out _) || life == null || !life.initialized || !Enabled) return "LW_Tributary_NoLongerApplies".Translate().Resolve();
             if (ColonyFor(s).map == null) return "LW_Tributary_NoColony".Translate().Resolve();
             if (r.rate == TributeRate.Suspended) return "LW_Tab_Tribute_Suspended".Translate().Resolve();
             if (!Demanded(r, s)) return "LW_Tributary_NoColony".Translate().Resolve();
@@ -1665,6 +1670,9 @@ namespace LivingWorld
                 {
                     if (c.index >= cargoUnits.Length || cargoUnits[c.index] <= 0.0001f) continue;
                     TributeGoods.GoodsPlan plan = TributeGoods.Plan(c, cargoUnits[c.index] * c.silverPerUnit, tech);
+                    // The rules changed on the way (World Tech Level): what can no longer be made goes back into the town's stores.
+                    float unmade = cargoUnits[c.index] - plan.madeValue / c.silverPerUnit;
+                    if (unmade > 0.01f && town?.GetComponent<CompSettlementLife>() is { initialized: true } life) life.stock[c.index] += unmade;
                     if (!plan.Any) continue;
                     things.AddRange(TributeGoods.Make(plan));
                     made += plan.madeValue;
@@ -2219,7 +2227,7 @@ namespace LivingWorld
         {
             if (TributaryHistory.Command(s) is { } history) yield return history;
             TributaryRecord r = Enabled ? HeldFor(s) : null;
-            if (r == null) yield break;
+            if (!LiveHeld(r, out _, out _)) yield break;
             bool colony = ColonyFor(s).map != null;
             var rate = new Command_Action
             {

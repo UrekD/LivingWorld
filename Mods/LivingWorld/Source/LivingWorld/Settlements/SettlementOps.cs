@@ -99,6 +99,8 @@ namespace LivingWorld
             return best?.Settlement;
         }
 
+        internal static bool IsCapital(Settlement s) => s.Faction is { IsPlayer: false } f && CapitalOf(f) == s;
+
         /// <summary>A capital fell: its ruler may die with it. Quiet succession (no vanilla letters for distant rulers).</summary>
         public static void Notify_CapitalFell(Settlement s, Faction loser, Faction conqueror)
         {
@@ -118,7 +120,12 @@ namespace LivingWorld
             // History made no pawn deaths before deep history: the ruler was deposed and lived on as a free world pawn, which the generator could pick again as the successor.
             if (Tuning.Inert ? !SimClock.InHistory : true) leader.Kill(null);
             Find.WorldPawns.ForcefullyKeptPawns.Remove(leader); // leaders are kept forever; a fallen one need not be
-            Rulers.ReplaceLeader(loser, leader);
+            try { Rulers.ReplaceLeader(loser, leader); }
+            catch (System.Exception e) when (!Tuning.Inert)
+            {
+                // A kind the game can make no leader for: the town still falls, and the next load looks for a leader again.
+                LWLog.Warning($"no new leader for {loser.Name} after the fall of {s.Label}: {e}");
+            }
             HistoryPeople.Notify_RulerMade(loser);
             if (Testing.DeterminismLog.Enabled) Testing.DeterminismLog.Note($"capital {loser.loadID} heir {loser.leader?.Name?.ToStringFull} pool {Find.WorldPawns.AllPawnsAlive.Count}");
             ChronicleEventDef def = LWChronicleDefOf.LW_RulerFell;
@@ -136,11 +143,16 @@ namespace LivingWorld
 
         /// <param name="ownershipFirst">The town changes hands before the ruler's fall and the faction's progress are applied (a transaction that retries
         /// the capture sees the new owner and does not apply them twice). Everything else is the same.</param>
-        public static void Capture(Settlement s, Faction conqueror, bool ownershipFirst = false)
+        public static void Capture(Settlement s, Faction conqueror, bool ownershipFirst = false) => Capture(s, conqueror, ownershipFirst, null);
+
+        /// <param name="wasCapital">Whether the town was its owner's capital when the battle for it began (its losses can hide that); null: as it stands now.</param>
+        /// <param name="takenBy">Whose victory it was, when that is not the new owner (the colony takes a town and leaves it its freedom).</param>
+        internal static void Capture(Settlement s, Faction conqueror, bool ownershipFirst, bool? wasCapital, Faction takenBy = null)
         {
             CompSettlementLife life = s.GetComponent<CompSettlementLife>();
             Peoples.Notify_Capturing(life);
             Faction loser = s.Faction;
+            takenBy ??= conqueror;
             void ChangeOwner()
             {
                 s.SetFaction(conqueror);
@@ -150,9 +162,9 @@ namespace LivingWorld
                     (life.captiveNews, life.captiveNewsTick) = (CaptiveNews.None, FactionState.Never);
                 }
             }
-            bool capital = loser != null && !loser.IsPlayer && CapitalOf(loser) == s;
+            bool capital = wasCapital ?? IsCapital(s);
             if (ownershipFirst) ChangeOwner();
-            if (capital) Notify_CapitalFell(s, loser, conqueror);
+            if (capital) Notify_CapitalFell(s, loser, takenBy);
             Rulers.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
             KnowHow.Notify_Captured(LivingWorldComponent.Instance, conqueror, loser);
             if (!ownershipFirst) ChangeOwner();
@@ -171,7 +183,7 @@ namespace LivingWorld
                 life.risingUntil = -1; // the silver was paid against the owner it had
                 SettlementEconomy.RecomputeProfile(life);
             }
-            CheckDefeated(loser, conqueror, loser != null && conqueror != null && loser.def == conqueror.def ? FallCause.Absorbed : FallCause.Conquered);
+            CheckDefeated(loser, takenBy, loser != null && takenBy != null && loser.def == takenBy.def ? FallCause.Absorbed : FallCause.Conquered);
         }
 
         internal static void ClearTintCaches(Settlement town)
@@ -180,10 +192,12 @@ namespace LivingWorld
             expandingMat(town) = null;
         }
 
-        public static DestroyedSettlement Raze(Settlement s, Faction destroyer, FallCause cause = FallCause.Razed)
+        public static DestroyedSettlement Raze(Settlement s, Faction destroyer, FallCause cause = FallCause.Razed) => Raze(s, destroyer, cause, null);
+
+        internal static DestroyedSettlement Raze(Settlement s, Faction destroyer, FallCause cause, bool? wasCapital)
         {
             Faction loser = s.Faction;
-            if (loser != null && !loser.IsPlayer && CapitalOf(loser) == s) Notify_CapitalFell(s, loser, destroyer);
+            if (wasCapital ?? IsCapital(s)) Notify_CapitalFell(s, loser, destroyer);
             PlanetTile tile = s.Tile;
             var ruin = (DestroyedSettlement)WorldObjectMaker.MakeWorldObject(tile.LayerDef.DestroyedSettlementWorldObjectDef);
             ruin.Tile = tile;
@@ -239,5 +253,5 @@ namespace LivingWorld
     }
 
     /// <summary>How a faction came to fall (a <see cref="LegendKind.Fall"/> record's detail).</summary>
-    public enum FallCause : byte { Conquered, Razed, Absorbed, Collapsed, Silent }
+    public enum FallCause : byte { Conquered, Razed, Absorbed, Collapsed, Silent, Abandoned }
 }

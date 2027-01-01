@@ -28,10 +28,15 @@ namespace LivingWorld
 
         public static int StatTownPicks, StatTownChanged, StatThingPicks, StatThingChanged, StatFulfilled;
 
+        /// <summary>Path searches made to learn whether a town can be reached in time.</summary>
+        internal static int StatTownSearches;
+
         /// <summary>What the last town pick and thing pick saw, for tests (ids only under an autotest: no world object is held).</summary>
         internal static readonly List<int> LastTownIds = new List<int>();
         internal static readonly List<ThingDef> LastThings = new List<ThingDef>();
         internal static bool TestThrowWeight, TestThrowValidator;
+        /// <summary>Stands in for the path search in tests: whether a town can be reached in time.</summary>
+        internal static Func<Settlement, bool> TestReach;
 
         // ---- The two nodes (found by identity, once per process) ----
 
@@ -171,18 +176,28 @@ namespace LivingWorld
         {
             PlanetTile tile = s.Tile;
             if (!origin.Valid || !tile.Valid || origin.Layer != tile.Layer || !origin.LayerDef.SurfaceTiles) return false;
-            int now = Find.TickManager.TicksGame;
-            if (feasTick != now || !feasOrigin.Equals(origin))
-            {
-                feasible.Clear();
-                feasTick = now;
-                feasOrigin = origin;
-            }
+            ForgetRoads(origin);
             if (feasible.TryGetValue(s.ID, out bool ok)) return ok;
-            float days = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(origin, tile, null) / 60000f;
-            ok = Mathf.CeilToInt(Mathf.Max(days + 6f, days * 1.35f)) <= SiteTuning.QuestSiteTimeoutDaysRange.max;
+            StatTownSearches++;
+            ok = TestReach?.Invoke(s) ?? InTime(origin, tile);
             feasible[s.ID] = ok;
             return ok;
+        }
+
+        /// <summary>What is known of the roads from <paramref name="origin"/> lasts one tick.</summary>
+        private static void ForgetRoads(PlanetTile origin)
+        {
+            int now = Find.TickManager.TicksGame;
+            if (feasTick == now && feasOrigin.Equals(origin)) return;
+            feasible.Clear();
+            feasTick = now;
+            feasOrigin = origin;
+        }
+
+        private static bool InTime(PlanetTile origin, PlanetTile tile)
+        {
+            float days = CaravanArrivalTimeEstimator.EstimatedTicksToArrive(origin, tile, null) / 60000f;
+            return Mathf.CeilToInt(Mathf.Max(days + 6f, days * 1.35f)) <= SiteTuning.QuestSiteTimeoutDaysRange.max;
         }
 
         /// <summary>
@@ -192,12 +207,18 @@ namespace LivingWorld
         /// </summary>
         internal static float TownWeight(Settlement s, PlanetTile origin)
         {
+            float w = ShortWeight(s);
+            return w > 1f && Feasible(origin, s) ? w : 1f;
+        }
+
+        /// <summary>The weight a town has when it can be reached in time: no path search.</summary>
+        private static float ShortWeight(Settlement s)
+        {
             if (TestThrowWeight) throw new InvalidOperationException("test: failing town weight");
             CompSettlementLife life = s?.GetComponent<CompSettlementLife>();
             if (life == null || !life.Active) return 1f;
             float over = Shortness(life) - Tuning.T.questShortAt;
-            if (!(over > 0f) || !Feasible(origin, s)) return 1f;
-            return 1f + Tuning.T.questTownWeight * over;
+            return over > 0f ? 1f + Tuning.T.questTownWeight * over : 1f;
         }
 
         /// <summary>
@@ -248,6 +269,10 @@ namespace LivingWorld
                 foreach (Settlement s in towns) LastTownIds.Add(s.ID);
             }
             if (vanilla == null || towns.Count < 2) return vanilla;
+            int shortTowns = 0;
+            foreach (Settlement s in towns)
+                if (ShortWeight(s) > 1f) shortTowns++;
+            if (shortTowns > MaxSearches) return PickAmongMany(vanilla);
             bool any = false;
             foreach (Settlement s in towns)
                 if (TownWeight(s, townOrigin) != 1f)
@@ -260,6 +285,30 @@ namespace LivingWorld
             Settlement pick = towns.TryRandomElementByWeight(s => TownWeight(s, townOrigin), out Settlement drawn) ? drawn : vanilla;
             if (pick != vanilla) StatTownChanged++;
             return pick;
+        }
+
+        /// <summary>The most path searches one town pick makes: in a world of many towns half of them can be short of something.</summary>
+        private const int MaxSearches = 8;
+
+        /// <summary>
+        /// The draw by weight without a path search to every short town. A town is drawn as if all could be reached, and only the one drawn is looked for: when
+        /// it is too far it stays with the odds of its true weight (1), else the draw is made again, knowing that. So every town keeps the odds
+        /// <see cref="TownWeight"/> gives it. Vanilla's pick stands if all the towns looked for were turned down.
+        /// </summary>
+        private static Settlement PickAmongMany(Settlement vanilla)
+        {
+            StatTownPicks++;
+            ForgetRoads(townOrigin);
+            float Weight(Settlement s) => feasible.TryGetValue(s.ID, out bool ok) && !ok ? 1f : ShortWeight(s);
+            for (int i = 0; i < MaxSearches; i++)
+            {
+                if (!towns.TryRandomElementByWeight(Weight, out Settlement drawn)) break;
+                float w = Weight(drawn);
+                if (w > 1f && !Feasible(townOrigin, drawn) && Rand.Value * w >= 1f) continue;
+                if (drawn != vanilla) StatTownChanged++;
+                return drawn;
+            }
+            return vanilla;
         }
 
         /// <summary>The item pick of one of our nodes starts: remembers the town it is for (the slate's town) when that is a simulated town.</summary>

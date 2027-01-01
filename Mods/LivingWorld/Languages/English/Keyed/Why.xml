@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- The Why? button (specs/v22.md, part A): one fact a line, written from numbers and ids the simulation kept when it decided. No colon inside a line either: the game writes the word after it with a capital. No colour tags here: a line may stand inside a coloured letter. -->
+  <LW_Why_Button>Why?</LW_Why_Button>
+  <LW_Why_ButtonTip>The facts this was decided on, as the world had them at the time.</LW_Why_ButtonTip>
+  <LW_Why_Title>Why?</LW_Why_Title>
+  <!-- The head of the window for a declared war: the reasons stand below it. -->
+  <LW_Why_HeadWar>{A} declared war on {B}.</LW_Why_HeadWar>
+  <LW_Why_Back>Back to the letter</LW_Why_Back>
+  <LW_Why_War>Why? {A} against {B}</LW_Why_War>
+  <LW_Why_WhichWar>Which war?</LW_Why_WhichWar>
+  <LW_Why_NotRecorded>Not recorded before 0.22.</LW_Why_NotRecorded>
+  <LW_Why_NotRecordedFact>Not recorded.</LW_Why_NotRecordedFact>
+  <LW_Why_Storyteller>The world had no part in this. The storyteller sent it.</LW_Why_Storyteller>
+  <LW_Why_StorytellerBand>The storyteller called for this raid; the world chose who carried it.</LW_Why_StorytellerBand>
+  <LW_Why_NotKept>Its reasons were not kept.</LW_Why_NotKept>
+  <LW_Why_WorldNoRecord>The world sent this raid, but no band carried it, and its reasons were not kept.</LW_Why_WorldNoRecord>
+  <LW_Why_GonePeople>a people now gone</LW_Why_GonePeople>
+
+  <!-- Facts. {A} is the side that decided, {B} the other side. -->
+  <LW_Why_VowAvenge>On {DATE}, {RULER} of {A} swore vengeance on {B}.</LW_Why_VowAvenge>
+  <LW_Why_VowConquer>On {DATE}, {RULER} of {A} swore to conquer {B}.</LW_Why_VowConquer>
+  <LW_Why_Claim>{A} claimed {TOWNS} that {B} held.</LW_Why_Claim>
+  <LW_Why_Towns>{0} towns</LW_Why_Towns>
+  <LW_Why_Towns_One>{0} town</LW_Why_Towns_One>
+  <LW_Why_Grudge>{A} held {GRUDGE} against {B}, begun on {DATE}.</LW_Why_Grudge>
+  <!-- {REASON} is the latest entry of the grudge as it was written, {DATE} the day of its first. Deed: it reads after a name ("plundered Itden"); War: it was "declared war on us"; Reason: any other, in their own words. -->
+  <LW_Why_GrudgeDeed>{A} held {GRUDGE} against {B}, begun on {DATE}. Most recently, {B} {REASON}.</LW_Why_GrudgeDeed>
+  <LW_Why_GrudgeWar>{A} held {GRUDGE} against {B}, begun on {DATE}. Most recently, {B} declared war on {A}.</LW_Why_GrudgeWar>
+  <LW_Why_GrudgeReason>{A} held {GRUDGE} against {B}, begun on {DATE}. The latest reason, in the words of {A}, was "{REASON}".</LW_Why_GrudgeReason>
+  <LW_Why_GrudgeSlight>a slight grudge</LW_Why_GrudgeSlight>
+  <LW_Why_GrudgePlain>a grudge</LW_Why_GrudgePlain>
+  <LW_Why_GrudgeStrong>a strong grudge</LW_Why_GrudgeStrong>
+  <LW_Why_GrudgeBitter>a bitter grudge</LW_Why_GrudgeBitter>
+  <LW_Why_Stronger>{A} had the stronger forces, {RATIO} to 1.</LW_Why_Stronger>
+  <LW_Why_Even>The forces of {A} and {B} were evenly matched.</LW_Why_Even>
+  <LW_Why_Goodwill>The goodwill of {A} towards {B} was {WORD}, at {GOODWILL} on a scale from -100 to 100.</LW_Why_Goodwill>
+  <LW_Why_GoodwillHostile>hostile</LW_Why_GoodwillHostile>
+  <LW_Why_GoodwillCold>cold</LW_Why_GoodwillCold>
+  <LW_Why_GoodwillNeutral>neutral</LW_Why_GoodwillNeutral>
+  <LW_Why_GoodwillWarm>warm</LW_Why_GoodwillWarm>
+  <LW_Why_GoodwillAlly>that of an ally</LW_Why_GoodwillAlly>
+  <LW_Why_Call>The colony called {A} to this war.</LW_Why_Call>
+  <LW_Why_Alliance>{A} kept its word to its ally {FRIEND}.</LW_Why_Alliance>
+  <LW_Why_Cause>{DATE}: {TEXT}</LW_Why_Cause>
+  <LW_Why_CauseGone>The deed that caused it is no longer in the chronicle.</LW_Why_CauseGone>
+  <LW_Why_Home>Sent from {TOWN}.</LW_Why_Home>
+  <LW_Why_Scheduled>Decided on {DATE}, to come {DAYS} later.</LW_Why_Scheduled>
+  <LW_Why_Days>{0} days</LW_Why_Days>
+  <LW_Why_Days_One>{0} day</LW_Why_Days_One>
+  <LW_Why_DeferredTruce>Put off {TIMES} by a truce.</LW_Why_DeferredTruce>
+  <LW_Why_DeferredPacing>Put off {TIMES} because another great threat had just come or another reprisal was due first.</LW_Why_DeferredPacing>
+  <LW_Why_Times>{0} times</LW_Why_Times>
+  <LW_Why_Times_One>once</LW_Why_Times_One>
+  <LW_Why_Avenger>Led by {NAME}, who has a blood feud with the colony.</LW_Why_Avenger>
+  <LW_Why_Rescue>They come for {NAME}, held at the colony.</LW_Why_Rescue>
+  <LW_Why_Tribute>The tribute it demanded was not paid.</LW_Why_Tribute>
+  <LW_Why_Temperament>By temperament, the ruler was {TRAITS}.</LW_Why_Temperament>
+  <LW_Why_Prey>{B} was a weaker enemy: {A} outmatched it {RATIO} to 1.</LW_Why_Prey>
+</LanguageData>

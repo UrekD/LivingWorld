@@ -21,14 +21,14 @@
 
   <LW_Camp_Gizmo>Attack the bandit camp</LW_Camp_Gizmo>
   <LW_Camp_GizmoOf>Attack the bandit camp {PLACE}</LW_Camp_GizmoOf>
-  <LW_Camp_GizmoDesc>Fall on the bandit camp of {FACTION} {PLACE}: {STRENGTH}, seen camping since {DATE}.\n\nLeave less than {LINE} of them standing, or put them to flight, and the camp is broken. Fall back, and the camp goes on with whoever is left.</LW_Camp_GizmoDesc>
+  <LW_Camp_GizmoDesc>Fall on the bandit camp of {FACTION} {PLACE}: {STRENGTH}, seen camping since {DATE}.\n\nCut their fighting strength below {LINE}, or put them to flight, and the camp is broken. Fall back, and the camp goes on with whoever is left.</LW_Camp_GizmoDesc>
   <LW_Camp_Engaged>Your people are already fighting on this tile.</LW_Camp_Engaged>
   <LW_Camp_Busy>Another fight is being set up. Try again in a moment.</LW_Camp_Busy>
   <LW_Camp_NoField>The ground {PLACE} cannot hold a fight.</LW_Camp_NoField>
   <LW_Camp_NoFighters>Nobody in the caravan can fight.</LW_Camp_NoFighters>
   <LW_Camp_NoBattle>No fight could be set up against the bandit camp {PLACE}.</LW_Camp_NoBattle>
   <LW_Camp_AttackLabel>Attack on a bandit camp</LW_Camp_AttackLabel>
-  <LW_Camp_AttackText>{CARAVAN} falls on the bandit camp of {FACTION} {PLACE}. They are {STRENGTH}. Leave less than {LINE} of them standing, or put them to flight, and the camp is broken. Fall back, and it goes on with whoever is left.</LW_Camp_AttackText>
+  <LW_Camp_AttackText>{CARAVAN} falls on the bandit camp of {FACTION} {PLACE}. They are {STRENGTH}. Cut their fighting strength below {LINE}, or put them to flight, and the camp is broken. Fall back, and it goes on with whoever is left.</LW_Camp_AttackText>
   <LW_Camp_Loot>What they took lies in their camp. Whatever you leave there is lost.</LW_Camp_Loot>
   <LW_Camp_Holds>The bandit camp {PLACE} holds with {REMAINING} of its strength left. Anything you left on the ground there is lost.</LW_Camp_Holds>
 

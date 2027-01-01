@@ -54,7 +54,7 @@ namespace LivingWorld.Testing
         // Steps that ask for a tooltip on screen and move the pointer themselves; their shot may carry one.
         private static readonly HashSet<string> asksTooltip = new HashSet<string>
         {
-            "diplomacy-tooltip", "diplomacy-strength", "relations-tooltip",
+            "orders-tip", "orders-ready-tip", "diplomacy-tooltip", "diplomacy-strength", "relations-tooltip",
             "town-tab-tips", "radio-tip", "distance-tip", "audit-roads", "overlay-ux",
         };
         // Steps whose fixture draws its own tooltip region off screen for timing (courier-*), never for the shot.

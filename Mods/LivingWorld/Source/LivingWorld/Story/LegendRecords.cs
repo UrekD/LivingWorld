@@ -211,9 +211,17 @@ namespace LivingWorld
             string place = r.place.NullOrEmpty() ? "?" : r.place;
             if (r.kind == LegendKind.Rise) place = r.place.NullOrEmpty() ? "" : "LW_Legend_RiseAt".Translate(r.place).Resolve();
             if (r.Silent) return "LW_Silent_Legend".Translate(place.Named("TOWN"), a.Named("FACTION"), r.year.Named("YEAR")).Resolve();
+            if (r.kind == LegendKind.Ruin && IsHome(r)) return HomeRuin(r, place, b);
             string text = def.text.Formatted(r.year.Named("YEAR"), a.Named("A"), b.Named("B"), place.Named("PLACE"), detail.Named("DETAIL")).Resolve();
             return text.NullOrEmpty() ? $"{r.kind} {r.year}" : text;
         }
+
+        /// <summary>A ruin of the player's own home (Story/ColonyEnds.cs): told as a home, abandoned or razed.</summary>
+        internal static bool IsHome(LegendRecord r) => r != null && r.factionA >= 0 && r.factionA == Faction.OfPlayerSilentFail?.loadID;
+
+        internal static string HomeRuin(LegendRecord r, string place, string by) => r.detail == nameof(FallCause.Abandoned)
+            ? "LW_Legend_HomeRuin_Abandoned".Translate(r.year.Named("YEAR"), place.Named("PLACE")).Resolve()
+            : "LW_Legend_HomeRuin_Razed".Translate(r.year.Named("YEAR"), place.Named("PLACE"), by.Named("BY")).Resolve();
 
         internal static string RenderDetail(LegendRecord r, string a, string b)
         {

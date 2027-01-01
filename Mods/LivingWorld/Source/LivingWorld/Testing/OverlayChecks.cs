@@ -343,7 +343,8 @@ namespace LivingWorld.Testing
             Expect(bad, g, modes.SequenceEqual(expected), $"the implemented modes are {string.Join(", ", modes)}, not {string.Join(", ", expected)}");
             Expect(bad, g, WorldOverlay.UsesMenu, "the button does not use a menu with more than Off and Borders implemented");
             LivingWorldSettings stored = LivingWorldMod.Stored;
-            bool borders = stored.borders, economy = stored.simulateEconomy, prepared = c.preparedForRemoval;
+            bool borders = stored.borders, economy = stored.simulateEconomy, prepared = c.preparedForRemoval, faiths = stored.faiths;
+            int storedRaw = stored.overlayModeRaw;
             try
             {
                 stored.borders = true;
@@ -373,11 +374,19 @@ namespace LivingWorld.Testing
                 stored.borders = true;
                 Expect(bad, g, Territory.Active && WorldOverlay.ButtonVisible, "the button is hidden with borders on");
                 Expect(bad, g, WorldOverlay.CannotUse(WorldOverlayMode.Borders) == null && WorldOverlay.CannotUse(WorldOverlayMode.Off) == null, "Off or Borders cannot be used with borders on");
+                stored.faiths = false;
+                stored.overlayMode = WorldOverlayMode.Faiths;
+                menu = WorldOverlay.MenuEntries();
+                Expect(bad, g, menu.Count(o => o.ticked) == 1 && menu[0].ticked, "with the faiths mode stored and the faiths part off the menu does not tick Off");
+                stored.faiths = faiths;
+                stored.overlayModeRaw = storedRaw;
                 c.preparedForRemoval = true;
                 Expect(bad, g, !Territory.Active && !WorldOverlay.ButtonVisible, "the button shows in a save prepared for removal");
             }
             finally
             {
+                stored.faiths = faiths;
+                stored.overlayModeRaw = storedRaw;
                 c.preparedForRemoval = prepared;
                 stored.borders = borders;
                 stored.simulateEconomy = economy;
@@ -808,6 +817,21 @@ namespace LivingWorld.Testing
                     WorldOverlay.ForceWarPairForTest(x.loadID, y.loadID, false);
                 }
                 Expect(bad, g, !WorldOverlay.AtWar(x.loadID, y.loadID) && WorldOverlay.WarCount == count, "a pair is still at war after the override was removed");
+                // A war that begins or ends between two days is in the picture at once.
+                War war = Diplomacy.StartWar(c, x, y, "the overlay check", ancient: false, announce: false);
+                try
+                {
+                    Expect(bad, g, WorldOverlay.AtWar(x.loadID, y.loadID), "a war that just began is not in the war set");
+                    WorldOverlay.InvalidateAll();
+                    Expect(bad, g, WorldOverlay.AtWar(x.loadID, y.loadID), "an active war is not in the war set");
+                    Diplomacy.EndWar(war, null);
+                    Expect(bad, g, !WorldOverlay.AtWar(x.loadID, y.loadID) && WorldOverlay.WarCount == count, "a war that just ended is still in the war set");
+                }
+                finally
+                {
+                    c.wars.Remove(war);
+                    WorldOverlay.InvalidateAll();
+                }
             }
             Log.Message($"{Tag}war set: {active} active wars ({pairs.Count} pairs), {checkedPairs} faction pairs checked, {pirateHostile} hostile pairs with a permanent enemy that are not fronts");
         }

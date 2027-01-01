@@ -8,7 +8,8 @@ namespace LivingWorld
     {
         public const int ReservedForPlayer = 6;
 
-        /// <summary>What comes to the colony, leaves it or concerns it is never refused by the limit on the map; this many times the limit is the hard stop, for safety only.</summary>
+        /// <summary>What comes to the colony, leaves it or concerns it (raids, traders, visitors, people walking home, the colony's envoys, couriers and
+        /// mercenaries) is never refused by the limit on the map; this many times the limit is the hard stop, for safety only.</summary>
         internal const int PlayerCapFactor = 5;
 
         internal static int PlayerCap(int cap) => (int)System.Math.Min(int.MaxValue - 1L, (long)cap * PlayerCapFactor);
@@ -47,6 +48,7 @@ namespace LivingWorld
             Check(LWPartyDefOf.LW_Envoy, nameof(LWPartyDefOf.LW_Envoy));
             Check(LWPartyDefOf.LW_Settlers, nameof(LWPartyDefOf.LW_Settlers));
             Check(LWPartyDefOf.LW_Tribute, nameof(LWPartyDefOf.LW_Tribute));
+            Check(LWPartyDefOf.LW_Homeward, nameof(LWPartyDefOf.LW_Homeward));
         }
 
         internal static bool CanLaunchNpc(PartyKindDef kind) => CanMake(kind) && CanLaunchNpc();

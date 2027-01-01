@@ -99,7 +99,7 @@ namespace LivingWorld.Testing
                 }
                 HashSet<int> alone = Aims();
                 if (alone.Count != 1 || !alone.Contains(prey[0].faction.loadID)) found.Add($"{c}: alone the ruler aims at {string.Join(",", alone)}, expected the weakest, {prey[0].faction.loadID}");
-                foreach (FactionState other in comp.factionStates.Where(s => s != hunter && s != prey[0] && s.faction is { defeated: false }).Take(2))
+                foreach (FactionState other in comp.factionStates.Where(s => s != hunter && s != prey[0] && s.faction is { defeated: false } && s.faction.leader?.thingIDNumber == s.rulerThingId).Take(2))
                 {
                     other.goal = RulerGoalKind.Conquer;
                     other.goalTargetId = prey[0].faction.loadID;

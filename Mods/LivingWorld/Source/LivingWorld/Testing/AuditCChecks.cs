@@ -126,6 +126,7 @@ public static partial class PrisonerChecks
             var imports = x.tl.importsDaily?.ToArray();
             Pawn p = DSpawn(x, DFresh(x, x.f));
             Lord lord = LordMaker.MakeNewLord(x.f, new LordJob_VisitColony(x.f, x.map.Center), x.map, new[] { p });
+            Bridge.ContextOf(lord).originId = x.t.ID; // the group's own record names the nearest town of its people
             Thing meals = ThingMaker.MakeThing(ThingDefOf.MealSimple);
             Thing forbidden = null;
             var always = (VisitorPleas.TestAlways, VisitorPleas.StatPleas);
@@ -391,9 +392,12 @@ public static partial class PrisonerChecks
                 }
                 int start = Demands.ColonySilver(x.map);
                 click(); click();
-                DExpect("C2", !p.IsPrisonerOfColony && Prisoners.RecordOf(p) == null && !DNewLetters(x).Contains(l)
+                DExpect("C2", (!p.Spawned || p.guest.Released) && Prisoners.RecordOf(p) == null && !DNewLetters(x).Contains(l)
                     && Demands.ColonySilver(x.map) == start + l.amount && x.fs.treasury == 12000 - l.amount,
                     "ransom retry did not settle once");
+                HomewardChecks.Abandon(p); // walk out, then leave the town as the fixture found it
+                DExpect("C2", !p.Spawned && !p.IsPrisonerOfColony && Demands.ColonySilver(x.map) == start + l.amount
+                    && x.fs.treasury == 12000 - l.amount, "ransom retry left the prisoner in custody or paid again at the edge");
             }
             finally { Prisoners.TestOfferNow = now; restore(); }
         }
@@ -612,7 +616,7 @@ public static partial class CommissionChecks
             try
             {
                 settings.figures = settings.worldParties = true;
-                settings.maxParties = 0;
+                settings.maxParties = 0; // the hard stop: a full map refuses no trader any more
                 // FindTrader checks the pawn kind, even after the merchant takes over the generated trader's stock.
                 Pawn trader = PawnGenerator.GeneratePawn(new PawnGenerationRequest(traderKind, fs.faction,
                     PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));

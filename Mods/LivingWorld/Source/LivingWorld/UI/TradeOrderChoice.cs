@@ -10,7 +10,7 @@ namespace LivingWorld
 {
     internal static class TradeOrderChoice
     {
-        private static readonly ConditionalWeakTable<Dialog_Trade, Session> Sessions = new();
+        private static readonly ConditionalWeakTable<Window, Session> Sessions = new();
 
         private sealed class Session(LivingWorldComponent world, Pawn merchant, Pawn negotiator)
         {
@@ -33,7 +33,7 @@ namespace LivingWorld
             TraceContext.Live is { historyDone: true } world && LivingWorldStartup.SimulationReady
             && !LivingWorldMod.PreparingForRemoval && LivingWorldMod.Settings != null && PurchaseOrders.Active ? world : null;
 
-        private static Anchor? Resolve(Dialog_Trade dialog, Session session)
+        private static Anchor? Resolve(Window dialog, Session session)
         {
             if (!session.Opened || !session.IsCurrent || Find.WindowStack?.IsOpen(dialog) != true) return null;
             Pawn pawn = session.Merchant, negotiator = session.Negotiator;
@@ -53,7 +53,7 @@ namespace LivingWorld
             return new Anchor(figure, figure.id, lord, dispatch, dispatch.partyId, dispatch.originId);
         }
 
-        private static bool StillCurrent(Dialog_Trade dialog, Session session, Anchor anchor)
+        private static bool StillCurrent(Window dialog, Session session, Anchor anchor)
         {
             try { return Resolve(dialog, session) == anchor; }
             catch (Exception e) { LWLog.ErrorOnce("trade order action: " + e, 0x4c57a241); return false; }
@@ -75,19 +75,32 @@ namespace LivingWorld
             }
         }
 
+        internal static void BindReplacement(Window replacement)
+        {
+            try
+            {
+                if (Find.WindowStack?.WindowOfType<Dialog_Trade>() is { } original
+                    && Sessions.TryGetValue(original, out Session session) && session.Opened && session.IsCurrent)
+                    Sessions.Add(replacement, new Session(ReadyWorld, session.Merchant, session.Negotiator));
+            }
+            catch (Exception e) { LWLog.ErrorOnce("trade order replacement: " + e, 0x4c57a245); }
+        }
+
         [HarmonyPatch(typeof(Dialog_Trade), nameof(Dialog_Trade.PreOpen))]
         private static class OpenTrade
         {
-            private static void Postfix(Dialog_Trade __instance, bool __runOriginal)
+            private static void Postfix(Dialog_Trade __instance, bool __runOriginal) => Open(__instance, __runOriginal);
+        }
+
+        internal static void Open(Window __instance, bool __runOriginal)
+        {
+            try
             {
-                try
-                {
-                    if (!Sessions.TryGetValue(__instance, out Session session)) return;
-                    if (!__runOriginal || session.Opened || !session.IsCurrent) Sessions.Remove(__instance);
-                    else session.Opened = true;
-                }
-                catch (Exception e) { LWLog.ErrorOnce("trade order open: " + e, 0x4c57a243); }
+                if (!Sessions.TryGetValue(__instance, out Session session)) return;
+                if (!__runOriginal || session.Opened || !session.IsCurrent) Sessions.Remove(__instance);
+                else session.Opened = true;
             }
+            catch (Exception e) { LWLog.ErrorOnce("trade order open: " + e, 0x4c57a243); }
         }
 
         [HarmonyPatch(typeof(Dialog_Trade), nameof(Dialog_Trade.DoWindowContents))]
@@ -95,44 +108,62 @@ namespace LivingWorld
         {
             private static void Postfix(Dialog_Trade __instance, Rect inRect, bool ___giftsOnly, bool __runOriginal)
             {
-                try
-                {
-                    if (!__runOriginal || ___giftsOnly || !Sessions.TryGetValue(__instance, out Session session)
-                        || Resolve(__instance, session) is not Anchor anchor) return;
+                if (__runOriginal && !___giftsOnly) Draw(__instance, ref inRect, replacement: false);
+            }
+        }
 
+        internal static void Draw(Window dialog, ref Rect inRect, bool replacement)
+        {
+            try
+            {
+                if (!Sessions.TryGetValue(dialog, out Session session) || Resolve(dialog, session) is not Anchor anchor) return;
+
+                Rect rect;
+                if (replacement)
+                {
+                    // DTI sizes both tables, the summary and the footer from this rectangle. Reserve a row
+                    // below them only for this visit, even when the player resizes the window or its summary.
+                    if (inRect.width < 52f || inRect.height < 116f) return;
+                    rect = new Rect(inRect.xMin, inRect.yMax - 30f, Mathf.Min(210f, inRect.width), 30f);
+                    inRect.yMax = rect.yMin - 4f;
+                }
+                else
+                {
                     // Reset starts 250 px left of center. Search is positioned relative to the outer window.
                     float width = Mathf.Min(210f, inRect.width / 2f - 250f - 8f);
-                    float windowBottom = inRect.yMax + (__instance.windowRect.height - inRect.height) / 2f;
-                    float searchBottom = windowBottom - Window.FooterRowHeight + __instance.commonSearchWidgetOffset.y + Window.QuickSearchSize.y;
+                    float windowBottom = inRect.yMax + (dialog.windowRect.height - inRect.height) / 2f;
+                    float searchBottom = windowBottom - Window.FooterRowHeight + dialog.commonSearchWidgetOffset.y + Window.QuickSearchSize.y;
                     float top = Mathf.Max(inRect.yMax - 29f, searchBottom + 2f);
                     float height = inRect.yMax - 5f - top;
                     if (width < 52f || height < 16f || inRect.height < 80f) return;
-                    var rect = new Rect(inRect.xMin, top, width, height);
-                    string reason = PurchaseOrders.WhyNotOrder(anchor.Figure, session.Map);
-                    string label = "LW_ActOrders_Button".Translate();
-                    string tip = reason ?? "LW_ActOrders_Hint".Translate().Resolve();
-                    GameFont font = Text.Font;
-                    TextAnchor alignment = Text.Anchor;
-                    Color color = GUI.color;
-                    bool clicked;
-                    try
-                    {
-                        Text.Font = GameFont.Small;
-                        string displayed = label.Truncate(width - 12f);
-                        TooltipHandler.TipRegion(rect, displayed == label ? tip : label + "\n" + tip);
-                        if (reason != null) GUI.color = color * new Color(0.65f, 0.65f, 0.65f);
-                        clicked = Widgets.ButtonText(rect, displayed, doMouseoverSound: reason == null, active: reason == null);
-                    }
-                    finally { Text.Font = font; Text.Anchor = alignment; GUI.color = color; }
-
-                    if (!clicked || reason != null || !StillCurrent(__instance, session, anchor)
-                        || PurchaseOrders.WhyNotOrder(anchor.Figure, session.Map) != null) return;
-                    var options = PurchaseOrders.MenuOptions(anchor.Figure, session.Map, () => StillCurrent(__instance, session, anchor));
-                    if (options.Count > 0)
-                        Find.WindowStack.Add(new FloatMenu(options) { absorbInputAroundWindow = true, vanishIfMouseDistant = false });
+                    rect = new Rect(inRect.xMin, top, width, height);
                 }
-                catch (Exception e) { LWLog.ErrorOnce("trade order button: " + e, 0x4c57a244); }
+                string reason = PurchaseOrders.WhyNotOrder(anchor.Figure, session.Map);
+                if (!Button(rect, reason) || reason != null || !StillCurrent(dialog, session, anchor)
+                    || PurchaseOrders.WhyNotOrder(anchor.Figure, session.Map) != null) return;
+                var options = PurchaseOrders.MenuOptions(anchor.Figure, session.Map, () => StillCurrent(dialog, session, anchor));
+                if (options.Count > 0)
+                    Find.WindowStack.Add(new FloatMenu(options) { absorbInputAroundWindow = true, vanishIfMouseDistant = false });
             }
+            catch (Exception e) { LWLog.ErrorOnce("trade order button: " + e, 0x4c57a244); }
+        }
+
+        private static bool Button(Rect rect, string reason)
+        {
+            string label = "LW_ActOrders_Button".Translate();
+            string tip = reason ?? "LW_ActOrders_Hint".Translate().Resolve();
+            GameFont font = Text.Font;
+            TextAnchor alignment = Text.Anchor;
+            Color color = GUI.color;
+            try
+            {
+                Text.Font = GameFont.Small;
+                string displayed = label.Truncate(rect.width - 12f);
+                TooltipHandler.TipRegion(rect, displayed == label ? tip : label + "\n" + tip);
+                if (reason != null) GUI.color = color * new Color(0.65f, 0.65f, 0.65f);
+                return Widgets.ButtonText(rect, displayed, doMouseoverSound: reason == null, active: reason == null);
+            }
+            finally { Text.Font = font; Text.Anchor = alignment; GUI.color = color; }
         }
     }
 }

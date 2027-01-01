@@ -41,7 +41,7 @@ namespace LivingWorld.Testing
         /// <summary>Designates the first merchant figure of a gated run; when the designated one dies, the next registration takes over.</summary>
         internal static void NotifyFigureRegistered(Figure f, FigureRole role)
         {
-            if (!ReturningGate || f == null || f.pawn == null || role != FigureRole.Merchant || !f.Alive) return;
+            if (checkingMerchant || !ReturningGate || f == null || f.pawn == null || role != FigureRole.Merchant || !f.Alive) return;
             Figure old = returnFigureId >= 0 ? Figures.ById(returnFigureId) : null;
             if (old != null && old.Alive) return;
             Designate(f);

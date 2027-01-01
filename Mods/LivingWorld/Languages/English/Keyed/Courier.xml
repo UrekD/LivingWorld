@@ -39,7 +39,7 @@
   <LW_Courier_Unsupported>This group cannot undertake the collection.</LW_Courier_Unsupported>
   <LW_Courier_Job>Collecting the dead for burial.</LW_Courier_Job>
   <LW_Courier_Companion>Waiting to help carry the dead home.</LW_Courier_Companion>
-  <LW_Courier_Approaching>{CARRIER} are coming to {GOAL}.</LW_Courier_Approaching>
+  <LW_Courier_Approaching>A party from {CARRIER} is coming to {GOAL}.</LW_Courier_Approaching>
   <LW_Courier_Collecting>{CARRIER} — collecting {NAME} at {GOAL}.</LW_Courier_Collecting>
   <LW_Courier_Gathering>{CARRIER} — waiting for the group to leave {GOAL}.</LW_Courier_Gathering>
   <LW_Courier_Delivering>{CARRIER} — carrying {NAME} to {GOAL}.</LW_Courier_Delivering>

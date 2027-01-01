@@ -30,9 +30,11 @@ internal static class GreyOutbreak
         if (s == null || s.greyNotified || !Visible(s) || DaysLeft(s) == 0) return;
         s.greyNotified = true;
         Settlement town = s.Settlement;
-        MessageLines.Send("LW_Grey_Known".Translate(town.Label.Named("TOWN")).Resolve(),
-            town, MessageTypeDefOf.NegativeEvent);
+        MessageLines.Send(KnownText(town), town, MessageTypeDefOf.NegativeEvent);
     }
+
+    internal static string KnownText(Settlement town) =>
+        (CanReach(town) ? "LW_Grey_Known" : "LW_Grey_KnownFar").Translate(town.Label.Named("TOWN")).Resolve();
 
     internal static string TabLine(CompSettlementLife s)
     {

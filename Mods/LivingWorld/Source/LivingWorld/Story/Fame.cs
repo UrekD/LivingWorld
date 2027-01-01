@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI.Group;
 
 namespace LivingWorld
 {
@@ -12,11 +17,30 @@ namespace LivingWorld
         {
             if (goodwillDelta == 0) return;
             home.fame = Mathf.Clamp(home.fame + goodwillDelta / 60f, -1f, 1f);
-            if (Mathf.Abs(goodwillDelta) < 4) return;
+            if (Mathf.Abs(goodwillDelta) < 4 || ctx.pawnsExited == 0) return; // nobody left the map: nobody tells of the stay
             ChronicleEventDef def = goodwillDelta > 0 ? LWChronicleDefOf.LW_GuestsPraised : LWChronicleDefOf.LW_GuestsComplained;
             Faction f = home.Settlement.Faction;
             LivingWorldComponent.Instance.chronicle.Record(def, def.text.Formatted((ctx.originName ?? home.Settlement.Label).Named("ORIGIN"),
                 (ctx.mapLabel ?? "?").Named("COLONY"), f.Name.Named("FACTION")).Resolve(), f, Faction.OfPlayer, home.Settlement);
+        }
+
+        /// <summary>The colony paid goodwill for a caravan or for help: that is no doing of the guests', so their visit does not count it.</summary>
+        internal static void Notify_GoodwillSpent(Faction f, int change)
+        {
+            if (change == 0 || LivingWorldComponent.Instance?.contexts is not { } contexts) return;
+            foreach (IncidentContext ctx in contexts)
+                if (ctx.kind == ContextKind.Visit && ctx.factionId == f.loadID) ctx.goodwillAtStart += change;
+        }
+
+        /// <summary>The colony gave something to a town or to a trader of the faction: what that did to the goodwill says nothing of a
+        /// stay of visitors from another town.</summary>
+        internal static void Notify_Gift(Faction f, int townId, int lordId, int goodwillBefore)
+        {
+            if (LivingWorldComponent.Instance is not { } comp || f == null || !f.HasGoodwill) return;
+            int change = f.PlayerGoodwill - goodwillBefore;
+            if (change == 0) return;
+            foreach (IncidentContext ctx in comp.contexts)
+                if (ctx.kind == ContextKind.Visit && ctx.factionId == f.loadID && ctx.originId != townId && (lordId < 0 || ctx.lordId != lordId)) ctx.goodwillAtStart += change;
         }
 
         /// <summary>Price bonus for the player in this settlement's market: buy cheaper, sell dearer when famous there.</summary>
@@ -71,6 +95,66 @@ namespace LivingWorld
             if (!Shown(life)) return null;
             bool better = playerBuys ? PriceMultiplier(life, playerBuys: true) < 1f : PriceMultiplier(life, playerBuys: false) > 1f;
             return (better ? "LW_Fame_Price" : "LW_Fame_PriceBad").Translate(life.Settlement.Label.Named("TOWN"), life.fame.ToStringPercent().Named("FAME"), Percent(life).Named("PCT")).Resolve();
+        }
+    }
+
+    [HarmonyPatch(typeof(Faction), nameof(Faction.TryAffectGoodwillWith))]
+    internal static class Patch_Faction_GoodwillSpent
+    {
+        private static void Prefix(Faction __instance, Faction other, HistoryEventDef reason, out (Faction faction, int goodwill) __state)
+        {
+            __state = default;
+            if (reason == null || other == null || reason != HistoryEventDefOf.RequestedTrader && reason != HistoryEventDefOf.RequestedOrbitalTrader
+                && reason != HistoryEventDefOf.RequestedMilitaryAid) return;
+            Faction f = __instance.IsPlayer ? other : other.IsPlayer ? __instance : null;
+            if (f != null) __state = (f, f.PlayerGoodwill);
+        }
+
+        private static void Postfix((Faction faction, int goodwill) __state)
+        {
+            if (__state.faction is { } f) Fame.Notify_GoodwillSpent(f, f.PlayerGoodwill - __state.goodwill);
+        }
+    }
+
+    /// <summary>A gift by drop pod, with the prisoners in it who go free: <see cref="Fame.Notify_Gift"/>.</summary>
+    [HarmonyPatch(typeof(FactionGiftUtility), nameof(FactionGiftUtility.GiveGift), typeof(List<ActiveTransporterInfo>), typeof(Settlement))]
+    public static class Patch_FactionGiftUtility_GiveGift_Fame
+    {
+        [HarmonyPriority(Priority.First)]
+        public static void Prefix(Settlement giveTo, out int? __state) => __state = giveTo?.Faction is { HasGoodwill: true } f ? f.PlayerGoodwill : null;
+
+        [HarmonyPriority(Priority.Last)]
+        public static void Postfix(Settlement giveTo, int? __state)
+        {
+            try
+            {
+                if (__state is int before) Fame.Notify_Gift(giveTo.Faction, giveTo.ID, -1, before);
+            }
+            catch (Exception e)
+            {
+                LWLog.Error("gift by pod: " + e);
+            }
+        }
+    }
+
+    /// <summary>A gift in the trade window, to a town or to a trader on the map: <see cref="Fame.Notify_Gift"/>.</summary>
+    [HarmonyPatch(typeof(FactionGiftUtility), nameof(FactionGiftUtility.GiveGift), typeof(List<Tradeable>), typeof(Faction), typeof(GlobalTargetInfo))]
+    public static class Patch_FactionGiftUtility_GiveGift_Traded_Fame
+    {
+        [HarmonyPriority(Priority.First)]
+        public static void Prefix(Faction giveTo, out int? __state) => __state = giveTo is { HasGoodwill: true } ? giveTo.PlayerGoodwill : null;
+
+        [HarmonyPriority(Priority.Last)]
+        public static void Postfix(Faction giveTo, int? __state)
+        {
+            try
+            {
+                if (__state is int before) Fame.Notify_Gift(giveTo, (TradeSession.trader as Settlement)?.ID ?? -1, (TradeSession.trader as Pawn)?.GetLord()?.loadID ?? -1, before);
+            }
+            catch (Exception e)
+            {
+                LWLog.Error("gift in a trade: " + e);
+            }
         }
     }
 }

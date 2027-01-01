@@ -325,6 +325,12 @@
     <restoredRiseFactor>0.5</restoredRiseFactor>
     <maxLegendRecords>3000</maxLegendRecords>
     <legendWarYears>3</legendWarYears>
+    <!-- Choose a side in a war (specs/v22.md C1): goodwill gained with the side, lost with its enemy, the enemy's grudge; stepping back: goodwill lost with the side left, its grudge. -->
+    <sideGoodwill>20</sideGoodwill>
+    <sideEnemyGoodwill>40</sideEnemyGoodwill>
+    <sideGrudge>30</sideGrudge>
+    <sideBackGoodwill>20</sideBackGoodwill>
+    <sideBackGrudge>20</sideBackGrudge>
     <coalitionRelative>2.25</coalitionRelative>
     <!-- World traffic (specs/traffic.md): NPC travellers (chance a day per faction, most live per faction, least goodwill, goodwill per arrival, arrivals per pair per quarter that count, reach, goodwill ceiling, Chronicle entries per quarter), the road reach bonus for merchants, slots kept for politics, the path-search budget per tick. -->
     <npcVisitorChance>0.7</npcVisitorChance>
@@ -349,5 +355,9 @@
     <!-- Presentation bars (Bridge.RaidKindFor): a raid below either marches as a raiding party; 0 or less disables a bar. -->
     <smallRaidMaxPoints>300</smallRaidMaxPoints>
     <smallRaidMaxFighters>3</smallRaidMaxFighters>
+    <!-- A mercenary adds this much to the garrison at scores 0, 30 and 45. Interpolate between them. -->
+    <fighterWorstHelp>20</fighterWorstHelp>
+    <fighterNormalHelp>40</fighterNormalHelp>
+    <fighterBestHelp>60</fighterBestHelp>
   </LivingWorld.LivingWorldTuningDef>
 </Defs>

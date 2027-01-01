@@ -11,8 +11,9 @@ using Verse.AI.Group;
 
 namespace LivingWorld
 {
-    /// <summary>FormerColonist: once of the colony, now one of a town's people. They do not come to visit; when their town is attacked and the colony comes to help, they stand among its defenders (HelpMaps). Saved by name, append only.</summary>
-    public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin, Heir, FormerColonist }
+    /// <summary>FormerColonist: once of the colony, now one of a town's people. They do not come to visit; when their town is attacked and the colony comes to help, they stand among its defenders (HelpMaps).
+    /// Ransomed, Returned, Escaped: prisoners of the colony sent home for silver or for peace, or who got away (FiguresOnceHeld.cs). Saved by name, append only.</summary>
+    public enum FigureRole : byte { Merchant, Warlord, Traveller, Freed, Kin, Heir, FormerColonist, Ransomed, Returned, Escaped }
 
     /// <summary>Gone: sold or taken away (a hostage sold to slavers, a captive kidnapped).</summary>
     public enum FigureStatus : byte { Active, Dead, Captured, Joined, Retired, Gone }
@@ -35,7 +36,10 @@ namespace LivingWorld
         public int sinceTicks;
         public int visits;
         public int firstColonyVisitAbs = -1, lastColonyVisitAbs = -1;
+        /// <summary>What they traded with the colony; for <see cref="FigureRole.Ransomed"/> the ransom their people paid.</summary>
         public float tradedSilver;
+        /// <summary>Of those who were held (<see cref="OnceHeld"/>): how the colony treated them.</summary>
+        internal Treatment treated;
         public int kills;
         public List<int> deeds = new List<int>();
         /// <summary>Colonists (thingIDNumber) this figure has dealt with: traded with, told news to, greeted.</summary>
@@ -53,6 +57,11 @@ namespace LivingWorld
         public int nemesisDownedTick = -1;
         /// <summary>The colonist who last downed this figure (credited if they die of it later).</summary>
         public Pawn downedBy;
+
+        /// <summary>Once the colony's prisoner, and not set free by it.</summary>
+        internal bool OnceHeld => role is FigureRole.Ransomed or FigureRole.Returned or FigureRole.Escaped;
+        /// <summary>The silver of their trade with the colony: a ransom is none.</summary>
+        internal float Traded => OnceHeld ? 0f : tradedSilver;
 
         public bool FeudOpen => nemesis != null && avenges != null;
         /// <summary>Careers: the rise to merchant prince / dread warlord was told; the figure this one took over from.</summary>
@@ -107,6 +116,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref firstColonyVisitAbs, "firstColonyVisitAbs", -1);
             Scribe_Values.Look(ref lastColonyVisitAbs, "lastColonyVisitAbs", -1);
             Scribe_Values.Look(ref tradedSilver, "traded");
+            Scribe_Values.Look(ref treated, "lw_treated");
             Scribe_Values.Look(ref kills, "kills");
             Scribe_Collections.Look(ref deeds, "deeds", LookMode.Value);
             Scribe_Collections.Look(ref friends, "friends", LookMode.Value);
@@ -244,6 +254,8 @@ namespace LivingWorld
             if (Couriers.Reserved(p)) return true;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null) return false;
+            // A corpse can disappear in the same tick as the death, after the figure cache was built.
+            if (p is { Dead: true, Discarded: false } && Prisoners.RecordOf(p)?.diedCaptive == true) return true;
             int now = Verse.Find.TickManager.TicksGame;
             if (keepBuiltTick != now)
             {
@@ -261,7 +273,7 @@ namespace LivingWorld
         {
             int count = 0;
             foreach (Figure f in comp.figures)
-                if (!(f.role == FigureRole.Heir && f.status == FigureStatus.Active) && !NeededParent(comp, f)) count++;
+                if (!(f.role == FigureRole.Heir && f.status == FigureStatus.Active) && !f.OnceHeld && !NeededParent(comp, f)) count++;
             return count;
         }
 
@@ -271,7 +283,8 @@ namespace LivingWorld
             if (role == FigureRole.Warlord && !Grown(p)) return null; // whoever crowns them: a band, an oath or a parent who retires
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             // A new parent, like an active heir, starts outside the recurring cast.
-            if (role is not (FigureRole.Heir or FigureRole.Kin) && comp.figures.Count >= MaxFigures && CapCount(comp) >= MaxFigures)
+            if (role is FigureRole.Ransomed or FigureRole.Returned or FigureRole.Escaped) PruneOnceHeld(comp); // they have places of their own
+            else if (role is not (FigureRole.Heir or FigureRole.Kin) && comp.figures.Count >= MaxFigures && CapCount(comp) >= MaxFigures)
                 PruneOld(comp);
             var f = new Figure
             {
@@ -324,14 +337,14 @@ namespace LivingWorld
         {
             // Forget the dead first, then the least remarkable.
             // (A retiree whose heir carries on stays: they are the heir's parent.)
-            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && f.deeds.Count < 2 && f.id != PruneProtectId && !FollowedAlive(f)
+            comp.figures.RemoveAll(f => f.status != FigureStatus.Active && !f.OnceHeld && f.deeds.Count < 2 && f.id != PruneProtectId && !FollowedAlive(f)
                 && (f.role == FigureRole.Heir || !HasLivingSuccessor(comp, f)) && !HeldCaptive(f) && !JoinedParent(f) && !Pending(f));
             while (CapCount(comp) >= MaxFigures)
             {
                 Figure least = null;
                 foreach (Figure f in comp.figures)
                 {
-                    if (f.Alive && (f.FeudOpen || f.role == FigureRole.Heir)) continue;
+                    if (f.OnceHeld || f.Alive && (f.FeudOpen || f.role == FigureRole.Heir)) continue;
                     if (f.role == FigureRole.Kin && f.Alive && (NeededParent(comp, f) || !f.Available
                         || f.pawn.holdingOwner != null || f.pawn.GetLord() != null || f.pawn.IsPrisoner || f.pawn.IsSlave || Taken.Of(f.pawn) != null)) continue;
                     if (f.id == PruneProtectId || f.status == FigureStatus.Retired && f.role != FigureRole.Heir && HasLivingSuccessor(comp, f)
@@ -339,10 +352,15 @@ namespace LivingWorld
                     if (least == null || f.visits + f.deeds.Count < least.visits + least.deeds.Count) least = f;
                 }
                 if (least == null) break;
-                Commissions.End(least); // forgotten: the silver set aside for their order goes back
-                PurchaseOrders.Notify_FigureFate(least);
-                comp.figures.Remove(least);
+                Forget(comp, least);
             }
+        }
+
+        private static void Forget(LivingWorldComponent comp, Figure f)
+        {
+            Commissions.End(f); // forgotten: the silver set aside for their order goes back
+            PurchaseOrders.Notify_FigureFate(f);
+            comp.figures.Remove(f);
         }
 
         private static bool HasLivingSuccessor(LivingWorldComponent comp, Figure f)
@@ -368,9 +386,13 @@ namespace LivingWorld
             if (!LivingWorldMod.Settings.figures || ctx.originId < 0) return;
             if (LivingWorldComponent.WorldObjectById(ctx.originId) is not Settlement home) return;
             if (ctx.kind == ContextKind.Trade) MerchantArrived(lord, home);
-            else if (ctx.kind == ContextKind.Raid && ctx.partyId >= 0) WarbandArrived(lord, home, ctx);
+            else if (ctx.kind == ContextKind.Raid && ctx.partyId >= 0)
+            {
+                WarbandArrived(lord, home, ctx);
+                OnceHeldRides(lord, home);
+            }
             // Hospitality sets up its guests itself: only vanilla visitor groups get recurring travellers.
-            else if (ctx.kind == ContextKind.Visit && !suppressVisitFigures && lord.LordJob is LordJob_VisitColony && !RulerVisits(lord, home) && !FreedReturns(lord, home) && !Kin.Visits(lord, home)) TravellerArrived(lord, home);
+            else if (ctx.kind == ContextKind.Visit && !suppressVisitFigures && lord.LordJob is LordJob_VisitColony && !RulerVisits(lord, home) && !FreedReturns(lord, home) && !Kin.Visits(lord, home) && !OnceHeldVisits(lord, home)) TravellerArrived(lord, home);
             else if (ctx.kind == ContextKind.Passing) TravellerPasses(lord, home);
         }
 
@@ -447,6 +469,7 @@ namespace LivingWorld
                 if (p.RaceProps.Humanlike)
                 {
                     fighters++;
+                    if (f != null && RememberMeCompat.Returned(p)) continue; // they fight on; another makes room
                     if (p.Faction?.leader == p) leader = p;
                     else if (strongest == null || p.kindDef.combatPower > strongest.kindDef.combatPower) strongest = p;
                 }
@@ -501,12 +524,13 @@ namespace LivingWorld
         public static bool TestForceRulerVisit;
         public static bool TestRulerVisitEvaluated;
 
-        private static bool RulerVisits(Lord lord, Settlement home)
+        internal static bool RulerVisits(Lord lord, Settlement home)
         {
             Faction f = lord.faction;
             Pawn ruler = f?.leader;
             string refused = ruler == null ? "no leader" : ruler.Dead ? "leader dead" : ruler.Spawned ? "leader on a map" : !f.HasGoodwill ? "no goodwill"
                 : f.PlayerGoodwill < 60 ? $"goodwill {f.PlayerGoodwill}" : !Find.WorldPawns.Contains(ruler) ? "leader not a world pawn"
+                : ruler.IsPrisonerOfColony || ruler.IsCaravanMember() || PawnUtility.IsKidnappedPawn(ruler) || PawnUtility.IsTravelingInTransportPodWorldObject(ruler) ? "leader held or on the road"
                 : Find.QuestManager.IsReservedByAnyQuest(ruler) ? "leader reserved by a quest" : null;
             FactionState fs = LivingWorldComponent.Instance.StateFor(f);
             if (refused == null && fs != null && FactionState.Since(Find.TickManager.TicksGame, fs.lastRulerVisitTick) < GenDate.TicksPerYear) refused = "visited this year";
@@ -519,11 +543,7 @@ namespace LivingWorld
                 LWLog.Message($"[figures] ruler visit for {f?.Name}: {refused ?? "possible"}");
             }
             if (refused != null || !(TestForceRulerVisit || Rand.Chance(0.3f))) return false;
-            Pawn stand = null;
-            foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && p.Spawned && !p.mindState.wantsToTradeWithColony // not the group's small trader
-                    && (stand == null || p.ageTracker.AgeBiologicalYears > stand.ageTracker.AgeBiologicalYears)) stand = p;
-            if (stand == null || !Swap(lord, stand, ruler, asTrader: false)) return false;
+            if (!Swap(lord, GivesWay(lord), ruler, asTrader: false)) return false;
             StatRulerVisits++;
             if (fs != null) fs.lastRulerVisitTick = Find.TickManager.TicksGame;
             RulerAudience.Open(ruler, f, home); // the visit comes with a proposal shaped by the ruler's goal
@@ -540,13 +560,27 @@ namespace LivingWorld
         /// <summary>A captive the colony set free becomes a figure of their town, remembering the colonists they liked.</summary>
         public static Figure RegisterFreed(Pawn p, Settlement home, Map map)
         {
-            Figure f = Register(p, FigureRole.Freed, home);
-            if (f == null) return null;
-            f.visits = 1;
-            if (p.relations == null) return f;
-            // A freed prisoner has usually left the map by now, and vanilla counts no liking between enemies: their own thoughts still tell.
-            foreach (Pawn c in new List<Pawn>(map != null ? map.mapPawns.FreeColonists : PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists))
-                if (Mathf.Max(p.relations.OpinionOf(c), p.needs?.mood?.thoughts.TotalOpinionOffset(c) ?? 0) >= 10) Befriend(f, c);
+            Figure f;
+            if (LivingWorldMod.Settings.figures && home != null && Of(p) is { OnceHeld: true } held)
+            {
+                // Held again and set free this time.
+                LivingWorldComponent comp = LivingWorldComponent.Instance;
+                if (CapCount(comp) >= MaxFigures) PruneOld(comp);
+                f = held;
+                f.role = FigureRole.Freed;
+                f.sinceTicks = SimClock.Now;
+                f.tradedSilver = 0f;
+                f.treated = Treatment.Unknown;
+                HomeLost(p, home);
+            }
+            else
+            {
+                f = Register(p, FigureRole.Freed, home);
+                if (f == null) return null;
+                f.visits = 1;
+            }
+            // A freed prisoner has usually left the map by now.
+            foreach (Pawn c in LikedColonists(p, map)) Befriend(f, c);
             return f;
         }
 
@@ -567,6 +601,18 @@ namespace LivingWorld
             return f;
         }
 
+        /// <summary>Somebody known already came back to this town of their people: it is their home now when their own is gone or in other hands.
+        /// Their role, deeds and visits stay. Also with notable people switched off: the record is there, and true when they are switched on again.</summary>
+        internal static void HomeLost(Pawn p, Settlement home)
+        {
+            if (p?.Faction == null || home?.Faction != p.Faction || Of(p) is not Figure f) return;
+            if (f.factionId != p.Faction.loadID || f.homeId == home.ID || Commissions.IssuerTown(f.homeId, p.Faction) != null) return;
+            f.homeId = home.ID;
+            f.homeName = home.Label;
+            f.waitingFrom = PlanetTile.Invalid;
+            ResetCache();
+        }
+
         /// <summary>The people who once were of the colony and live in this town as its people now.</summary>
         internal static List<Pawn> FormersOf(Settlement home)
         {
@@ -583,10 +629,7 @@ namespace LivingWorld
             if (Commissions.IssuerTown(home.ID, lord.faction) != home) return false;
             Figure f = FindFor(home.ID, FigureRole.Freed, lord.faction.loadID);
             if (f == null || !f.Available || !(TestForceFreed || Rand.Chance(0.5f))) return false;
-            Pawn stand = null;
-            foreach (Pawn p in lord.ownedPawns)
-                if (p.RaceProps.Humanlike && p.Spawned && !p.mindState.wantsToTradeWithColony && (stand == null || p.ageTracker.AgeBiologicalYears < stand.ageTracker.AgeBiologicalYears)) stand = p;
-            if (stand == null || !Swap(lord, stand, f.pawn, asTrader: false)) return false;
+            if (!Swap(lord, GivesWay(lord, youngest: true), f.pawn, asTrader: false)) return false;
             f.visits++;
             StatFreedReturns++;
             int gift = Mathf.RoundToInt(Rand.Range(60f, 160f) / 10f) * 10;
@@ -615,7 +658,7 @@ namespace LivingWorld
                 }
                 return;
             }
-            if (!f.Available || !Swap(lord, guest, f.pawn, asTrader: false)) return;
+            if (!f.Available || !Swap(lord, GivesWay(lord), f.pawn, asTrader: false)) return;
             f.visits++;
             RecordColonyVisit(f, lord);
             MessageLines.Send("LW_TravellerReturns".Translate(f.pawn.Named("PAWN"), home.Label.Named("HOME"), f.visits.Named("VISITS")), f.pawn, MessageTypeDefOf.PositiveEvent);
@@ -631,7 +674,7 @@ namespace LivingWorld
             if (f == null || !f.Available || Invitations.Reserves(f)) return;
             Pawn guest = null;
             for (int i = 1; i < lord.ownedPawns.Count; i++)
-                if (lord.ownedPawns[i] is { Spawned: true, RaceProps.Humanlike: true } p
+                if (lord.ownedPawns[i] is { Spawned: true, RaceProps.Humanlike: true } p && !RememberMeCompat.Returned(p)
                     && (guest == null || p.ageTracker.AgeBiologicalYears > guest.ageTracker.AgeBiologicalYears)) guest = p;
             if (guest == null || !Swap(lord, guest, f.pawn, asTrader: false)) return;
             f.visits++;
@@ -649,11 +692,22 @@ namespace LivingWorld
             figure.lastColonyVisitAbs = now;
         }
 
+        /// <summary>The oldest or the youngest of a group: they make room for somebody we know. Never the group's small trader, nor a colonist another mod brought back.</summary>
+        internal static Pawn GivesWay(Lord lord, bool youngest = false)
+        {
+            Pawn stand = null;
+            foreach (Pawn p in lord.ownedPawns)
+                if (p.RaceProps.Humanlike && p.Spawned && !p.mindState.wantsToTradeWithColony && !RememberMeCompat.Returned(p)
+                    && (stand == null || (youngest ? p.ageTracker.AgeBiologicalYears < stand.ageTracker.AgeBiologicalYears
+                        : p.ageTracker.AgeBiologicalYears > stand.ageTracker.AgeBiologicalYears))) stand = p;
+            return stand;
+        }
+
         /// <summary>Puts a world pawn in the place of a freshly generated one (same spot, same lord, same goods).</summary>
         internal static bool Swap(Lord lord, Pawn generated, Pawn figure, bool asTrader)
         {
             Map map = lord?.Map;
-            if (map == null || generated?.Spawned != true || figure == null || figure.Faction != generated.Faction || !lord.CanAddPawn(figure)) return false;
+            if (map == null || generated?.Spawned != true || figure == null || figure.Faction != generated.Faction || RememberMeCompat.Returned(generated) || !lord.CanAddPawn(figure)) return false;
             if (!GiddyUpCompat.TryPrepare(lord, generated, figure, out var mountHandoff)) return false;
             IntVec3 cell = generated.Position;
             // A mounted rider keeps its jobs until the lord accepts the replacement.
@@ -813,6 +867,8 @@ namespace LivingWorld
                 f.status = FigureStatus.Active; // released or escaped: back to their people
                 return;
             }
+            // Raised from the dead, then captured or recruited: the record follows the living.
+            if (f.status == FigureStatus.Dead && !p.Dead && (p.Faction == Faction.OfPlayer || p.IsPrisonerOfColony)) f.status = FigureStatus.Active;
             if (f.status != FigureStatus.Active) return;
             if (p.Faction == Faction.OfPlayer) f.status = FigureStatus.Joined;
             else if (p.IsPrisonerOfColony) f.status = FigureStatus.Captured;
@@ -836,7 +892,7 @@ namespace LivingWorld
         {
             if (!LivingWorldMod.Settings.figures || LivingWorldMod.PreparingForRemoval) return;
             if (trader == null || Of(trader) is not Figure f) return;
-            f.tradedSilver += silver;
+            if (!f.OnceHeld) f.tradedSilver += silver;
             if (negotiator != null) Befriend(f, negotiator);
         }
 
@@ -1012,6 +1068,7 @@ namespace LivingWorld
             if (visit.workerType == InviteWorker.Hospitality && visit.freshGuests?.Contains(pawn) != true) return "no fresh guest provenance";
             if (pawn.Faction?.leader == pawn) return "faction leader";
             if (Of(pawn) != null) return "registered figure";
+            if (RememberMeCompat.Returned(pawn)) return "returned colonist";
             if (PawnUtility.EverBeenColonistOrTameAnimal(pawn)) return "former colonist or colony animal";
             if (pawn.IsPrisoner || pawn.IsSlave || pawn.teleporting) return "captive or teleporting";
             if (Invitations.InBorrowedCustody(pawn)) return "borrowed custody";

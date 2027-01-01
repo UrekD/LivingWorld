@@ -397,7 +397,7 @@ namespace LivingWorld
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (Rulers.DeathLeader == null || SimClock.InHistory || Tuning.Inert || comp == null || string.IsNullOrEmpty(fs?.house)) return null;
             Pawn chosen = faction?.leader;
-            if (chosen == null) return null;
+            if (chosen == null || RememberMeCompat.Returned(chosen)) return null; // the colony knows them: they rule, under their own name
             HouseRecord record = For(fs);
             if (record == null || !HeirAlive(comp, record)) return null;
             Pawn heir = record.HeirFigure(comp).pawn;

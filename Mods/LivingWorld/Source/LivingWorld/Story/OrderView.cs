@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using RimWorld;
 using RimWorld.Planet;
@@ -17,10 +16,11 @@ namespace LivingWorld
 
         public OrderDirection direction;
         public NamedArgument whatFact, whoFact, silverFact, whenFact, howFact, extraFact;
-        public NamedArgument personFact, homeFact, factionFact, dateFact;
+        public NamedArgument personFact, homeFact, amountFact, dateFact;
         public TermsKind termsKind;
-        public string routeText, townFact;
+        private NamedArgument pawnFact;
         public bool hasExtra, pricingOff, renewed;
+        private bool aidClosed;
         public int now, dueTick, lapseTick, acceptanceTicks;
         public bool urgent;
         public GlobalTargetInfo target;
@@ -37,10 +37,6 @@ namespace LivingWorld
         {
             Settlement town = LivingWorldComponent.WorldObjectById(f.homeId) as Settlement;
             string home = town?.Label ?? f.homeName ?? "?";
-            Faction owner = null;
-            bool townHandover = false;
-            if (kind is TermsKind.CommissionOffer or TermsKind.GoodsOffer)
-                townHandover = Commissions.TownHandoverOpen(f, thing, out owner, out _);
             var view = new OrderView
             {
                 direction = OrderDirection.Sell,
@@ -50,7 +46,8 @@ namespace LivingWorld
                 silverFact = Fact("LW_Order_FixedPrice", "SILVER", price.Named("PRICE")),
                 personFact = (f.name ?? "?").Named("NAME"),
                 homeFact = home.Named("HOME"),
-                factionFact = (owner?.Name ?? f.pawn?.Faction?.Name ?? "?").Named("FACTION"),
+                pawnFact = f.pawn.Named("PAWN"),
+                amountFact = price.Named("PRICE"),
                 now = now,
                 dueTick = due,
                 lapseTick = due + Commissions.DueDays * GenDate.TicksPerDay,
@@ -68,7 +65,8 @@ namespace LivingWorld
             if (now < due)
             {
                 tick = due;
-                timing = "LW_Matter_Due".Translate(OpenMatters.Left(tick - now)).Resolve();
+                timing = Say("LW_Order_SellBy", OpenMatters.Left(tick - now).Named("DUE"),
+                    OpenMatters.Left(view.lapseTick - now).Named("LAPSE"));
             }
             else
             {
@@ -79,15 +77,10 @@ namespace LivingWorld
             }
             view.dueTick = tick;
             view.whenFact = timing.StripTags().Named("WHEN");
-            view.howFact = RouteText(OpenMatters.RouteFor(f, town, thing)).Named("HOW");
+            view.howFact = RouteText(OpenMatters.RouteFor(f, town, thing), town).Named("HOW");
             view.urgent = Urgent(tick, now, now > view.lapseTick);
             view.target = Target(f.pawn, f.homeId);
             view.tradeKey = OpenMatters.TradeKey(town, Commodities.Of(thing));
-            if (kind is TermsKind.CommissionOffer or TermsKind.GoodsOffer)
-            {
-                view.routeText = Routes(f, kind, townHandover, home);
-                view.townFact = TownFact(home, owner, townHandover);
-            }
             return view;
         }
 
@@ -113,7 +106,7 @@ namespace LivingWorld
                 silverFact = Fact("LW_Order_FixedPrice", "SILVER", price.Named("PRICE")),
                 personFact = (person ?? "?").Named("NAME"),
                 homeFact = home.Named("HOME"),
-                factionFact = (town?.Faction?.Name ?? "?").Named("FACTION"),
+                amountFact = price.Named("PRICE"),
                 whenFact = Fact("LW_Order_PurchaseWhen", "WHEN", OpenMatters.Left(expires - now).Named("TIME")),
                 howFact = Fact("LW_Order_PurchaseHow", "HOW"),
                 now = now,
@@ -135,6 +128,7 @@ namespace LivingWorld
                 ? "LW_Notices_AidSmallValue".Translate(0.01f.ToString("F2", numbers)).Resolve()
                 : remaining.ToString("0.##", numbers);
             bool pricing = LivingWorldMod.Settings.marketPrices;
+            bool closed = Sides.ShutTo(town?.Faction);
             string home = town?.Label ?? r.settlementName ?? "?";
             long deadlineAbs = (long)GenTicks.TicksAbs + r.deadlineTicks - now;
             string date = GenDate.DateFullStringAt(deadlineAbs,
@@ -148,13 +142,14 @@ namespace LivingWorld
                 silverFact = Fact("LW_Order_AidAmount", "SILVER", amount.Named("AMOUNT")),
                 personFact = home.Named("NAME"),
                 homeFact = home.Named("HOME"),
-                factionFact = (town?.Faction?.Name ?? LivingWorldComponent.Instance?.FactionById(r.issuerFactionId)?.Name ?? "?").Named("FACTION"),
+                amountFact = amount.Named("AMOUNT"),
                 dateFact = date.Named("DATE"),
                 whenFact = OpenMatters.LeftLine(r.deadlineTicks, now).StripTags().Named("WHEN"),
                 howFact = pricing
-                    ? Fact("LW_Order_AidHow", "HOW", AidRequests.FilledGoodwill.Named("GOODWILL"))
+                    ? Fact(closed ? "LW_Order_AidClosed" : "LW_Order_AidHow", "HOW", AidRequests.FilledGoodwill.Named("GOODWILL"))
                     : "LW_Notices2_MattersAidPricesOff".Translate("LW_Settings_Markets".Translate()).Resolve().Named("HOW"),
                 pricingOff = !pricing,
+                aidClosed = closed,
                 renewed = r.renewed,
                 now = now,
                 dueTick = r.deadlineTicks,
@@ -166,87 +161,36 @@ namespace LivingWorld
             return view;
         }
 
-        /// <summary>The five-line terms block used by letters and confirmations.</summary>
-        public string Terms()
+        // Keep the game's normal Enter, Escape and Go back actions.
+        internal static Dialog_MessageBox Confirmation(string text, Action confirm, string button)
         {
-            NamedArgument order = direction switch
-            {
-                OrderDirection.Sell => Fact("LW_Order_TermsOrderSell", "ORDER", whatFact, whoFact),
-                OrderDirection.Buy => Fact("LW_Order_TermsOrderBuy", "ORDER", whatFact, whoFact),
-                OrderDirection.Supply => Fact("LW_Order_TermsOrderSupply", "ORDER", whatFact, whoFact, silverFact),
-                _ => throw new ArgumentOutOfRangeException()
-            };
-            NamedArgument pays = default, due = default, fill = default, ifNot = default;
-            switch (termsKind)
-            {
-                case TermsKind.CommissionOffer:
-                case TermsKind.GoodsOffer:
-                    pays = Fact("LW_Order_TermsCommissionPays", "PAYS", silverFact);
-                    if (termsKind == TermsKind.CommissionOffer)
-                    {
-                        due = Fact("LW_Order_TermsCommissionOfferDue", "DUE",
-                            acceptanceTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WINDOW"),
-                            Commissions.DueDays.Named("DAYS"), Commissions.DueDays.Named("LAPSE"));
-                        fill = Fact("LW_Order_TermsCommissionOfferFill", "FILL", routeText.CapitalizeFirst().Named("ROUTES"), townFact.Named("REQUIREMENTS"));
-                        ifNot = Fact("LW_Order_TermsCommissionOfferIfNot", "IFNOT", homeFact);
-                    }
-                    else
-                    {
-                        due = Fact("LW_Order_TermsGoodsOfferDue", "DUE", Commissions.DueDays.Named("DAYS"), Commissions.DueDays.Named("LAPSE"));
-                        fill = Fact("LW_Order_TermsGoodsOfferFill", "FILL", routeText.Named("ROUTES"), townFact.Named("REQUIREMENTS"),
-                            personFact, homeFact);
-                        ifNot = Fact("LW_Order_TermsGoodsOfferIfNot", "IFNOT", personFact, homeFact);
-                    }
-                    break;
-                case TermsKind.CommissionDelivery:
-                case TermsKind.Handover:
-                    pays = Fact("LW_Order_TermsCommissionPays", "PAYS", silverFact);
-                    due = CommissionDeliveryDue();
-                    fill = termsKind == TermsKind.Handover
-                        ? Fact("LW_Order_TermsHandoverFill", "FILL", homeFact)
-                        : Fact("LW_Order_TermsCommissionDeliveryFill", "FILL", personFact);
-                    ifNot = termsKind == TermsKind.Handover
-                        ? Fact("LW_Order_TermsHandoverIfNot", "IFNOT", homeFact)
-                        : Fact("LW_Order_TermsCommissionDeliveryIfNot", "IFNOT", personFact, homeFact);
-                    break;
-                case TermsKind.PurchasePlace:
-                case TermsKind.PurchaseDelivery:
-                    due = termsKind == TermsKind.PurchasePlace
-                        ? Fact("LW_Order_TermsPurchasePlaceDue", "DUE", PurchaseOrders.Days.Named("DAYS"))
-                        : PurchaseDue();
-                    if (termsKind == TermsKind.PurchasePlace)
-                    {
-                        pays = Fact("LW_Order_TermsPurchasePlacePays", "PAYS", silverFact, homeFact);
-                        fill = Fact("LW_Order_TermsPurchasePlaceFill", "FILL", personFact);
-                        ifNot = Fact("LW_Order_TermsPurchasePlaceIfNot", "IFNOT", homeFact);
-                    }
-                    else
-                    {
-                        pays = Fact("LW_Order_TermsPurchaseDeliveryPays", "PAYS", silverFact);
-                        fill = Fact("LW_Order_TermsPurchaseDeliveryFill", "FILL");
-                        ifNot = Fact("LW_Order_TermsPurchaseDeliveryIfNot", "IFNOT", homeFact);
-                    }
-                    break;
-                case TermsKind.Aid:
-                    pays = Fact("LW_Order_TermsAidPays", "PAYS", silverFact);
-                    due = Fact("LW_Order_TermsAidDue", "DUE", dateFact);
-                    fill = pricingOff
-                        ? Fact("LW_Order_TermsAidFillOff", "FILL", "LW_Settings_Markets".Translate().Named("SETTING"))
-                        : Fact("LW_Order_TermsAidFill", "FILL", factionFact, AidRequests.FilledGoodwill.Named("GOODWILL"));
-                    ifNot = Fact("LW_Order_TermsAidIfNot", "IFNOT", factionFact, homeFact);
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException();
-            }
-            return Say("LW_Order_TermsBlock", order, pays, due, fill, ifNot);
+            var dialog = Dialog_MessageBox.CreateConfirmation(text, confirm);
+            if (button != null) dialog.buttonAText = button;
+            return dialog;
         }
+
+        /// <summary>Decision text only. Open matters keeps the live stock, routes and lapse time.</summary>
+        public string Terms() => termsKind switch
+        {
+            TermsKind.CommissionOffer => Say("LW_Order_CommissionOfferStory", pawnFact, whatFact, amountFact, homeFact,
+                acceptanceTicks.ToStringTicksToPeriod(allowSeconds: false).Named("WINDOW"), Commissions.DueDays.Named("DAYS")),
+            TermsKind.CommissionDelivery => Say("LW_Order_CommissionDeliveryStory", pawnFact, whatFact, amountFact, homeFact, CommissionDeliveryDue()),
+            TermsKind.GoodsOffer => Say("LW_Order_GoodsOfferStory", whatFact, whoFact, amountFact, Commissions.DueDays.Named("DAYS")),
+            TermsKind.Handover => Say("LW_Order_HandoverStory", whatFact, personFact, homeFact, amountFact, CommissionDeliveryDue()),
+            TermsKind.PurchasePlace => Say("LW_Order_PurchasePlaceStory", whatFact, whoFact, amountFact, PurchaseOrders.Days.Named("DAYS")),
+            TermsKind.PurchaseDelivery => Say("LW_Order_PurchaseDeliveryStory", personFact, whatFact, amountFact, homeFact, PurchaseDue()),
+            TermsKind.Aid => (pricingOff
+                ? Say("LW_Order_TermsAidFillOff", "LW_Settings_Markets".Translate().Named("SETTING"))
+                : Say(aidClosed ? "LW_Order_TermsAidClosedFill" : "LW_Order_TermsAidFill", AidRequests.FilledGoodwill.Named("GOODWILL")))
+                + "\n" + Say("LW_Order_TermsAidDue", dateFact),
+            _ => throw new ArgumentOutOfRangeException()
+        };
 
         private NamedArgument CommissionDeliveryDue()
         {
             int orderDue = lapseTick - Commissions.DueDays * GenDate.TicksPerDay;
             if (now < orderDue)
-                return Fact("LW_Order_TermsCommissionDueBefore", "DUE", OpenMatters.Left(orderDue - now).Named("TIME"),
-                    Commissions.DueDays.Named("DAYS"));
+                return Fact("LW_Order_TermsCommissionDueBefore", "DUE", OpenMatters.Left(orderDue - now).Named("TIME"));
             if (now <= lapseTick)
                 return Fact("LW_Order_TermsCommissionOverdue", "DUE", OpenMatters.Left(lapseTick - now).Named("TIME"));
             return Fact("LW_Order_TermsCommissionLapsePassed", "DUE");
@@ -264,8 +208,8 @@ namespace LivingWorld
                 OrderDirection.Sell when hasExtra => Say("LW_Order_SellOnHand", whatFact, whoFact, silverFact, extraFact),
                 OrderDirection.Sell => Say("LW_Order_Sell", whatFact, whoFact, silverFact),
                 OrderDirection.Buy => Say("LW_Order_Buy", whatFact, whoFact, silverFact),
-                OrderDirection.Supply when pricingOff && renewed => Say("LW_Order_SupplyRenewedOff", whatFact, whoFact, silverFact),
-                OrderDirection.Supply when pricingOff => Say("LW_Order_SupplyOff", whatFact, whoFact, silverFact),
+                OrderDirection.Supply when (pricingOff || aidClosed) && renewed => Say("LW_Order_SupplyRenewedOff", whatFact, whoFact, silverFact),
+                OrderDirection.Supply when pricingOff || aidClosed => Say("LW_Order_SupplyOff", whatFact, whoFact, silverFact),
                 OrderDirection.Supply when renewed => Say("LW_Order_SupplyRenewed", whatFact, whoFact, silverFact),
                 OrderDirection.Supply => Say("LW_Order_Supply", whatFact, whoFact, silverFact),
                 _ => throw new ArgumentOutOfRangeException()
@@ -279,33 +223,6 @@ namespace LivingWorld
             };
             return (first, second);
         }
-
-        private static string Routes(Figure f, TermsKind kind, bool townHandover, string home)
-        {
-            var routes = new List<string>();
-            if (kind == TermsKind.GoodsOffer)
-            {
-                routes.Add("LW_Commission_RouteVisit".Translate(f.pawn.Named("PAWN")).Resolve());
-                if (townHandover)
-                    routes.Add(Say("LW_Order_TermsCaravanAfterLeft", home.Named("HOME"), (f.name ?? "?").Named("NAME")));
-            }
-            else
-            {
-                if (Commissions.SellingMap(f) != null && !GoodsOffers.SameVisit(f))
-                    routes.Add(kind == TermsKind.CommissionOffer
-                        ? Say("LW_Order_TermsSellNowHere", (f.name ?? "?").Named("NAME"))
-                        : "LW_Commission_RouteHere".Translate(f.pawn.Named("PAWN")).Resolve());
-                routes.Add("LW_Commission_RouteVisit".Translate(f.pawn.Named("PAWN")).Resolve());
-                if (townHandover)
-                    routes.Add("LW_Commission_RouteCaravan".Translate(home.Named("HOME")).Resolve());
-            }
-            return string.Join(" · ", routes);
-        }
-
-        private static string TownFact(string home, Faction owner, bool open) => open
-            ? Say("LW_Order_TermsCaravanRequirements", home.Named("HOME"), (owner?.Name ?? "?").Named("FACTION"),
-                "LW_Handover_Label".Translate().Named("ACTION"))
-            : Say("LW_Order_TermsCaravanUnavailable", home.Named("HOME"), (owner?.Name ?? "?").Named("FACTION"));
 
         private static NamedArgument Fact(string key, string tag, params NamedArgument[] args) =>
             key.Translate(args).RawText.Named(tag); // Terms resolves the whole block: a fact resolved here too had its colours twice
@@ -321,12 +238,13 @@ namespace LivingWorld
             return OpenMatters.TownTarget(townId);
         }
 
-        private static string RouteText(OpenMatters.Collection route) => route switch
+        private static string RouteText(OpenMatters.Collection route, Settlement town) => route switch
         {
             OpenMatters.Collection.Town => "LW_Notices2_MattersHandoverTown".Translate("LW_Handover_Label".Translate()).Resolve(),
             OpenMatters.Collection.Disabled => "LW_Notices_MattersFiguresOff".Translate("LW_Settings_Figures".Translate()).Resolve(),
             OpenMatters.Collection.Letter => "LW_Notices_MattersHandoverLetter".Translate().Resolve(),
             OpenMatters.Collection.AwaitReturn => "LW_Notices2_MattersHandoverReturn".Translate().Resolve(),
+            OpenMatters.Collection.Shut => Sides.ShutReason(town),
             _ => "LW_Notices_MattersHandoverUnavailable".Translate().Resolve()
         };
     }

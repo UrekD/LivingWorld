@@ -11,7 +11,7 @@ using Verse.AI.Group;
 namespace LivingWorld.Testing
 {
     /// <summary>
-    /// Arrivals that wait out a quarrel (specs/arrivals.md), cases A1-A12 (plan arrivals; A13 in hospitality; R in agencyremoval). Each case builds its own pair of
+    /// Arrivals that wait out a quarrel (specs/arrivals.md), cases A1-A12 and A14-A18 (plan arrivals; A13 in hospitality; R in agencyremoval). Each case builds its own pair of
     /// factions (F arriving, B the blocker) and parties, runs in <see cref="ArrivalCase"/> inside one <see cref="Isolation"/>, and puts back what it touched (relations,
     /// settings, counters, the trader queue); what it spawned goes (<see cref="AidMark"/>). A12 straddles the halfway reload and keeps everything by id and value.
     /// </summary>
@@ -50,7 +50,7 @@ namespace LivingWorld.Testing
         private static readonly FieldInfo ArrRandSeed = typeof(Rand).GetField("seed", BindingFlags.NonPublic | BindingFlags.Static);
         private static readonly FieldInfo ArrRandIterations = typeof(Rand).GetField("iterations", BindingFlags.NonPublic | BindingFlags.Static);
 
-        private static int ArrivalExpected => AutoTest.Plan == "arrivals" ? 12 : 1;
+        private static int ArrivalExpected => AutoTest.Plan == "arrivals" ? 17 : 1;
 
         private static int ArrTick => Find.TickManager.TicksGame;
 
@@ -102,6 +102,11 @@ namespace LivingWorld.Testing
                     ArrivalCase(map, "A9", () => A9PartyGoes(map));
                     ArrivalCase(map, "A10", () => A10ColonyMoved(map));
                     ArrivalCase(map, "A11", () => A11Legibility(map));
+                    ArrivalCase(map, "A14", () => A14KeptAway(map));
+                    ArrivalCase(map, "A15", () => A15WalledPocket(map));
+                    ArrivalCase(map, "A16", () => A16GoodwillSpent(map));
+                    ArrivalCase(map, "A17", () => A17Defeated(map));
+                    ArrivalCase(map, "A18", () => A18HeldRuler(map));
                 }
                 else ArrivalCase(map, "A13", () => A13Hospitality(map));
             }
@@ -686,6 +691,79 @@ namespace LivingWorld.Testing
             ArrOk(r.Destroyed && ArrFLords(map, pair.F).Count == 2, $"A4c: at the deadline with the way clear the party {(r.Destroyed ? "came in" : "did not come in")} ({ArrFLords(map, pair.F).Count} lords of F in all)");
         }
 
+        // ---- A17 their people fell while they walked: nobody comes in ----
+
+        private static void A17Defeated(Map map)
+        {
+            ArrPair pair = ArrMakePair(map, out _);
+            if (pair == null) return;
+            var groups = new (string what, WorldParty party)[] { ("merchants", ArrMerchants(pair)), ("requested merchants", ArrMerchants(pair, forced: true)), ("visitors", ArrVisitors(pair)) };
+            int queued = CaravansQueued(pair.F).Count;
+            pair.F.defeated = true;
+            try
+            {
+                foreach ((string what, WorldParty p) in groups)
+                {
+                    int lords = ArrFLords(map, pair.F).Count;
+                    ArrArrive(p);
+                    ArrOk(ArrFLords(map, pair.F).Count == lords, $"A17: {what} of a defeated people came in");
+                    ArrOk(p.Destroyed || p.phase == PartyPhase.Returning, $"A17: {what} of a defeated people are {p.phase}");
+                }
+            }
+            finally
+            {
+                pair.F.defeated = false;
+            }
+            ArrOk(CaravansQueued(pair.F).Count == queued, $"A17: {CaravansQueued(pair.F).Count - queued} requests of a defeated people were handed back");
+        }
+
+        // ---- A18 a ruler held in a caravan does not come along with a visit ----
+
+        private static void A18HeldRuler(Map map)
+        {
+            Faction f = AidComp.factionStates.Select(s => s.faction).FirstOrDefault(x => x != null && !x.defeated && !x.IsPlayer && !x.def.permanentEnemy && x.HasGoodwill && FactionState.IsSimulated(x)
+                && SettlementOps.CapitalOf(x) != null && x.leader is { Dead: false, Spawned: false } r && Find.WorldPawns.Contains(r) && !r.IsCaravanMember() && !Find.QuestManager.IsReservedByAnyQuest(r));
+            if (f == null)
+            {
+                ArrSkip("no faction with a ruler at home");
+                return;
+            }
+            Pawn ruler = f.leader;
+            FactionState fs = AidComp.StateFor(f);
+            (int last, bool force, bool evaluated) = (fs.lastRulerVisitTick, Figures.TestForceRulerVisit, Figures.TestRulerVisitEvaluated);
+            ArrSetRelation(f, Faction.OfPlayer, FactionRelationKind.Neutral, 70);
+            Caravan car = null;
+            try
+            {
+                Lord lord = ArrLord(map, f);
+                fs.lastRulerVisitTick = FactionState.Never;
+                Figures.TestForceRulerVisit = true;
+                // The proof that only the caravan stands in the way: free, the rules allow the visit (the group's one pawn is its trader, so nobody makes room).
+                Pawn stand = lord.ownedPawns[0];
+                stand.mindState.wantsToTradeWithColony = true;
+                Figures.TestRulerVisitEvaluated = false;
+                ArrOk(!Figures.RulerVisits(lord, SettlementOps.CapitalOf(f)) && Figures.TestRulerVisitEvaluated, "A18: precondition: the rules refuse the free ruler's visit");
+                stand.mindState.wantsToTradeWithColony = false;
+                car = RoadChecks.MakeCaravan(map.Tile, RoadChecks.TempColonist());
+                car.pawns.TryAdd(ruler); // not AddPawn: that captures them, and their people's goodwill falls below what a visit asks
+                ArrOk(ruler.IsCaravanMember(), "A18: precondition: the ruler is not in the caravan");
+                ArrOk(!Figures.RulerVisits(lord, SettlementOps.CapitalOf(f)), "A18: a ruler held in a caravan came with a visit");
+                ArrOk(ruler.GetCaravan() == car && !ruler.Spawned, "A18: the ruler left the caravan");
+            }
+            finally
+            {
+                if (ruler.Spawned)
+                {
+                    ruler.GetLord()?.RemovePawn(ruler);
+                    ruler.DeSpawn();
+                }
+                if (car != null && ruler.GetCaravan() == car) car.RemovePawn(ruler);
+                if (!Find.WorldPawns.Contains(ruler)) Find.WorldPawns.PassToWorld(ruler);
+                RoadChecks.DisposeCaravan(car);
+                (fs.lastRulerVisitTick, Figures.TestForceRulerVisit, Figures.TestRulerVisitEvaluated) = (last, force, evaluated);
+            }
+        }
+
         // ---- A5 the wait runs out: home ----
 
         private static void A5RunsOut(Map map)
@@ -936,6 +1014,165 @@ namespace LivingWorld.Testing
             ArrOk(unknown.All(t => t.Contains("not known yet", StringComparison.OrdinalIgnoreCase)), "A11: a group without a kind does not say so: " + string.Join(" / ", unknown));
             ArrOk(!pair.F.def.caravanTraderKinds.Any(k => unknown.Any(t => t.Contains(k.label, StringComparison.OrdinalIgnoreCase))), "A11: a group without a kind names one: " + string.Join(" / ", unknown));
             p.deferredParms.traderKind = pair.kind;
+        }
+
+        // ---- A14 a condition that keeps visitors away began on the way ----
+
+        private static void A14KeptAway(Map map)
+        {
+            ArrPair pair = ArrMakePair(map, out _);
+            if (pair == null) return;
+            List<GameCondition> active = map.GameConditionManager.ActiveConditions;
+            var condition = new GameCondition { def = new GameConditionDef { defName = "LW_TestKeepsAway", label = "test", preventNeutralVisitors = true } };
+            arrUndo.Add(() => active.Remove(condition));
+            active.Add(condition);
+            int queued = CaravansQueued(pair.F).Count;
+            WorldParty p = ArrMerchants(pair, forced: true);
+            ArrArrive(p);
+            ArrOk(ArrFLords(map, pair.F).Count == 0 && !p.Destroyed && p.phase == PartyPhase.Returning, $"A14a: {ArrFLords(map, pair.F).Count} lords of F, the party {(p.Destroyed ? "destroyed" : p.phase.ToString())}, expected none and a way home");
+            ArrOk(CaravansQueued(pair.F).Count == queued + 1, $"A14a: {CaravansQueued(pair.F).Count - queued} requests were handed back, expected 1");
+            WorldParty q = ArrVisitors(pair);
+            ArrArrive(q);
+            ArrOk(ArrFLords(map, pair.F).Count == 0 && !q.Destroyed && q.phase == PartyPhase.Returning, $"A14b: {ArrFLords(map, pair.F).Count} lords of F, the visitors {(q.Destroyed ? "destroyed" : q.phase.ToString())}, expected none and a way home");
+            // (c) the condition over: the next ones come in.
+            active.Remove(condition);
+            ArrArrive(ArrMerchants(pair));
+            ArrOk(ArrFLords(map, pair.F).Count == 1, $"A14c: {ArrFLords(map, pair.F).Count} lords of F after the condition ended, expected 1");
+        }
+
+        // ---- A15 a walled pocket at the edge ----
+
+        private const int PocketWidth = 9, PocketDepth = 4;
+        private static IntVec3 arrPocket = IntVec3.Invalid;
+
+        private static void A15WalledPocket(Map map)
+        {
+            ArrPair pair = ArrMakePair(map, out _);
+            if (pair == null) return;
+            if (!ArrBuildPocket(map, out string blocked))
+            {
+                arrNow.Add($"A15: no free strip at the edge for the pocket ({blocked})");
+                return;
+            }
+            ArrOk(arrPocket.GetDistrict(map) is { CellCount: PocketWidth * PocketDepth, TouchesMapEdge: true }, $"A15: the pocket is not closed ({arrPocket.GetDistrict(map)?.CellCount} cells)");
+            var harmony = new Harmony("livingworld.test.pocket");
+            MethodInfo entry = AccessTools.Method(typeof(RCellFinder), nameof(RCellFinder.TryFindRandomPawnEntryCell));
+            arrUndo.Add(() => harmony.Unpatch(entry, HarmonyPatchType.Postfix, harmony.Id));
+            harmony.Patch(entry, postfix: new HarmonyMethod(typeof(BridgeChecks), nameof(ArrPocketFirst)));
+            int queued = CaravansQueued(pair.F).Count;
+            ArrArrive(ArrMerchants(pair, forced: true));
+            List<Lord> lords = ArrFLords(map, pair.F);
+            int strays = map.mapPawns.AllPawnsSpawned.Count(x => x.Faction == pair.F && x.GetLord() == null);
+            ArrOk(lords.Count == 1 && strays == 0, $"A15: {lords.Count} lords of F and {strays} of its people without one, expected 1 and 0");
+            ArrOk(CaravansQueued(pair.F).Count == queued, $"A15: {CaravansQueued(pair.F).Count - queued} requests were handed back, expected none");
+        }
+
+        /// <summary>The search offers the pocket before any other cell, as a draw may.</summary>
+        private static void ArrPocketFirst(ref IntVec3 result, Predicate<IntVec3> extraValidator, ref bool __result)
+        {
+            if (!arrPocket.IsValid || extraValidator != null && !extraValidator(arrPocket)) return;
+            result = arrPocket;
+            __result = true;
+        }
+
+        /// <summary>A strip of free cells at the edge behind the colony's own walls and a door (so the colony can be reached from it, as the game asks of an entry).</summary>
+        private static bool ArrBuildPocket(Map map, out string blocked)
+        {
+            // Trees and chunks are cleared away: a forest has no strip without them.
+            static bool Clearable(Thing t) => t is Plant or Filth || t.def.IsWithinCategory(ThingCategoryDefOf.Chunks);
+            var blocks = new Dictionary<string, int>();
+            blocked = null;
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongX = side < 2, far = side % 2 == 1;
+                int length = alongX ? map.Size.x : map.Size.z, last = (alongX ? map.Size.z : map.Size.x) - 1;
+                for (int start = 10; start + PocketWidth + 10 < length; start++)
+                {
+                    IntVec3 At(int along, int depth)
+                    {
+                        int d = far ? last - depth : depth;
+                        return alongX ? new IntVec3(start + along, 0, d) : new IntVec3(d, 0, start + along);
+                    }
+                    bool free = true;
+                    for (int along = -1; along <= PocketWidth && free; along++)
+                        for (int depth = 0; depth <= PocketDepth && free; depth++)
+                        {
+                            IntVec3 c = At(along, depth);
+                            string block = !c.GetTerrain(map).affordances.Contains(TerrainAffordanceDefOf.Heavy) ? "terrain" : c.Fogged(map) ? "fog" : c.Roofed(map) ? "roof"
+                                : c.GetThingList(map).FirstOrDefault(t => !Clearable(t))?.def.defName;
+                            free = block == null;
+                            if (!free) blocks[block] = blocks.GetValueOrDefault(block) + 1;
+                        }
+                    if (!free) continue;
+                    for (int along = -1; along <= PocketWidth; along++)
+                        for (int depth = 0; depth <= PocketDepth; depth++)
+                            foreach (Thing t in At(along, depth).GetThingList(map).ToList())
+                                t.Destroy();
+                    var built = new List<Thing>();
+                    arrUndo.Add(() =>
+                    {
+                        arrPocket = IntVec3.Invalid;
+                        foreach (Thing t in built)
+                            if (!t.Destroyed) t.Destroy();
+                    });
+                    for (int along = -1; along <= PocketWidth; along++)
+                        for (int depth = 0; depth <= PocketDepth; depth++)
+                        {
+                            if (along >= 0 && along < PocketWidth && depth < PocketDepth) continue;
+                            Thing wall = ThingMaker.MakeThing(along == PocketWidth / 2 ? ThingDefOf.Door : ThingDefOf.Wall, ThingDefOf.Steel);
+                            wall.SetFaction(Faction.OfPlayer);
+                            built.Add(GenSpawn.Spawn(wall, At(along, depth), map));
+                        }
+                    arrPocket = At(PocketWidth / 2, 1);
+                    return true;
+                }
+            }
+            blocked = string.Join(", ", blocks.Select(b => $"{b.Key} {b.Value}"));
+            return false;
+        }
+
+        // ---- A16 goodwill the colony pays while guests are here ----
+
+        private static void A16GoodwillSpent(Map map)
+        {
+            if (!Bridge.VisitorWorkerSwapped)
+            {
+                ArrSkip("worker not swapped");
+                return;
+            }
+            ArrPair pair = ArrMakePair(map, out _);
+            if (pair == null) return;
+            var before = new HashSet<int>(AidComp.contexts.Select(c => c.id));
+            ArrArrive(ArrVisitors(pair));
+            Lord lord = ArrFLords(map, pair.F).FirstOrDefault();
+            IncidentContext ctx = AidComp.contexts.FirstOrDefault(c => !before.Contains(c.id) && c.kind == ContextKind.Visit && c.factionId == pair.F.loadID);
+            CompSettlementLife town = (LivingWorldComponent.WorldObjectById(ctx?.originId ?? -1) as Settlement)?.GetComponent<CompSettlementLife>();
+            if (lord == null || town == null)
+            {
+                arrNow.Add($"A16: no visit to end (lord {lord != null}, context {ctx != null}, town {town != null})");
+                return;
+            }
+            float fame = town.fame;
+            arrUndo.Add(() => town.fame = fame);
+            town.fame = 0f;
+            MethodInfo settle = AccessTools.Method(typeof(Bridge), "SettleGroup");
+            float Ended()
+            {
+                town.fame = 0f;
+                settle.Invoke(null, new object[] { lord, pair.F, ctx, AidComp });
+                return town.fame;
+            }
+            int start = pair.F.PlayerGoodwill;
+            Faction.OfPlayer.TryAffectGoodwillWith(pair.F, -15, canSendMessage: false, canSendHostilityLetter: false, HistoryEventDefOf.RequestedTrader);
+            int paid = pair.F.PlayerGoodwill;
+            ArrOk(paid < start, "A16: the request cost no goodwill");
+            float asked = Ended();
+            ArrOk(asked == 0f, $"A16: a caravan asked for during the visit ({paid - start} goodwill) moved the guests' opinion to {asked:F3}, expected 0");
+            // What happens to the guests still counts.
+            Faction.OfPlayer.TryAffectGoodwillWith(pair.F, -3, canSendMessage: false, canSendHostilityLetter: false);
+            int lost = pair.F.PlayerGoodwill - paid;
+            float told = Ended();
+            ArrOk(lost < 0 && Math.Abs(told - lost / 60f) < 0.001f, $"A16: {lost} goodwill lost for another reason moved their opinion to {told:F3}, expected {lost / 60f:F3}");
         }
 
         // ---- A12 across the save ----

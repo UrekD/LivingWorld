@@ -134,10 +134,21 @@ namespace LivingWorld.Testing
         /// A simulated faction with the sender town the attempt would really use (Expansion.Sender, not "the largest
         /// town": a Migrants faction sends from the farthest qualified town). The fixture changes NO town number and
         /// no treasury (R10): a faction whose sender is not qualified as it stands is passed over, so the shared
-        /// save/load snapshot never sees a fixture edit. The far-band site is optional here: the cases that need one
-        /// SKIP loudly when the search finds none.
+        /// save/load snapshot never sees a fixture edit. The first whose search finds a far-band site: a sender whose
+        /// island ends within 30 tiles has none. Only cases that can run without a site may fall back to that sender.
         /// </summary>
-        private static X Fixture(LivingWorldComponent comp)
+        private static X Fixture(IEnumerable<X> senders, bool needSite)
+        {
+            X first = null;
+            foreach (X x in senders)
+            {
+                if (x.site.Valid) return x;
+                first ??= x;
+            }
+            return needSite ? null : first;
+        }
+
+        private static IEnumerable<X> Fixtures(LivingWorldComponent comp)
         {
             foreach (FactionState fs in comp.factionStates)
             {
@@ -150,18 +161,18 @@ namespace LivingWorld.Testing
                 if (sender == null) continue;
                 var x = new X { comp = comp, fs = fs, sender = sender, senderTile = sender.Settlement.Tile, savedTreasury = fs.treasury, savedSenderPop = sender.population };
                 Frontier.TryFindFrontierSite(fs, x.senderTile, out PlanetTile site);
-                if (site.Valid) x.site = site; // else stays Invalid: the cases that need a site SKIP loudly
-                return x;
+                if (site.Valid) x.site = site;
+                yield return x;
             }
-            return null;
         }
 
         private static X MakeFixture(string caseId)
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             if (comp == null) throw new Skip("no LivingWorldComponent");
-            X x = Fixture(comp);
-            if (x == null) throw new Skip("no simulated faction with a qualified sender town");
+            bool needSite = caseId is "f02" or "f09" or "f14" or "f18";
+            X x = Fixture(Fixtures(comp), needSite);
+            if (x == null) throw new Skip(needSite ? "no qualified sender has a legal site 30-80 tiles away" : "no simulated faction with a qualified sender town");
             return x;
         }
 
@@ -226,6 +237,10 @@ namespace LivingWorld.Testing
             bool savedSetting = LivingWorldComponent.Instance.frontierEnabled;
             Expect("f00", FrontierYears.Percentile95(Enumerable.Range(1, 60).Reverse().Select(i => (double)i).ToList()) == 57,
                 "yearly census did not take the nearest-rank p95");
+            var island = new X();
+            var mainland = new X { site = Neighbourhood.Home.Tile };
+            Expect("f00", Fixture(new[] { island, mainland }, needSite: true) == mainland, "a sender without land hid a usable one");
+            Expect("f00", Fixture(new[] { island }, needSite: true) == null, "a case requiring a site accepted a sender without land");
             Expect("f01", savedSetting == LivingWorldMod.Stored.frontierExpeditions, "new world ignored the menu setting");
             bool savedForce = Frontier.ForceAttempt;
             var held = new List<X>();
@@ -636,7 +651,7 @@ namespace LivingWorld.Testing
             try
             {
                 LivingWorldComponent comp = LivingWorldComponent.Instance;
-                X t = Fixture(comp);
+                X t = Fixture(Fixtures(comp), needSite: false);
                 if (t == null) { RestoreSeedSettings(); SkipNote($"{T}f07: SKIP the save round trip (no fixture at save time)"); return; }
                 reloadX = t;
                 // The setting stays ON through the save and the reload: an OFF world resolves outstanding expeditions
@@ -791,6 +806,7 @@ namespace LivingWorld.Testing
             Expect("f09", Frontier.TryFindFrontierSite(x.fs, x.senderTile, out PlanetTile b) && b.Valid, "the second search found no site");
             Expect("f09", a.tileId == b.tileId, $"the two searches chose {a.tileId} and {b.tileId}");
             Expect("f09", Iterations == iterBefore, $"the search drew RNG ({Iterations} vs {iterBefore})");
+            if (!a.Valid || !b.Valid) return null;
             float d = Find.WorldGrid.ApproxDistanceInTiles(x.senderTile, a);
             Expect("f09", d >= Frontier.MinTiles && d <= Frontier.MaxTiles, $"the chosen site is {d:F1} tiles out");
             // R12: the pick among the passers opposes the shortlist rankings — the richer land wins over the nearer
@@ -930,12 +946,13 @@ namespace LivingWorld.Testing
             {
                 x.comp.factionStates.Clear();
                 x.comp.factionStates.AddRange(reversed);
+                int able = Fixtures(x.comp).Count(c => c.site.Valid); // a world can have a single people with a far site in reach
                 var existing = new HashSet<FrontierExpedition>(x.comp.lw_frontierExpeditions ?? new List<FrontierExpedition>());
                 Frontier.DailyPass(x.comp, 1f); // ForceAttempt: every eligible faction attempts without a roll
                 foreach (FrontierExpedition r in x.comp.lw_frontierExpeditions ?? new List<FrontierExpedition>())
                     if (!existing.Contains(r) && r.partyId >= 0 && r.Status == FrontierStatus.ScoutOut)
                         launched.Add(r);
-                Expect("f14", launched.Count >= 2, $"only {launched.Count} factions attempted (need at least 2 to test the order)");
+                Expect("f14", launched.Count >= Mathf.Clamp(able, 1, 2), $"only {launched.Count} factions attempted, {able} have a site");
                 for (int i = 1; i < launched.Count; i++)
                     Expect("f14", launched[i - 1].factionId < launched[i].factionId,
                         $"the pass ran out of loadID order ({launched[i - 1].factionId} then {launched[i].factionId})");
@@ -960,7 +977,7 @@ namespace LivingWorld.Testing
             for (int i = 0; restored && i < original.Count; i++)
                 if (x.comp.factionStates[i] != original[i]) restored = false;
             Expect("f14", restored, "the faction order was not restored after the case (M5)");
-            return null;
+            return launched.Count < 2 ? $"only {launched.Count} launches, no pair to compare in reverse order" : null;
         }
 
         // ---- f15: removal preparation settles the frontier obligations (R3/N4/N8) -------------------------------------------------

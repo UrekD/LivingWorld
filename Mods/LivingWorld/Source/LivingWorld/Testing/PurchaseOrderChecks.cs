@@ -619,10 +619,9 @@ namespace LivingWorld.Testing
             Expect(option != null && d != null, $"O3: the menu offered {(option == null ? "no enabled option" : "an option but no confirmation")} for components at {q.price} silver");
             if (d == null) return;
             string confirmation = d.text.Resolve().StripTags(); // the game colours "60 days"
-            Expect(confirmation.Contains("Order: ") && confirmation.Contains("\nPayment") && confirmation.Contains("\nDue")
-                && confirmation.Contains("\nFill") && confirmation.Contains("\nIf not") && confirmation.Contains($"Lasts up to {OrderDays} days.")
-                && confirmation.Contains($"You pay {q.price} silver, fixed.") && confirmation.Contains("full sum ready at the colony") && confirmation.Contains("Going back costs nothing"),
-                $"O3: the placement confirmation must end with the five terms lines and the order duration: {confirmation}");
+            Expect(NoticesChecks.ShortOrder(confirmation) && confirmation.Contains($"Order expires in {OrderDays} days.")
+                && confirmation.Contains($"You pay {q.price} silver on arrival.") && confirmation.Contains("Refusing delivery costs up to 5")
+                && d.buttonAText == $"Order for {q.price} silver", $"O3: missing order price, duration or refusal cost: {confirmation}");
             Confirm(d);
             Expect(Comp.purchaseOrders.Count == 1, $"O3: {Comp.purchaseOrders.Count} orders after confirming");
             PurchaseOrder o = Comp.purchaseOrders.FirstOrDefault();
@@ -731,9 +730,9 @@ namespace LivingWorld.Testing
             if (letter == null) return;
             Expect(letter.Choices.Count() == 3 && Traverse.Create(letter.Choices.First()).Field("text").GetValue<string>() == "LW_Purchase_Pay".Translate(price).Resolve(), "O5: the delivery letter's choices are not Pay, Reject, Postpone");
             string deliveryText = letter.Text.Resolve();
-            Expect(deliveryText.Contains("up to 5 points") && deliveryText.Contains("Another visit is not certain"), "O5: the letter omits the cost of rejection or promises another visit");
-            Expect(deliveryText.Contains("Order: ") && deliveryText.Contains("\nPayment") && deliveryText.Contains("\nDue")
-                && deliveryText.Contains("\nFill") && deliveryText.Contains("\nIf not"), "O5: the purchase delivery letter must end with the five terms lines");
+            Expect(NoticesChecks.ShortOrder(deliveryText) && deliveryText.Contains("Refusing costs up to 5")
+                && deliveryText.Contains($"You pay {price} silver now.") && deliveryText.Contains("Order expires in"),
+                "O5: the delivery letter must name payment, expiry and rejection cost: " + deliveryText);
             Silver(map, price + 7);
             float recent = t.life.recentTrade, traded = m.tradedSilver, treasury = t.fs.treasury;
             int entries = Comp.chronicle.entries.Count(e => e.defName == "LW_PurchaseDelivered");
@@ -1408,7 +1407,7 @@ namespace LivingWorld.Testing
             {
                 VanillaArrivalOnce("O15a", () => s.worldParties = false);
                 s.worldParties = parties;
-                VanillaArrivalOnce("O15b", () => s.maxParties = 0);
+                VanillaArrivalOnce("O15b", () => s.maxParties = 0); // the hard stop: a full map refuses no trader any more
             }
             finally
             {

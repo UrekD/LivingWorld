@@ -55,7 +55,7 @@ internal static class AuditXChecks
                     hired.Disband();
                 }
             }
-            s.maxParties = WorldParty.All.Count + 1;
+            s.maxParties = System.Math.Max(1, WorldParty.All.Count); // the ordinary limit reached: it never refuses the colony's own
             if (ModsConfig.BiotechActive)
             {
                 var pregnancy = HediffMaker.MakeHediff(HediffDefOf.PregnantHuman, fighter);
@@ -75,7 +75,7 @@ internal static class AuditXChecks
             var accepted = Mercenaries.Hire(fighter, a.Settlement.Faction, a.Settlement, 250);
             try
             {
-                if (accepted == null || !accepted.Passengers.Contains(fighter)) failures.Add("X1 one free slot refused");
+                if (accepted == null || !accepted.Passengers.Contains(fighter)) failures.Add("X1 full map refused a hire");
             }
             finally { accepted?.Disband(); }
             Visits(c, failures);
@@ -92,7 +92,7 @@ internal static class AuditXChecks
                 if (Find.WorldPawns.Contains(pawn)) Find.WorldPawns.RemovePawn(pawn);
             }
         }
-        Log.Message($"[LivingWorld:test] X1/X2 cases={(ModsConfig.BiotechActive ? 12 : 11)} failures={failures.Count}");
+        Log.Message($"[LivingWorld:test] X1/X2 cases={(ModsConfig.BiotechActive ? 11 : 10)} failures={failures.Count}");
         return failures;
     }
 

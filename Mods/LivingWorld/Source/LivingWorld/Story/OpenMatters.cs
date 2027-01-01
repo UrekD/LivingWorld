@@ -216,7 +216,7 @@ namespace LivingWorld
             }
         }
 
-        internal enum Collection { Unavailable, Disabled, Town, Letter, AwaitReturn }
+        internal enum Collection { Unavailable, Disabled, Town, Letter, AwaitReturn, Shut }
 
         internal static Collection RouteFor(Figure f, Settlement town, ThingDef thing = null)
         {
@@ -225,12 +225,14 @@ namespace LivingWorld
             if (!LivingWorldMod.Settings.figures) return Collection.Disabled;
             // The town takes nothing before the merchant has left with the offer.
             if (GoodsOffers.SameVisit(f)) return Collection.AwaitReturn;
-            if (town.Visitable && Find.WorldObjects.SettlementBases.Contains(town)
+            bool shut = Sides.ShutTo(owner);
+            if (!shut && town.Visitable && Find.WorldObjects.SettlementBases.Contains(town)
                 && Sickness.CanTrade(town.GetComponent<CompSettlementLife>(), Commodities.Of(thing ?? f.commissionDef), TradeAction.PlayerSells)) return Collection.Town;
-            foreach (Letter letter in Find.LetterStack.LettersListForReading)
-                if (letter is ChoiceLetter_Commission { delivery: true } delivery && delivery.figureId == f.id
-                    && Commissions.IsCurrent(delivery, f)) return Collection.Letter;
-            return Collection.AwaitReturn;
+            if (Commissions.SellingMap(f) != null) // the letter needs the merchant there
+                foreach (Letter letter in Find.LetterStack.LettersListForReading)
+                    if (letter is ChoiceLetter_Commission { delivery: true } delivery && delivery.figureId == f.id
+                        && Commissions.IsCurrent(delivery, f)) return Collection.Letter;
+            return shut ? Collection.Shut : Collection.AwaitReturn; // an enemy's merchants stay away too
         }
 
         private static void AddPurchases(List<Matter> list, LivingWorldComponent comp, int now)
@@ -364,7 +366,7 @@ namespace LivingWorld
             {
                 if (!f.FeudOpen || !f.Alive) continue;
                 string what = "LW_Matter_Feud".Translate(f.name.Named("NAME"), TownLabel(f.homeId, f.homeName).Named("HOME"), f.nemesisName.Named("NEMESIS"), (f.avenges ?? "?").Named("AVENGES")).Resolve();
-                Add(list, 0, MatterKind.Feud, f.id, what, -1, null, TownTarget(f.homeId)); // a return is a chance, not a schedule
+                Add(list, 0, MatterKind.Feud, f.id, what, -1, Signposts.Feud(comp.FactionById(f.factionId)), TownTarget(f.homeId)); // a return is a chance, not a schedule
             }
         }
 

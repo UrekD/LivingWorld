@@ -95,14 +95,16 @@ namespace LivingWorld
 
         /// <summary>Whoever can travel for days (<see cref="Mercenaries.CanTravel"/>) or fight (<see cref="Mercenaries.CanGo"/>):
         /// a free grown colonist, neither pregnant nor ill, on a home of the colony.</summary>
-        public static bool CanSend(Pawn p, bool fight)
+        public static bool CanSend(Pawn p, bool fight) => SendBlocker(p, fight) == null;
+
+        private static string SendBlocker(Pawn p, bool fight)
         {
-            if (p == null || !(fight ? Mercenaries.CanGo(p) : Mercenaries.CanTravel(p)) || !p.IsFreeNonSlaveColonist || !p.DevelopmentalStage.Adult()) return false;
-            if (PregnancyUtility.GetPregnancyHediff(p) != null) return false;
+            if (Mercenaries.TravelBlocker(p, fight) is string reason) return reason;
+            if (!p.IsFreeNonSlaveColonist || !p.DevelopmentalStage.Adult()) return "LW_Travel_Adult";
+            if (!fight && PregnancyUtility.GetPregnancyHediff(p) != null) return "LW_Travel_Pregnant";
             foreach (Hediff h in p.health.hediffSet.hediffs)
-                if (h is HediffWithComps hc && hc.TryGetComp<HediffComp_Immunizable>() is HediffComp_Immunizable im && !im.FullyImmune) return false;
-            Map map = p.Map;
-            return map != null && map.IsPlayerHome && map.Parent is Settlement;
+                if (h is HediffWithComps hc && hc.TryGetComp<HediffComp_Immunizable>() is HediffComp_Immunizable im && !im.FullyImmune) return "LW_Travel_Ill";
+            return p.Map?.IsPlayerHome == true && p.Map.Parent is Settlement ? null : "LW_Travel_Away";
         }
 
         /// <summary>Someone grown stays behind on the map (as for a mercenary).</summary>
@@ -171,6 +173,13 @@ namespace LivingWorld
             return xp;
         }
 
+        /// <summary>What the skill keeps of it: with its passion, and no more than fits below the top of its last level (the game cuts the rest).</summary>
+        private static float KeptXp(SkillRecord rec, float xp)
+        {
+            float top = Enumerable.Range(0, SkillRecord.MaxLevel + 1).Sum(i => SkillRecord.XpRequiredToLevelUpFrom(i)) - 1f;
+            return Mathf.Clamp(xp * rec.LearnRateFactor(true), 0f, Mathf.Max(0f, top - rec.XpTotalEarned - rec.xpSinceLastLevel));
+        }
+
         // ---- The offer ---------------------------------------------------------------------------------------------
 
         private static AbroadOffer Cannot(TaggedString why) => new AbroadOffer { cannot = why.Resolve() };
@@ -214,8 +223,8 @@ namespace LivingWorld
 
         // ---- Sending -----------------------------------------------------------------------------------------------
 
-        private static void CannotMessage(Pawn p) =>
-            MessageLines.Send("LW_Merc_CannotGo".Translate(p.Named("PAWN")), p, MessageTypeDefOf.RejectInput, historical: false);
+        private static string DepartureBlocker(Pawn p, bool fight) =>
+            SendBlocker(p, fight) ?? (!Spare(p) ? "LW_Travel_Last" : null);
 
         /// <summary>The colonist sets out with a party of the colony (null and a message when they cannot).</summary>
         public static WorldParty Send(Pawn p, Settlement town, EnvoyMission m, WorldParty band = null, int threatId = -1)
@@ -224,11 +233,16 @@ namespace LivingWorld
             bool guard = m == EnvoyMission.PlayerHomeguard;
             Map map = p.Map;
             Faction owner = town.Faction;
-            if (Sickness.Shut(town.GetComponent<CompSettlementLife>()) || !CanSend(p, guard) || !Spare(p) || map?.Parent is not Settlement colony || !town.Spawned || owner == null || owner.IsPlayer || !Reaches(p, town))
+            string blocker = DepartureBlocker(p, guard);
+            blocker ??= !town.Spawned || owner == null || owner.IsPlayer ? "LW_Travel_Town"
+                : Sickness.Shut(town.GetComponent<CompSettlementLife>()) ? "LW_Sick_Inspect"
+                : !Reaches(p, town) ? "LW_Abroad_NoRoute" : null;
+            if (blocker != null)
             {
-                CannotMessage(p);
+                MessageLines.Send(blocker.Translate(p.LabelShort), p, MessageTypeDefOf.RejectInput, historical: false);
                 return null;
             }
+            var colony = (Settlement)map.Parent;
             SkillDef skill = null;
             if (!guard)
             {
@@ -238,7 +252,7 @@ namespace LivingWorld
                     || (m == EnvoyMission.PlayerTeach && TeachLevel(p) < T.abroadTeachMinLevel)
                     || (m == EnvoyMission.PlayerLearn && (p.skills?.GetSkill(offer.skill)?.TotallyDisabled ?? true)))
                 {
-                    CannotMessage(p);
+                    MessageLines.Send("LW_Travel_Offer".Translate(p.LabelShort), p, MessageTypeDefOf.RejectInput, historical: false);
                     return null;
                 }
                 skill = offer.skill;
@@ -249,6 +263,7 @@ namespace LivingWorld
             party.mission = (byte)m;
             party.strength = 10f;
             party.lw_abroadSkill = skill;
+            party.lw_abroadTown = town.Label;
             if (guard && band != null)
             {
                 party.recordId = band.ID;
@@ -306,7 +321,8 @@ namespace LivingWorld
             }
         }
 
-        private static string TownLabel(WorldParty p, Pawn guest) => p.Destination?.Label ?? (guest != null ? Roots.Of(guest)?.settlementName : null) ?? "?";
+        private static string TownLabel(WorldParty p, Pawn guest) => p.Destination?.Label ?? p.lw_abroadTown
+            ?? (guest != null && Roots.Of(guest) is { } root && root.settlementId == p.destinationId ? root.settlementName : null) ?? "?"; // a trip of an older save
 
         /// <summary>The town the party is at, if it still belongs to the trip's faction and the colony is on good terms with it.</summary>
         private static Settlement ValidTown(WorldParty p)
@@ -410,7 +426,7 @@ namespace LivingWorld
             int days = Days(StayTicks(EnvoyMission.PlayerTeach));
             ChronicleEventDef def = LWChronicleDefOf.LW_ColonyTaught;
             comp.chronicle.Record(def, def.text.Formatted(guest.LabelShort.Named("PAWN"), Faction.OfPlayer.Name.Named("COLONY"), town.Label.Named("SETTLEMENT"), days.Named("DAYS"),
-                owner.Name.Named("FACTION")).Resolve(), Faction.OfPlayer, owner, town);
+                owner.Name.Named("FACTION")).Resolve(), Faction.OfPlayer, owner, town, silent: true); // its own letter follows
             Legends.Add(guest, "LW_Deed_Taught".Translate(town.Label).Resolve());
             fs.lw_lastTaughtTick = Now;
             Find.LetterStack.ReceiveLetter("LW_Abroad_TaughtLabel".Translate(town.Label), "LW_Abroad_TaughtText".Translate(guest.Named("PAWN"), town.Label.Named("TOWN"), days.Named("DAYS"),
@@ -426,12 +442,13 @@ namespace LivingWorld
             Faction owner = LivingWorldComponent.Instance.FactionById(p.targetFactionId);
             int gap = Mathf.Clamp(owner == null ? 1 : (int)KnowHow.Effective(owner) - (int)ColonyTech(), 1, 3);
             float xp = LearnXp(guest, skill, gap, days, full);
+            float kept = KeptXp(rec, xp);
             rec.Learn(xp, direct: true);
             StatLearned++;
             string label = town?.Label ?? TownLabel(p, guest);
             Legends.Add(guest, "LW_Deed_Learned".Translate(label, skill.label).Resolve());
             Find.LetterStack.ReceiveLetter("LW_Abroad_LearnedLabel".Translate(label), "LW_Abroad_LearnedText".Translate(guest.Named("PAWN"), skill.label.Named("SKILL"), label.Named("TOWN"),
-                Mathf.RoundToInt(days).Named("DAYS"), Mathf.RoundToInt(xp * rec.LearnRateFactor(true)).Named("XP")) + " " + WalkingHome(guest),
+                Mathf.RoundToInt(days).Named("DAYS"), Mathf.RoundToInt(kept).Named("XP")) + " " + WalkingHome(guest),
                 LetterDefOf.PositiveEvent, new LookTargets(p), owner);
         }
 
@@ -645,7 +662,7 @@ namespace LivingWorld
             if (!EntryAllowed) return "LW_Abroad_Off".Translate().Resolve();
             if (PartyBudget.PlayerBlocker() is string blocker) return blocker;
             if (!Active) return "LW_Abroad_Off".Translate().Resolve();
-            if (p == null || p.Dead || p.Destroyed || p.Faction != Faction.OfPlayer || !CanSend(p, true) || !Spare(p)) return "LW_CallHome_CannotGo".Translate(p?.LabelShort ?? "?").Resolve();
+            if (DepartureBlocker(p, true) is string key) return key.Translate(p?.LabelShort ?? "?").Resolve();
             if (Moot(l)) return "LW_CallHome_Safe".Translate(l.townName ?? "?").Resolve();
             var town = (Settlement)LivingWorldComponent.WorldObjectById(l.townId);
             CompSettlementLife life = town.GetComponent<CompSettlementLife>();
@@ -832,7 +849,8 @@ namespace LivingWorld
             }
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             bool held = p.lw_abroadBattle == AbroadBattle.Held;
-            int roll = held ? Mercenaries.Roll(0.7f, 0.83f) : Mercenaries.Roll(0.35f, 0.75f);
+            var risk = FighterRisk.For(guest);
+            int roll = (held ? risk : risk.Defeat).Roll();
             var town = p.Destination as Settlement;
             string label = TownLabel(p, guest);
             Faction owner = comp.FactionById(p.targetFactionId);
@@ -1002,7 +1020,7 @@ namespace LivingWorld
                 {
                     SkillRecord rec = p.skills?.GetSkill(offer.skill);
                     if (rec == null || rec.TotallyDisabled) continue;
-                    int xp = Mathf.RoundToInt(LearnXp(p, offer.skill, offer.gap, days, full: true) * rec.LearnRateFactor(true));
+                    int xp = Mathf.RoundToInt(KeptXp(rec, LearnXp(p, offer.skill, offer.gap, days, full: true)));
                     options.Add(new FloatMenuOption("LW_Abroad_MenuLearn".Translate(p.Named("PAWN"), offer.skill.label.Named("SKILL"), days.Named("DAYS"), xp.Named("XP")),
                         () => Confirm(p, town, EnvoyMission.PlayerLearn, offer)));
                 }
@@ -1032,8 +1050,9 @@ namespace LivingWorld
 
     /// <summary>A colonist's home town is attacked: let them go and defend it (a party carries them there and the town's
     /// defence is stronger while they are there), keep them, or postpone; silence refuses. It is about a war band or about a town threat.</summary>
-    public class ChoiceLetter_CallHome : ChoiceLetter
+    public class ChoiceLetter_CallHome : ChoiceLetter_Fighter
     {
+        protected override Pawn Fighter => pawn;
         public Pawn pawn;
         public int townId = -1, ownerId = -1, bandId = -1, lw_threatId = -1;
         public string townName;

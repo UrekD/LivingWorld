@@ -66,7 +66,8 @@ namespace LivingWorld
             {
                 if (t?.def == null) continue;
                 CommodityDef c = Commodities.Of(t.def);
-                if (c == null || seen.Contains(c) || !TradePlanner.WillBuy(trader, t.def)) continue;
+                if (c == null || seen.Contains(c) || !TradePlanner.WillBuy(trader, t.def)
+                    || !TradePlanner.Allowed(life, c, t.def, TradeAction.PlayerSells)) continue;
                 seen.Add(c);
                 float factor = MarketTrade.PlayerFactorAt(life, c, playerBuys: false);
                 if (factor >= PaysWellFactor) pays.Add((c, factor));

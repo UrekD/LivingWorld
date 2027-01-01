@@ -10,7 +10,7 @@ using Verse.AI.Group;
 namespace LivingWorld
 {
     /// <summary>What the world knows about a visitor in their inspect pane: the town they came from and the colony's name
-    /// there; for recurring figures their history with the colony; for rulers their temperament and aim. On a colonist: the town they came from, the ruling houses they are tied to, or whose heir they are. On a prisoner: the town they were taken from.</summary>
+    /// there; for recurring figures their history with the colony; for rulers their temperament and aim. On a colonist: the town they came from, the ruling houses they are tied to, or whose heir they are, and a parent they can invite. On a prisoner: the town they were taken from.</summary>
     public static class PawnInspect
     {
         public static string ExtraLines(Pawn p)
@@ -20,7 +20,7 @@ namespace LivingWorld
             {
                 string guest = Wards.PawnLine(comp, p); // names the heir's town already
                 string root = guest == null && Roots.Of(p) is PawnRoot r ? HomeLine(comp, r.settlementId, r.settlementName, r.factionId) : null;
-                return Join(Join(guest, root), Oaths.PawnLines(comp, p));
+                return Join(Join(Join(guest, root), Oaths.PawnLines(comp, p)), Signposts.FamilyKept(p));
             }
             string taken = comp != null && p.IsPrisonerOfColony && Prisoners.RecordOf(p) is PrisonerRecord held ? HomeLine(comp, held.homeId, held.homeName, held.factionId) : null;
             if (comp == null || p.Faction == null || !p.RaceProps.Humanlike || !p.Spawned || p.Map?.IsPlayerHome != true) return taken;
@@ -39,7 +39,7 @@ namespace LivingWorld
             if (Figures.Of(p) is Figure f)
             {
                 sb.AppendLine().Append(f.visits > 0 ? "LW_Inspect_Figure".Translate(f.RoleLabel, f.visits).Resolve() : f.RoleLabel);
-                if (f.tradedSilver >= 1f) sb.Append(" · ").Append("LW_Inspect_Traded".Translate(Mathf.RoundToInt(f.tradedSilver)));
+                if (f.Traded >= 1f) sb.Append(" · ").Append("LW_Inspect_Traded".Translate(Mathf.RoundToInt(f.Traded)));
                 if (f.FeudOpen) sb.AppendLine().Append("LW_Inspect_Sworn".Translate(f.nemesisName, f.avenges ?? "?"));
                 string knows = KnownColonists(p.Map, f.friends);
                 if (knows != null) sb.AppendLine().Append("LW_Inspect_Knows".Translate(knows));

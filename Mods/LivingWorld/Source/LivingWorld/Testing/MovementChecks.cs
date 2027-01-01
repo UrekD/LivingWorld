@@ -308,6 +308,34 @@ internal static class MovementChecks
         }
     }
 
+    // A group that stops has its path; the flag alone must not show through the stop.
+    private static void Unpath(WorldParty p, bool lost) => AccessTools.Field(typeof(WorldParty), "needsPath").SetValue(p, lost);
+
+    // The first step has already exposed the stop in the movement layer. Observe the actual
+    // cost of crossing the next tile: even a one-tick early departure must fail.
+    private static void RepeatStop(WorldParty merchant, Caravan caravan, PlanetTile away)
+    {
+        var field = AccessTools.Field(typeof(WorldParty), "costLeft");
+        float Remaining() => (float)field.GetValue(merchant);
+        PlanetTile here = merchant.Tile;
+        for (int encounter = 1; encounter <= 2; encounter++)
+        {
+            Require(merchant.MovementWaitRecorded && Remaining() > 5 && merchant.speedFactor > 0, "merchant never stopped on a route");
+            float before = Remaining();
+            for (int tick = 1; tick < 8 * GenDate.TicksPerHour; tick++) merchant.StepForTest();
+            Require(merchant.Tile == here && Remaining() == before && !merchant.Destroyed, $"stop {encounter} ended before eight hours");
+            merchant.StepForTest();
+            Require(Remaining() < before && !merchant.MovementWaitRecorded, $"stop {encounter} never ended");
+            if (encounter == 2) break;
+            caravan.Tile = away;
+            merchant.StepForTest();
+            caravan.Tile = here;
+            float resumed = Remaining();
+            merchant.StepForTest();
+            Require(Remaining() == resumed, "no stop on meeting the caravan again");
+        }
+    }
+
     private static void Ground()
     {
         using var f = new Fixture();
@@ -359,7 +387,8 @@ internal static class MovementChecks
         check.Row(visitors, MovementKind.Visitors, MovementStatus.Outbound);
         player.pather.StopDead();
         Require(!player.pather.Moving && player.pather.Destination == f.B.Tile, "StopDead control");
-        AccessTools.Field(typeof(WorldParty), "waitedTicks").SetValue(merchant, 1);
+        merchant.StepForTest();
+        Unpath(merchant, true);
         camp.campUntilTick = Tick + 10;
         clear.phase = PartyPhase.Returning;
         clear.Tile = f.B.Tile;
@@ -609,10 +638,10 @@ internal static class MovementChecks
             check.Read();
             Require(s.Revision == ++rev && check.G.Builds == ++build && !check.Resolve(current), "retarget");
             using var caravanFixture = new Fixture();
-            caravanFixture.Caravan(Faction.OfPlayer);
+            Caravan caravan = caravanFixture.Caravan(Faction.OfPlayer);
             Require(p.Tile == caravanFixture.A.Tile, "merchant wait setup");
-            var waited = AccessTools.Field(typeof(WorldParty), "waitedTicks");
-            waited.SetValue(p, 1);
+            p.StepForTest();
+            Unpath(p, true);
             check.Read();
             check.Row(p, MovementKind.Merchants, MovementStatus.AtCaravan);
             check.Flags(p, MovementDetail.None);
@@ -621,7 +650,9 @@ internal static class MovementChecks
             check.Row(p, MovementKind.Merchants, MovementStatus.Holding);
             check.Flags(p, MovementDetail.None);
             p.holdState = default;
-            waited.SetValue(p, 0);
+            Unpath(p, false);
+            RepeatStop(p, caravan, f.B.Tile);
+            p.Retarget(f.A);
             p.Tile = f.B.Tile;
             p.phase = PartyPhase.Returning;
             check.Read();
@@ -1005,7 +1036,7 @@ internal static class MovementChecks
     }
 
     /// <summary>The Region page's row-click handler: a stale siege row is refused and clears the old focus without jumping; an unrelated
-    /// row jumps and clears too; a failed arm clears and escapes the source tab in Movement mode only.</summary>
+    /// row jumps and clears too; a failed arm clears. Every jump closes the source tab, in Movement mode and outside it.</summary>
     private static void RowClicks()
     {
         using var f = new Fixture();
@@ -1054,8 +1085,11 @@ internal static class MovementChecks
             page.ClickMatterTarget(unrelated, tick);
             Require(s.PaintedIndex == -1, "an unrelated row did not clear the old focus");
             Require(Find.WorldSelector.SingleSelectedObject == f.B, "an unrelated row did not jump to its target");
+            Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() == null, "an unrelated row left the source tab over the world");
             // 3) Movement mode, failed arm (injected: the band cannot be selected): the old focus clears and the
-            // source tab is escaped — the escape only the emphasis path performs.
+            // source tab is escaped.
+            Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
+            Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null, "the Chronicle tab did not reopen for the failed arm");
             Find.WorldSelector.ClearSelection();
             Find.WorldSelector.Select(siege, playSound: false);
             s.Highlight(siege, 903);
@@ -1077,7 +1111,7 @@ internal static class MovementChecks
             }
             finally { siege.def.selectable = wasSelectable; }
             // 4) Outside Movement mode: a stale refusal still clears the focus and keeps the tab, and a live siege
-            // row click keeps it too; the focus is painted while the mode is still on.
+            // row click closes it; the focus is painted while the mode is still on.
             var settings = LivingWorldMod.Stored;
             var wasMode = settings.overlayMode;
             try
@@ -1097,8 +1131,8 @@ internal static class MovementChecks
                     "a stale row outside Movement escaped the source tab");
                 page.ClickMatterTarget(row, tick);
                 Require(Find.WorldSelector.SingleSelectedObject == siege, "a live siege row outside Movement did not jump to the band");
-                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() != null,
-                    "a siege click outside Movement escaped the source tab");
+                Require(Find.WindowStack.WindowOfType<MainTabWindow_Chronicle>() == null,
+                    "a siege click outside Movement left the source tab over the world");
             }
             finally { settings.overlayMode = wasMode; }
         }

@@ -161,6 +161,37 @@ internal static partial class RoundsChecks
         return camp;
     }
 
+    internal static void Dismissed(ContextKind kind, Action<Pawn> dismiss)
+    {
+        using var pins = new Pins();
+        using var visit = new RealVisit();
+        visit.Open(kind, earnings: 127, oldSave: true);
+        Lord lord = visit.lord;
+        // A merchant may be substituted after the lord built its graph.
+        if (kind == ContextKind.Trade) visit.pawn.kindDef = DefDatabase<PawnKindDef>.AllDefs.First(k => k.trader);
+        Pawn guard = TestPeople.New(PawnKindDefOf.Colonist, visit.faction);
+        try
+        {
+            guard.inventory.innerContainer.ClearAndDestroyContents();
+            GenSpawn.Spawn(guard, visit.pawn.Position, visit.map);
+            lord.AddPawn(guard);
+            dismiss(guard);
+            Expect(Bridge.ContextOf(lord) == visit.context && guard.GetLord() == lord && visit.pawn.GetLord() == lord,
+                "dismissal lost the group before departure");
+            Expect(kind == ContextKind.Trade
+                ? visit.pawn.mindState.traderDismissed && !guard.mindState.traderDismissed && lord.CurLordToil is LordToil_ExitMapAndEscortCarriers
+                : ((LordJob_VisitColony)lord.LordJob).exitSubgraph.lordToils.Contains(lord.CurLordToil), "the group did not start leaving");
+            guard.ExitMap(false, Rot4.Invalid);
+            WorldParty party = visit.Settle(travellers: 2);
+            Expect(party.phase == PartyPhase.Returning && party.silver == 127f, $"returned {party.phase} with {party.silver} silver");
+        }
+        finally
+        {
+            if (guard.Spawned) guard.Destroy();
+            if (Find.WorldPawns.Contains(guard)) Find.WorldPawns.RemoveAndDiscardPawnViaGC(guard);
+        }
+    }
+
     private sealed class RealVisit : IDisposable
     {
         internal LivingWorldComponent comp;
@@ -232,11 +263,11 @@ internal static partial class RoundsChecks
             }
         }
 
-        internal WorldParty Settle()
+        internal WorldParty Settle(int travellers = 1)
         {
             int returns = Bridge.StatReturns;
             pawn.ExitMap(false, Rot4.Invalid);
-            Expect(context.pawnsExited == 1, $"the real pawn exit was not counted once ({context.pawnsExited})");
+            Expect(context.pawnsExited == travellers, $"counted {context.pawnsExited} exits for {travellers} travellers");
             Expect(Bridge.StatReturns == returns + 1, $"SettleLord did not return the group exactly once ({returns} -> {Bridge.StatReturns})");
             PartyKindDef wanted = kind == ContextKind.Trade ? LWPartyDefOf.LW_Merchants : LWPartyDefOf.LW_Visitors;
             List<WorldParty> made = WorldParty.All.Where(p => !partiesBefore.Contains(p) && !p.Destroyed

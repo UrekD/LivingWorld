@@ -235,7 +235,9 @@ namespace LivingWorld
         /// <summary>Vanilla picks the trader after the lord is made. Wait for the end of the arrival in this world.</summary>
         internal static void Notify_GroupArrived(Lord lord, IncidentContext ctx)
         {
-            if (On) LivingWorldComponent.Instance?.drugArrivals.Add((lord, ctx));
+            if (!On || LivingWorldComponent.Instance is not { } comp || ctx.drugPending) return;
+            ctx.drugPending = true;
+            comp.drugArrivals.Add((lord, ctx));
         }
 
         /// <summary>Every tick: the groups whose arrival is over get their addicts.</summary>
@@ -246,6 +248,7 @@ namespace LivingWorld
             foreach (var (lord, ctx) in arrivals)
                 try
                 {
+                    ctx.drugPending = false;
                     if (comp.contexts.Contains(ctx)) HookArrivals(lord, ctx);
                 }
                 catch (Exception e) { LWLog.ErrorOnce("addicts among arrivals: " + e, 0x4c57a207); }
@@ -338,7 +341,11 @@ namespace LivingWorld
 
         public static void Notify_PreparedForRemoval()
         {
-            LivingWorldComponent.Instance?.drugArrivals.Clear();
+            if (LivingWorldComponent.Instance is { } comp)
+            {
+                foreach (var ctx in comp.contexts) ctx.drugPending = false;
+                comp.drugArrivals.Clear();
+            }
             foreach (Settlement town in Find.WorldObjects.Settlements)
                 if (town.GetComponent<CompSettlementLife>() is { } life)
                 {

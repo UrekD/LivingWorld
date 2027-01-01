@@ -91,7 +91,7 @@ namespace LivingWorld
 
         /// <summary>A handover command shaped like vanilla's "fulfil trade request". <paramref name="iconOverride"/> picks the
         /// caller's glyph; without it the cached default stays, so a commercial delivery never grows a coffin (INVENTORY: KEEP).</summary>
-        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null)
+        public static Command_Action Command(string label, string desc, string confirmText, Action confirmed, string disabledReason, Texture2D iconOverride = null, string confirmLabel = null)
         {
             Texture2D used = iconOverride;
             if (used == null)
@@ -105,7 +105,7 @@ namespace LivingWorld
                 defaultDesc = desc,
                 icon = used,
                 groupable = false,
-                action = () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmText, confirmed)),
+                action = () => Find.WindowStack.Add(OrderView.Confirmation(confirmText, confirmed, confirmLabel)),
             };
             if (disabledReason != null) command.Disable(disabledReason);
             return command;

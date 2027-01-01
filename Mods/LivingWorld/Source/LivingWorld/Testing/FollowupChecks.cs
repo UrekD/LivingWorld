@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -279,6 +280,8 @@ namespace LivingWorld.Testing
             Case(f, "A7", HistoryOrder);
             Case(f, "A8", QuietSuppression);
             Case(f, "A9", WrappedHeights);
+            Case(f, "A10", CachedLines);
+            Case(f, "N1", FiguresSaved);
             Case(f, "D1", RobberyMemory);
             Case(f, "D2", RobberyCallSite);
             Case(f, "D02", RobberyPaceMatrix);
@@ -599,6 +602,82 @@ namespace LivingWorld.Testing
             Expect("A8", page.HasAttachedSummary(rh), "the recovery summary does not suppress the quiet label");
             Expect("A8", page.FollowRowHeight(rq, width) == 46f, $"the bare quiet row lost its base height: {page.FollowRowHeight(rq, width)}");
             Expect("A8", page.FollowRowHeight(rr, width) > 46f && page.FollowRowHeight(rh, width) > 46f, "the attached summaries did not add their wrapped heights");
+        }
+
+        /// <summary>
+        /// A10: the cached robbery and recovery lines are those of the rows that stand now. Every rebuild makes new rows, so
+        /// the lines of earlier ones are never read again; a draw without a rebuild still reads its lines from the cache.
+        /// </summary>
+        private static void CachedLines(F f)
+        {
+            List<PlanetTile> tiles = TilesNear(f, 2);
+            if (tiles.Count < 2) throw new Skip("need two passable tiles within the camp radius");
+            CompSettlementLife town = Town(f, f.facA, tiles[0], "Cached town");
+            CompSettlementLife dest = Town(f, f.facB, tiles[1], "Cached dest");
+            FollowKey key = Follow(f, town);
+            Follows.NoteRobbery(Merchants(f, town, dest, f.facA), SimClock.TicksAbs);
+            town.recoveryTicks = new List<int> { SimClock.TicksAbs };
+            var page = new Page_Region();
+            Text.Font = GameFont.Small;
+            const float width = 500f;
+            float Draw(bool rebuild)
+            {
+                if (rebuild) page.Rebuild(f.comp.chronicle);
+                page.BuildRecoveries(width);
+                page.BuildRobberies(width);
+                Page_Region.FollowRow row = page.followRows.FirstOrDefault(r => r.key == key);
+                return row == null ? 0f : page.FollowRowHeight(row, width);
+            }
+            float height = Draw(true);
+            int lines = page.CachedLineCount, other = 0;
+            Expect("A10", height > 46f && lines > 0, $"the town has no summary lines (height {height}, {lines} cached)");
+            for (int i = 0; i < 100; i++)
+                if (Draw(true) != height) other++;
+            int after = page.CachedLineCount;
+            for (int i = 0; i < 100; i++)
+                if (Draw(false) != height) other++;
+            Log.Message($"{T}A10: {lines} cached lines after one rebuild, {after} after 101, {page.CachedLineCount} after 100 more draws, {other} heights differ");
+            Expect("A10", other == 0, $"{other} of 200 draws gave the row another height");
+            Expect("A10", after == lines, $"{after} lines are held after 101 rebuilds, {lines} after one");
+            Expect("A10", page.CachedLineCount == after, "a draw without a rebuild added lines");
+        }
+
+        /// <summary>N1: news that name nobody save no figures node, and a save with the old empty node reads the same.</summary>
+        private static void FiguresSaved(F f)
+        {
+            var news = new List<ChronicleEntry>
+            {
+                new ChronicleEntry { id = 1, defName = "LW_Plague", text = "Nobody." },
+                new ChronicleEntry { id = 2, defName = "LW_Plague", text = "None.", figures = new List<int>() },
+                new ChronicleEntry { id = 3, defName = "LW_Plague", text = "Two.", figures = new List<int> { 7, 9 } },
+            };
+            string Told(List<ChronicleEntry> list) => string.Join("; ", list.Select(e => $"{e.id} {e.defName} {e.text} {(e.figures == null ? "null" : "[" + string.Join(",", e.figures) + "]")}"));
+            string path = Path.Combine(Path.GetTempPath(), "lw-followups-" + Guid.NewGuid().ToString("N") + ".xml");
+            List<ChronicleEntry> Load()
+            {
+                List<ChronicleEntry> loaded = null;
+                Scribe.loader.InitLoading(path);
+                try { Scribe_Collections.Look(ref loaded, "news", LookMode.Deep); }
+                finally { Scribe.loader.FinalizeLoading(); }
+                return loaded;
+            }
+            try
+            {
+                string told = Told(news);
+                Scribe.saver.InitSaving(path, "Block");
+                try { Scribe_Collections.Look(ref news, "news", LookMode.Deep); }
+                finally { Scribe.saver.FinalizeSaving(); }
+                string xml = File.ReadAllText(path), read = Told(Load());
+                int nodes = xml.Split(new[] { "<figures" }, StringSplitOptions.None).Length - 1;
+                const string nobody = "<text>Nobody.</text>", emptyNode = "<figures IsNull=\"True\" />";
+                if (!xml.Contains(emptyNode)) File.WriteAllText(path, xml.Replace(nobody, nobody + emptyNode));
+                string readOld = Told(Load());
+                Log.Message($"{T}N1: {nodes} figures nodes saved for 3 news, one of them without a list; read back: {read}");
+                Expect("N1", read == told, $"the news changed on a save: {told} -> {read}");
+                Expect("N1", readOld == told, $"news with the empty node read differently: {told} -> {readOld}");
+                Expect("N1", nodes == 2, $"{nodes} figures nodes were saved for the 2 news that hold a list");
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
         }
 
         /// <summary>

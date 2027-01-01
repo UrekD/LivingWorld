@@ -68,6 +68,8 @@ internal static partial class UpgradeChecks
             ReadSave(AutoTest.LoadSaveName);
             ReadSettingsFile();
             RegisterHistory(false);
+            RegisterWhy();
+            RegisterSides();
         }
         catch (Exception e)
         {
@@ -81,6 +83,7 @@ internal static partial class UpgradeChecks
             postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(EndPityDay)));
         camps.Patch(AccessTools.Method(typeof(Camps), "TryLaunch"), postfix: new HarmonyMethod(typeof(UpgradeChecks), nameof(CountNoTileLaunch)));
         AutoTest.OnBegin.Add(AtLoad);
+        if (releasedAction != null) AutoTest.OnBegin.Add(releasedAction);
         AutoTest.Hourly.Add(Hourly);
         AutoTest.Hourly.Add(WatchThreats);
         AutoTest.BeforeSave.Add(() => roundTripBefore = Snapshot());
@@ -129,6 +132,11 @@ internal static partial class UpgradeChecks
             .SingleOrDefault(e => (string)e.Attribute("Class") == typeof(LivingWorldComponent).FullName)
             ?? throw new InvalidDataException("missing Living World component");
         ReadThreats(component);
+        if (name == "fighters21") ReadFighters(game);
+        if (name == "captives20") ReleasedCase(name, () => Captives(component));
+        if (name == "orders21") ReleasedCase(name, () => Orders(component));
+        if (name is "history052" or "war21") ReleasedCase(name, () => OldEvents(game, component, name == "war21"));
+        if (name == "forests01") ReadForests(game);
         // Compare against the released format independently of the current definition of Never.
         cooldownsBefore = ((int?)component.Element("lastRebellion") ?? int.MinValue / 2,
                            (int?)component.Element("lastRenewal") ?? int.MinValue / 2);
@@ -280,9 +288,10 @@ internal static partial class UpgradeChecks
                 wrong.Add($"{key}: file value {e.Value} unreadable ({ex.GetType().Name})");
             }
         }
-        // Keys not in the file are this build's defaults, whatever they are (new keys such as worldTraffic, npcVisitors
-        // included). The overlay and the presentation keys the game keeps in step are left out.
+        // Missing traffic and recovery keys have promised defaults. Use the current defaults for other absent keys.
         LivingWorldSettings fresh = new();
+        fresh.worldTraffic = WorldTraffic.Busy;
+        fresh.landRecovers = true;
         // Fresh installs opt in. An older settings file with the switch omitted means off.
         if (settingsXml != null) fresh.frontierExpeditions = false;
         var skip = new HashSet<string> { nameof(LivingWorldSettings.showBorders), nameof(LivingWorldSettings.overlayModeRaw), nameof(LivingWorldSettings.overlayCommodity), nameof(LivingWorldSettings.historyTimeLapseRaw) };
@@ -388,9 +397,14 @@ internal static partial class UpgradeChecks
 
     internal static bool PityLaunched(int nearLaunches, int pityDelta, bool ever) => nearLaunches == 1 && pityDelta == 1 && ever;
 
+    private static readonly HashSet<int> travelled = new();
+
     private static void Hourly()
     {
         if (windowDone || leaderAtLoad.Count == 0) return;
+        foreach (WorldParty party in WorldParty.All)
+            if (partyAtLoad.TryGetValue(party.ID, out var old) && (party.Tile.tileId != old.tile || party.phase != old.phase))
+                travelled.Add(party.ID);
         if (Find.TickManager.TicksGame - startTick < DeathWindowDays * GenDate.TicksPerDay) return;
         windowDone = true;
         LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -414,8 +428,8 @@ internal static partial class UpgradeChecks
             if (p == null || p.Destroyed) ended++;
             else if (p.Tile.tileId != kv.Value.tile || p.phase != kv.Value.phase) moved++;
         }
-        bool travelling = partyAtLoad.Count > 0 && moved + ended > 0;
-        Case("parties-2d", travelling, $"of {partyAtLoad.Count} parties from the old save {moved} moved on, {ended} arrived or ended, {partyAtLoad.Count - moved - ended} still at their tile");
+        bool travelling = travelled.Count > 0;
+        Case("parties-2d", travelling, $"of {partyAtLoad.Count} parties from the old save {travelled.Count} seen moving, {moved} still away, {ended} ended, {partyAtLoad.Count - moved - ended} still at their tile");
     }
 
     private static void AfterReload()

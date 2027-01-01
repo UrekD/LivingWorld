@@ -482,8 +482,8 @@ namespace LivingWorld
                 if (band == null || band.Destination is not Settlement town || band.Faction == null) continue;
                 string strength = BandSize.Word(band.strength);
                 TaggedString desc = "LW_Siege_GizmoDesc".Translate(band.Faction.Name.Named("FACTION"), strength.Named("STRENGTH"), town.Label.Named("TOWN"), CampPlace(band).Named("PLACE"),
-                    StatePhrase(band, Find.TickManager.TicksGame).StripTags().Named("STATE"), DefenderName(town).Named("DEFENDER"), BandSize.Share(BrokenLine(band.strength), band.strength).Named("LINE"));
-                if (CreditUsedUp(band, town)) desc += "\n\n" + "LW_Siege_GizmoNoCredit".Translate(DefenderName(town).Named("DEFENDER"));
+                    StatePhrase(band, Find.TickManager.TicksGame).StripTags().Named("STATE"), BandSize.Share(BrokenLine(band.strength), band.strength).Named("LINE"));
+                if (Creditable(band, town)) desc += "\n\n" + (CreditUsedUp(band, town) ? "LW_Siege_GizmoNoCredit" : "LW_Siege_GizmoCredit").Translate(DefenderName(town).Named("DEFENDER"));
                 WorldParty b = band;
                 var cmd = new Command_Action
                 {
@@ -674,9 +674,7 @@ namespace LivingWorld
         {
             Faction attacker = band.Faction, defender = town?.Faction;
             string attackerName = attacker?.Name ?? "?", townLabel = town?.Label ?? "?";
-            bool creditable = town != null && defender != null && !defender.IsPlayer && !defender.HostileTo(Faction.OfPlayer) && attacker != null && attacker.HostileTo(Faction.OfPlayer)
-                && defender.loadID == band.siegeFactionId;
-            if (!creditable)
+            if (!Creditable(band, town))
             {
                 MessageLines.Send("LW_Siege_BrokenQuiet".Translate(attackerName, townLabel), town != null ? new LookTargets(town) : LookTargets.Invalid, MessageTypeDefOf.NeutralEvent);
                 return;
@@ -707,11 +705,18 @@ namespace LivingWorld
                     defender.Name.Named("DEFENDER")), LetterDefOf.PositiveEvent, new LookTargets(town), defender);
         }
 
-        /// <summary>No more thanks for breaking this camp: the faction has thanked the colony as often as the cap allows in this war.</summary>
+        /// <summary>The town's owner would thank the colony for breaking this camp: still the one besieged and no enemy of the colony, and the band is one.</summary>
+        private static bool Creditable(WorldParty band, Settlement town)
+        {
+            Faction attacker = band.Faction, defender = town?.Faction;
+            return defender != null && !defender.IsPlayer && !defender.HostileTo(Faction.OfPlayer) && attacker != null && attacker.HostileTo(Faction.OfPlayer)
+                && defender.loadID == band.siegeFactionId;
+        }
+
+        /// <summary>No more thanks for breaking a <see cref="Creditable"/> camp: the faction has thanked the colony as often as the cap allows in this war.</summary>
         private static bool CreditUsedUp(WorldParty band, Settlement town)
         {
             Faction attacker = band.Faction, defender = town.Faction;
-            if (attacker == null || defender == null || defender.IsPlayer || defender.HostileTo(Faction.OfPlayer) || !attacker.HostileTo(Faction.OfPlayer)) return false;
             LivingWorldComponent comp = LivingWorldComponent.Instance;
             SiegeCredit c = CreditFor(comp, attacker, defender, Diplomacy.ActiveWar(comp, attacker, defender), create: false);
             return c != null && c.count >= Tuning.T.siegeCreditsPerWar;

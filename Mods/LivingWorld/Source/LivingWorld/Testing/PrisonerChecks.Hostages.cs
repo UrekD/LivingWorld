@@ -9,7 +9,7 @@ using Verse.AI.Group;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>Hostages (specs/hostages.md): h1-h24 and h26-h28 last in the plan's setup, h25 across the halfway save; every case starts and ends
+    /// <summary>Hostages (specs/hostages.md): h1-h24 and h26-h33 last in the plan's setup, h25 across the halfway save; every case starts and ends
     /// with a clean fixture (faction F, two reachable towns, F hostile).</summary>
     public static partial class PrisonerChecks
     {
@@ -662,6 +662,8 @@ namespace LivingWorld.Testing
                 HCase(x, "h29", () => H29(x));
                 HCase(x, "h30", () => H30(x));
                 HCase(x, "h31", () => H31(x));
+                HCase(x, "h32", () => H32(x));
+                HCase(x, "h33", () => H33(x));
             }
             finally
             {
@@ -699,7 +701,7 @@ namespace LivingWorld.Testing
             HQueue().Remove(x.worldIncident);
             foreach (Pawn p in HHostilePawns(map).Where(p => !hostileBefore.Contains(p)))
                 problems.Add($"hostages: a case left {p.LabelShort} ({p.Faction?.Name}, {(p.IsPrisonerOfColony ? "prisoner" : "free")}, lord {p.GetLord()?.LordJob?.GetType().Name}) hostile on the map");
-            Log.Message($"{HT}cases={hCases}/31 (h25 counts after the reload)");
+            Log.Message($"{HT}cases={hCases}/33 (h25 counts after the reload)");
         }
 
         /// <summary>h1: classify (pure).</summary>
@@ -1244,7 +1246,8 @@ namespace LivingWorld.Testing
                     offer.RefreshWarning();
                     Matter matter = OpenMatters.Build(HNow).Single(m => m.kind == MatterKind.Hostage && m.sortId == w.pawn.thingIDNumber);
                     HExpect("h10", matter.urgent == expected && (matter.due != null) == expected
-                        && offer.Text.Resolve().Contains("may send a war band") == expected && offer.Choices.Count() == 4,
+                        && offer.Text.Resolve().Contains("plans to send a war band") == expected && offer.Choices.Count() == 4
+                        && !offer.Text.Resolve().Contains("any day") && matter.due?.Contains("any day") != true,
                         $"rescue warning or choices with danger {danger}, big threats {threats}");
                 }
             }
@@ -1309,6 +1312,7 @@ namespace LivingWorld.Testing
                 Prisoners.RecordOf(plain).lw_kind = HostageKind.None;
                 int silver = Demands.ColonySilver(x.map);
                 Prisoners.AcceptRansom(plain, 100, Prisoners.RecordOf(plain).capturedTick);
+                HomewardChecks.Abandon(plain); // the ransomed walk home is the homeward plan's; the fixture wants the world as it left it
                 int once = Demands.ColonySilver(x.map);
                 Prisoners.AcceptRansom(plain, 100, -1);
                 HExpect("h10", once == silver + 100 && Demands.ColonySilver(x.map) == once, $"silver {silver} -> {once} -> {Demands.ColonySilver(x.map)} for two acceptances of 100");
@@ -1326,6 +1330,7 @@ namespace LivingWorld.Testing
             try
             {
                 Prisoners.AcceptRansom(w3.pawn, 50, r3.capturedTick);
+                HomewardChecks.Abandon(w3.pawn);
             }
             finally
             {
@@ -1385,6 +1390,7 @@ namespace LivingWorld.Testing
                 accept();
                 HExpect("h29", Demands.ColonySilver(x.map) == silver + amount && x.fs.treasury == treasury - amount,
                     $"two clicks paid {Demands.ColonySilver(x.map) - silver} silver from a treasury {treasury} -> {x.fs.treasury}, expected {amount} once");
+                HomewardChecks.Walk(w.pawn); // they walk to the town that paid: its garrison grows when they arrive
                 HExpect("h29", !w.pawn.IsPrisonerOfColony && Prisoners.RecordOf(w.pawn) == null && Mathf.Abs(payer.garrison - garrison - 10f) < 0.01f,
                     $"the hostage did not go to {other.Label} (garrison {garrison} -> {payer.garrison})");
             }
@@ -1437,10 +1443,9 @@ namespace LivingWorld.Testing
             plain.ageTracker.AgeBiologicalTicks = 18L * GenDate.TicksPerYear;
             Prisoners.DailyCheck(x.comp);
             HExpect("h31", Prisoners.RecordOf(plain) is { offered: true }, "nobody asked for a raider of eighteen");
-            if (Prisoners.RecordOf(warlord) is not PrisonerRecord held) return;
-            held.lw_kind = HostageKind.Warlord;
-            Prisoners.DailyCheck(x.comp);
-            HExpect("h31", held.offered && held.lw_kind == HostageKind.Warlord, $"a hostage of an older save is no longer asked for (kind {held.lw_kind})");
+            HExpect("h31", Prisoners.RecordOf(warlord) is { lw_kind: HostageKind.None, offered: false },
+                "the minor disappeared or became a hostage while the other prisoner grew up");
+            // captives20 loads an actual underage Warlord record written by 0.20.
         }
 
         /// <summary>h30: the town that asked for a hostage of lower rank shuts its gates before the answer: the letter names the next open one, which pays and takes them in.
@@ -1508,9 +1513,11 @@ namespace LivingWorld.Testing
                 HExpect("h30", offer.Choices.Any(o => o.disabled && HText(o).StartsWith("LW_RansomAccept".Translate(offer.amount).Resolve())), "the ransom can be taken although nobody can pay it");
                 foreach (Settlement s in open) Sickness.Clear(s.GetComponent<CompSettlementLife>());
                 HExpect("h30", Text().StartsWith("A messenger from "), $"with the gates open again the letter names no town: {Text()}");
+                int favourite = HomewardChecks.CheckRecognition ? HomewardChecks.Favourite(w.pawn) : -1;
                 HExpect("h30", Prisoners.TryAcceptRansom(w.pawn, offer.amount, offer.captured) == OfferResult.Done && Demands.ColonySilver(x.map) == silver + offer.amount && x.fs.treasury == treasury - offer.amount,
                     $"paid {Demands.ColonySilver(x.map) - silver} silver, expected {offer.amount}");
-                HExpect("h30", TheyRememberCompat.ToldOf(w.pawn) == TheyRememberCompat.Active, $"They Remember is {(TheyRememberCompat.Active ? "" : "not ")}here, and the ransomed hostage is {(TheyRememberCompat.ToldOf(w.pawn) ? "" : "not ")}known to it");
+                if (HomewardChecks.CheckRecognition) HExpect("h30", TheyRememberCompat.ToldOf(w.pawn) && HomewardChecks.Recognised(w.pawn, favourite), "They Remember lost the favourite colonist");
+                HomewardChecks.Walk(w.pawn);
                 HExpect("h30", Mathf.Abs(next.GetComponent<CompSettlementLife>().garrison - garrison - 10f) < 0.01f && asked.GetComponent<CompSettlementLife>().garrison == before,
                     $"the hostage did not go to {next.Label}, or went to {asked.Label} behind shut gates");
             }
@@ -1543,12 +1550,21 @@ namespace LivingWorld.Testing
             if (g != null) other = HQueueRevenge(x, g, x.comp.StateFor(g).settlements[0].Settlement, -1, -1);
             float garrison = x.kl.garrison;
             int peaces = HChronicle(x.comp, "LW_HostagePeace"), captured = r.capturedTick;
+            int favourite = HomewardChecks.CheckRecognition ? HomewardChecks.Favourite(w.pawn) : -1;
+            w.pawn.health.RemoveAllHediffs();
             Hostages.AcceptPeace(w.pawn, captured);
+            HExpect("h11", w.pawn.Spawned && w.pawn.guest.Released && Homeward.TripOf(w.pawn) is { Leaving: true, reason: HomewardReason.Peace }
+                && x.kl.garrison == garrison, "the hostage did not start walking or the town counted them too soon");
+            int goodwill = x.f.GoodwillWith(Faction.OfPlayer);
+            HomewardChecks.Walk(w.pawn);
+            HExpect("h11", x.f.GoodwillWith(Faction.OfPlayer) == goodwill && x.kl.captiveNews == CaptiveNews.Released, "another goodwill reward or wrong news for peace");
             HExpect("h11", !x.f.HostileTo(Faction.OfPlayer), "the faction is still hostile");
             HExpect("h11", !w.pawn.Spawned && !w.pawn.IsPrisonerOfColony, "the hostage did not go home");
-            HExpect("h11", TheyRememberCompat.ToldOf(w.pawn) == TheyRememberCompat.Active, $"They Remember is {(TheyRememberCompat.Active ? "" : "not ")}here, and the hostage who went home by peace is {(TheyRememberCompat.ToldOf(w.pawn) ? "" : "not ")}known to it");
+            if (HomewardChecks.CheckRecognition) HExpect("h11", TheyRememberCompat.ToldOf(w.pawn) && HomewardChecks.Recognised(w.pawn, favourite), "They Remember lost the favourite colonist");
             HExpect("h11", Prisoners.RecordOf(w.pawn) == null, "the record is still there");
             HExpect("h11", HChronicle(x.comp, "LW_HostagePeace") == peaces + 1, "no chronicle line for the peace");
+            HExpect("h11", w.role == FigureRole.Warlord && Figures.HeldLine(w) == null && w.deeds.Any(id => x.comp.chronicle.Get(id)?.def.defName == "LW_HostagePeace"),
+                $"the warlord is a {w.role} after the peace, or the peace is not among their deeds");
             HExpect("h11", x.comp.revenge.All(e => e.factionId != x.f.loadID) && HQueuedRevenge(x.f) == 0, $"a vendetta of the faction survived ({x.comp.revenge.Count(e => e.factionId == x.f.loadID)} entries, {HQueuedRevenge(x.f)} queued)");
             if (other != null) HExpect("h11", x.comp.revenge.Contains(other) && HQueuedRevenge(g) == gQueued + 1, "another faction's vendetta was purged");
             HExpect("h11", Mathf.Abs(x.kl.garrison - garrison - 10f) < 0.01f, $"garrison {garrison} -> {x.kl.garrison}, expected +10");
@@ -1559,6 +1575,77 @@ namespace LivingWorld.Testing
             Revenge.CancelAllFor(x.comp, x.f);
             HExpect("h11", HQueuedRevenge(x.f) == 0, $"a queued raid with no entry survived peace ({HQueuedRevenge(x.f)})");
             if (g != null) HExpect("h11", HQueuedRevenge(g) == gOrphans, "another faction's queued raid was removed by peace");
+        }
+
+        /// <summary>h32: the home of a hostage fell, another town asks in its place: peace sends them to that town, as its offer said.</summary>
+        private static void H32(HX x)
+        {
+            if (PlayerDiplomacy.PeaceCapped(x.f)) throw new HSkip("peace is capped for this faction");
+            Faction third = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(y => y != x.f && !y.IsPlayer && !y.defeated && !y.Hidden && y.def.humanlikeFaction);
+            if (third == null) throw new HSkip("no third faction");
+            Figure w = HWarlord(x, x.k);
+            HStrip(w.pawn);
+            HCapture(x, w.pawn);
+            PrisonerRecord r = Prisoners.RecordOf(w.pawn);
+            x.k.SetFaction(third);
+            try
+            {
+                Settlement town = r == null ? null : Prisoners.RansomTown(r, x.f);
+                if (town == null || town == x.k) { problems.Add($"h32: no record ({r == null}) or no other town ({town?.Label})"); return; }
+                CompSettlementLife life = town.GetComponent<CompSettlementLife>();
+                float garrison = life.garrison;
+                string fallen = r.homeName;
+                w.pawn.health.RemoveAllHediffs();
+                Hostages.AcceptPeace(w.pawn, r.capturedTick);
+                HExpect("h32", Homeward.TripOf(w.pawn) is { reason: HomewardReason.Peace } trip && trip.townId == town.ID, $"the hostage does not set out for {town.Label}: town {Homeward.TripOf(w.pawn)?.townId}");
+                string told = "LW_HostagePeaceDone".Translate(x.f.NameColored.Named("FACTION"), w.pawn.Named("PAWN"), town.Label.Named("HOME")).Resolve().StripTags();
+                HExpect("h32", Find.Archive.ArchivablesListForReading.OfType<Message>().Any(m => m.text.StripTags() == told), $"no message that names {town.Label} (the fallen home is {fallen})");
+                HomewardChecks.Walk(w.pawn);
+                HExpect("h32", Mathf.Abs(life.garrison - garrison - 10f) < 0.01f, $"garrison of {town.Label} {garrison} -> {life.garrison}, expected +10");
+            }
+            finally
+            {
+                x.k.SetFaction(x.f);
+            }
+        }
+
+        /// <summary>h33: what visitors tell of their stay at home: a gift to another town of their faction is none of it, and nobody tells when nobody left.</summary>
+        private static void H33(HX x)
+        {
+            HStance(x.f, false);
+            float fame = x.kl.fame;
+            var visit = new IncidentContext { kind = ContextKind.Visit, factionId = x.f.loadID, originId = x.k.ID, originName = x.k.Label, goodwillAtStart = x.f.PlayerGoodwill };
+            x.comp.contexts.Add(visit);
+            try
+            {
+                int Gift(Settlement to)
+                {
+                    int was = x.f.PlayerGoodwill;
+                    var info = new ActiveTransporterInfo();
+                    Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
+                    silver.stackCount = 400;
+                    if (!info.innerContainer.TryAdd(silver)) throw new HSkip("the pod did not take the silver");
+                    FactionGiftUtility.GiveGift(new List<ActiveTransporterInfo> { info }, to);
+                    return x.f.PlayerGoodwill - was;
+                }
+                int far = Gift(x.l);
+                HExpect("h33", far >= 4, $"precondition: 400 silver to {x.l.Label} are worth {far} goodwill");
+                HExpect("h33", x.f.PlayerGoodwill - visit.goodwillAtStart == 0, $"a gift to {x.l.Label} counts for the visitors from {x.k.Label}: {x.f.PlayerGoodwill - visit.goodwillAtStart}");
+                int start = visit.goodwillAtStart, own = Gift(x.k);
+                HExpect("h33", own > 0 && visit.goodwillAtStart == start, $"a gift of {own} goodwill to their own town no longer counts");
+                int complaints = HChronicle(x.comp, "LW_GuestsComplained");
+                (x.kl.fame, visit.pawnsExited) = (0f, 0);
+                Fame.Notify_VisitEnded(visit, x.kl, -20);
+                HExpect("h33", x.kl.fame < 0f && HChronicle(x.comp, "LW_GuestsComplained") == complaints, $"nobody left the map: fame {x.kl.fame}, {HChronicle(x.comp, "LW_GuestsComplained") - complaints} complaint(s) told at home");
+                visit.pawnsExited = 1;
+                Fame.Notify_VisitEnded(visit, x.kl, -20);
+                HExpect("h33", HChronicle(x.comp, "LW_GuestsComplained") == complaints + 1, "one who came home did not complain");
+            }
+            finally
+            {
+                x.comp.contexts.Remove(visit);
+                x.kl.fame = fame;
+            }
         }
 
         /// <summary>h12 (guard): no peace offered at peace.</summary>
@@ -2193,6 +2280,7 @@ namespace LivingWorld.Testing
                 HExpect("h27", root != null && root.settlementId == x.l.ID, $"the recruit comes from {root?.settlementName ?? "nowhere"}, expected {x.l.Label} (the nearest is {near?.Label})");
                 PawnBanishUtility.Banish(w.pawn, giveThoughts: false);
                 w.pawn.ExitMap(allowedToJoinOrCreateCaravan: false, Rot4.North);
+                HomewardChecks.Walk(w.pawn); // the banished walk home: the town hears when they arrive
                 Prisoners.DailyCheck(x.comp);
                 HExpect("h27", w.pawn.Faction == x.f && HChronicle(x.comp, "LW_PrisonerReleased") == released
                     && x.l.GetComponent<CompSettlementLife>().captiveNews == CaptiveNews.CastOut, "banishment was credited as release");
@@ -2229,6 +2317,53 @@ namespace LivingWorld.Testing
         private static int hPawnId = -1, hRescuePawn = 4242, hLetterCaptured = 999;
         private static int hFactionId = -1, hHomeId = -1;
 
+        private static void CaptiveDeathBeforeSave(LivingWorldComponent comp)
+        {
+            Faction enemy = Find.FactionManager.AllFactionsListForReading.First(f => FactionState.IsSimulated(f)
+                && f.HostileTo(Faction.OfPlayer) && comp.StateFor(f)?.settlements.Count > 0);
+            Settlement town = comp.StateFor(enemy).settlements[0].Settlement;
+            Pawn dead = TestPeople.New(enemy.def.basicMemberKind ?? enemy.RandomPawnKind(), enemy);
+            Find.WorldPawns.PassToWorld(dead);
+            dead.Kill(null);
+            dead.Corpse?.Destroy();
+            comp.prisoners.Add(new PrisonerRecord
+            {
+                pawn = dead, diedCaptive = true, factionId = enemy.loadID, homeId = town.ID, homeName = town.Label,
+                name = "h21 awaiting the daily check", lw_kind = HostageKind.Warlord
+            });
+            HExpect("h21", Figures.ShouldKeep(dead), "no GC protection for a pending captive death");
+            Find.WorldPawns.gc.RunGC();
+            HExpect("h21", !dead.Discarded && Find.WorldPawns.Contains(dead), "the captive was discarded before saving");
+        }
+
+        private static void CaptiveDeathAfterReload(LivingWorldComponent comp)
+        {
+            var record = comp.prisoners.Find(r => r.name == "h21 awaiting the daily check");
+            HExpect("h21", record?.pawn is { Dead: true } && record.diedCaptive, "lost the death on reload");
+            if (record?.pawn == null) return;
+            Faction enemy = comp.FactionById(record.factionId);
+            FactionState state = comp.StateFor(enemy);
+            float grudge = Diplomacy.GrudgeAgainst(state, Faction.OfPlayer);
+            int deaths = HChronicle(comp, "LW_PrisonerDied");
+            // K1 has a separate death waiting for inspection and a vendetta in the same save.
+            comp.prisoners.Remove(record);
+            var saved = (comp.prisoners, comp.revenge);
+            try
+            {
+                comp.prisoners = new() { record };
+                comp.revenge = new();
+                Prisoners.DailyCheck(comp);
+                var entry = comp.chronicle.entries.LastOrDefault(e => e.defName == "LW_PrisonerDied");
+                HExpect("h21", !comp.prisoners.Contains(record) && !Figures.ShouldKeep(record.pawn)
+                    && HChronicle(comp, "LW_PrisonerDied") == deaths + 1
+                    && Mathf.Abs(Diplomacy.GrudgeAgainst(state, Faction.OfPlayer) - grudge - 25f) < 0.01f,
+                    "the pending death did not settle once");
+                HExpect("h21", entry != null && comp.revenge.Any(r => r.homeId == record.homeId && r.causeId == entry.id),
+                    "no revenge for the reloaded hostage");
+            }
+            finally { (comp.prisoners, comp.revenge) = saved; }
+        }
+
         private static void HostageBeforeSave()
         {
             LivingWorldComponent comp = LivingWorldComponent.Instance;
@@ -2238,6 +2373,7 @@ namespace LivingWorld.Testing
                 problems.Add("h25: no faction to save a record for");
                 return;
             }
+            CaptiveDeathBeforeSave(comp);
             Settlement home = comp.StateFor(f).settlements[0].Settlement;
             Pawn p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(f.RandomPawnKind(), f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, canGeneratePawnRelations: false));
             Find.WorldPawns.PassToWorld(p);
@@ -2295,9 +2431,10 @@ namespace LivingWorld.Testing
                 if (!p.Discarded) Find.WorldPawns.RemoveAndDiscardPawnViaGC(p);
             }
             hCases++;
+            CaptiveDeathAfterReload(comp);
             hPawnId = -1;
-            Log.Message($"{HT}cases={hCases}/31");
-            if (hRan && hCases != 31) problems.Add($"hostages cases={hCases}/31");
+            Log.Message($"{HT}cases={hCases}/33");
+            if (hRan && hCases != 33) problems.Add($"hostages cases={hCases}/33");
         }
     }
 }

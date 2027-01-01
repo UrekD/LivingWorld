@@ -21,7 +21,7 @@ namespace LivingWorld
             DrawRelationMarksButton(row);
             if (!WorldOverlay.ButtonVisible) return;
             LivingWorldSettings stored = LivingWorldMod.Stored; // not Settings: that may be the shared all-off set
-            WorldOverlayMode mode = stored.overlayMode;
+            WorldOverlayMode mode = WorldOverlay.AsShown(stored.overlayMode);
             Texture2D icon = WorldOverlay.GlyphFor(mode);
             string tip = WorldOverlay.ModeTooltip(mode, mode == WorldOverlayMode.Shortage ? WorldOverlay.ShortageCommodity : null);
             Color? on = mode != WorldOverlayMode.Off ? OnBackground : (Color?)null; // shows an overlay is on, not only the tooltip

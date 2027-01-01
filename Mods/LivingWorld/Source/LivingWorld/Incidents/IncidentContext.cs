@@ -26,6 +26,8 @@ namespace LivingWorld
         internal bool originUnlinked, raidShareAssigned;
         /// <summary>What the raid cost its town's garrison so far; a group that is settled while others of the raid still stand passes it on to one of them.</summary>
         internal float lw_raidLost;
+        /// <summary>What the world did to the raiders' resolve when they came (<see cref="RaidMorale"/>); 1 in an older save.</summary>
+        internal float lw_moraleFactor = 1f;
         [Unsaved] internal System.Collections.Generic.List<(IncidentContext context, Verse.AI.Group.Lord lord)> raidLords;
         [Unsaved] internal bool awaitingRaidShare, removedBeforeShare;
         /// <summary>The group's lord while the game keeps it in memory, for a group whose lord vanished without the RemoveLord hook reaching us.
@@ -35,9 +37,12 @@ namespace LivingWorld
         public int pawnsExited;
         public float exitedPower;
         public float exitedSilver;
+        /// <summary>Food sold to the group for its town, in units of the town's stock: it gets there when the group does.</summary>
+        internal float lw_food;
         public int createdTicks;
         /// <summary>The faith each of a peaceful group came with (<see cref="Faiths.KeyOf"/>), by pawn id; null for other groups and for those of an older save.</summary>
         internal Dictionary<int, string> lw_faiths;
+        internal bool drugPending;
         internal int greyDue = -1;
         internal int sickDue = -1; // 0 until the roster settles, then the next check
         internal int sickMap = -1, sickRemaining = -1; // a negative allowance means the first check is still due
@@ -107,8 +112,10 @@ namespace LivingWorld
             Scribe_Values.Look(ref pawnsExited, "pawnsExited");
             Scribe_Values.Look(ref exitedPower, "exitedPower");
             Scribe_Values.Look(ref exitedSilver, "exitedSilver");
+            Scribe_Values.Look(ref lw_food, "lw_food");
             Scribe_Values.Look(ref createdTicks, "created");
             if (Scribe.mode != LoadSaveMode.Saving || lw_faiths != null) Scribe_Collections.Look(ref lw_faiths, "lw_faiths", LookMode.Value, LookMode.Value);
+            Scribe_Values.Look(ref drugPending, "lw_drugPending");
             Scribe_Values.Look(ref greyDue, "lw_greyDue", -1);
             Scribe_Values.Look(ref sickDue, "lw_sickDue", -1);
             if (sickDue > 0)
@@ -136,6 +143,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref originUnlinked, "lw_originUnlinked", false);
             Scribe_Values.Look(ref raidShareAssigned, "raidShareAssigned", false);
             Scribe_Values.Look(ref lw_raidLost, "lw_raidLost");
+            Scribe_Values.Look(ref lw_moraleFactor, "lw_moraleFactor", 1f);
         }
     }
 }

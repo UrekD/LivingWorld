@@ -31,6 +31,8 @@ namespace LivingWorld
         internal int lw_ransomTown = -1;
         /// <summary>How they were let go, when They Remember told it (Compat/TheyRememberCompat.cs); else null.</summary>
         internal string lw_farewell;
+        /// <summary>The Chronicle's line of the day they left, for the known person they become (<see cref="Figures.RegisterOnceHeld"/>).</summary>
+        [Unsaved] internal ChronicleEntry leftEntry;
 
         public void ExposeData()
         {
@@ -141,7 +143,7 @@ namespace LivingWorld
         internal static void Notify_Captured(Pawn p, (Faction faction, int id, string label) origin)
         {
             Faction faction = origin.faction;
-            if (!Hostages.EntryAllowed || faction == null || p?.Faction != faction || RecordOf(p) != null) return;
+            if (!Hostages.EntryAllowed || faction == null || p?.Faction != faction || RecordOf(p) != null || Homeward.TripOf(p) is { Leaving: true }) return;
             var home = Commissions.IssuerTown(origin.id, faction);
             var r = new PrisonerRecord
             {
@@ -251,7 +253,7 @@ namespace LivingWorld
         }
 
         /// <summary>The town of the offer that lies open: the one its letter named while it could still ask, else <see cref="RansomTown"/>.</summary>
-        private static Settlement AskingTown(PrisonerRecord r, Faction f) =>
+        internal static Settlement AskingTown(PrisonerRecord r, Faction f) =>
             Commissions.IssuerTown(r.lw_ransomTown, f) is { } named && (named.ID == r.homeId || !Sickness.Shut(named.GetComponent<CompSettlementLife>())) ? named : RansomTown(r, f);
 
         /// <summary>The town the letter comes from; null: the asker fell or shut its gates and no other can pay in its place.</summary>
@@ -266,7 +268,7 @@ namespace LivingWorld
         public static int RansomFor(LivingWorldComponent comp, PrisonerRecord r, Faction f, float factor = 1f)
         {
             float worth = r.pawn.MarketValue * 0.6f;
-            if (Figures.Of(r.pawn) != null) worth *= 2.5f; // a known merchant or warlord
+            if (Figures.Of(r.pawn) is { OnceHeld: false }) worth *= 2.5f; // a known merchant or warlord
             if (f.leader == r.pawn) worth *= 5f;
             worth *= factor; // before the treasury's and the silver cap
             float treasury = comp.StateFor(f)?.treasury ?? 0f;
@@ -367,12 +369,12 @@ namespace LivingWorld
                 return OfferResult.Retry;
             }
             fs.treasury -= amount;
+            Drop(comp, r, f, HostageEnd.Ransomed); // close the offer before callbacks or a second click
             TheyRememberCompat.Known(prisoner);
-            ReturnHome(comp, r, f, town);
-            f?.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
-            SetNews(r, CaptiveNews.Ransomed);
-            Record(comp, LWChronicleDefOf.LW_PrisonerRansomed, r, f, amount);
-            Drop(comp, r, f, HostageEnd.Ransomed);
+            f.TryAffectGoodwillWith(Faction.OfPlayer, 5, canSendMessage: false);
+            ChronicleEntry paid = Record(comp, LWChronicleDefOf.LW_PrisonerRansomed, r, f, amount);
+            Homeward.Part("known person", () => Figures.RegisterOnceHeld(r, f, FigureRole.Ransomed, amount, paid, town)); // before they may be home at once
+            Homeward.SendOff(r, f, town, HomewardReason.Ransomed);
             return OfferResult.Done;
         }
 
@@ -383,19 +385,6 @@ namespace LivingWorld
                 : LivingWorldComponent.Instance.FactionById(r.factionId) is var f && AskingTown(r, f) == null ? (Commissions.IssuerTown(r.lw_ransomTown, f) == null ? "LW_Moot_Town" : "LW_Moot_Gates")
                 : "LW_Moot_Silver";
             return key.Translate().Resolve();
-        }
-
-        /// <summary>The prisoner goes home: out of the cells, into the world's hands; their town's garrison (if still
-        /// their faction's), or that of the town that paid for them, gains ten.</summary>
-        internal static void ReturnHome(LivingWorldComponent comp, PrisonerRecord r, Faction f, Settlement payer = null)
-        {
-            Pawn p = r.pawn;
-            p.guest.SetGuestStatus(null);
-            if (p.Spawned) p.DeSpawn();
-            Find.WorldPawns.PassToWorld(p);
-            if ((payer ?? Commissions.IssuerTown(r.homeId, f))?.GetComponent<CompSettlementLife>() is not CompSettlementLife home) return;
-            home.garrison += 10f;
-            FaithSpread.CameHome(p, home.Settlement, r.capturedTick, r.lw_faith);
         }
 
         /// <summary>The record is over (the prisoner died, left, was sold or went home): what hostages make of it, then removal.</summary>
@@ -431,7 +420,9 @@ namespace LivingWorld
             PrisonerRecord r = RecordOf(p);
             if (r == null) return;
             p.guest.SetGuestStatus(null);
-            Drop(comp, r, comp.FactionById(r.factionId), HostageEnd.Escaped);
+            Faction f = comp.FactionById(r.factionId);
+            Drop(comp, r, f, HostageEnd.Escaped);
+            Homeward.Part("known person", () => Figures.RegisterOnceHeld(r, f, FigureRole.Escaped, entry: r.leftEntry));
         }
 
         /// <summary>The colony sells the prisoner (before vanilla clears their guest status).</summary>
@@ -465,28 +456,45 @@ namespace LivingWorld
             return Record(comp, LWChronicleDefOf.LW_PrisonerDied, r, f, 0);
         }
 
-        /// <summary>A released prisoner has just left the map: the record ends now, against its own people, before the daily step could read a
-        /// changed faction as a loss.</summary>
-        internal static void ReleasedAtEdge(LivingWorldComponent comp, PrisonerRecord r, Faction f)
-        {
-            Released(comp, r, f);
-            Drop(comp, r, f, HostageEnd.Released);
-        }
-
+        /// <summary>Set free and home the same day: the town's part and the colony's.</summary>
         private static void Released(LivingWorldComponent comp, PrisonerRecord r, Faction f)
         {
-            // Whoever has changed sides on the way out does not come home.
-            if (r.pawn.Faction == f && Commissions.IssuerTown(r.homeId, f) is Settlement town)
+            WelcomedHome(r.pawn, Commissions.IssuerTown(r.homeId, f), f, r.capturedTick, r.lw_faith);
+            ReleasedByColony(comp, r, f);
+        }
+
+        /// <summary>The town's part of a release, the day the person is there: the faith they carry, their place among the town's people
+        /// (only while they are still of those people), fame and the news visitors retell.</summary>
+        internal static void WelcomedHome(Pawn p, Settlement town, Faction f, int capturedTick, string faith)
+        {
+            if (town != null)
             {
-                FaithSpread.CameHome(r.pawn, town, r.capturedTick, r.lw_faith);
-                // They may come back one day (Figures: a freed captive of their town).
-                Figures.RegisterFreed(r.pawn, town, r.pawn.MapHeld);
+                // Whoever has changed sides on the way out does not come home.
+                if (p.Faction == f)
+                {
+                    Homeward.Part("faith", () => FaithSpread.CameHome(p, town, capturedTick, faith));
+                    // They may come back one day (Figures: a freed captive of their town).
+                    Homeward.Part("known person", () => Figures.RegisterFreed(p, town, p.MapHeld));
+                }
+                if (town.GetComponent<CompSettlementLife>() is CompSettlementLife home) home.fame = Mathf.Clamp(home.fame + 0.2f, -1f, 1f);
             }
-            if (Commissions.IssuerTown(r.homeId, f)?.GetComponent<CompSettlementLife>() is CompSettlementLife home)
-                home.fame = Mathf.Clamp(home.fame + 0.2f, -1f, 1f);
+            Homeward.Part("news", () => SetNews(town?.ID ?? -1, f, CaptiveNews.Released));
+        }
+
+        /// <summary>The colony's part of a release, the day it lets them go: the grudge eased, the line in the Chronicle.</summary>
+        private static void ReleasedByColony(LivingWorldComponent comp, PrisonerRecord r, Faction f)
+        {
             Diplomacy.AddGrudge(comp.StateFor(f), Faction.OfPlayer, -10f, "LW_Grudge_PrisonerReleased".Translate(r.name).Resolve());
-            SetNews(r, CaptiveNews.Released);
             Record(comp, LWChronicleDefOf.LW_PrisonerReleased, r, f, 0, r.lw_farewell);
+        }
+
+        /// <summary>A released prisoner has just left the map (Story/Homeward.cs): the record ends now, against its own people, before the
+        /// daily step could read a changed faction as a loss. Walking: the town's part waits for the arrival.</summary>
+        internal static void ReleasedAtEdge(LivingWorldComponent comp, PrisonerRecord r, Faction f, bool walking)
+        {
+            if (walking) ReleasedByColony(comp, r, f);
+            else Released(comp, r, f);
+            Drop(comp, r, f, HostageEnd.Released);
         }
 
         internal static void SetNews(PrisonerRecord r, CaptiveNews news) => SetNews(r.homeId, LivingWorldComponent.Instance.FactionById(r.factionId), news);
@@ -631,24 +639,27 @@ namespace LivingWorld
     public static class Patch_GuestTracker_SetGuestStatus_Prisoners
     {
         public static void Prefix(Pawn_GuestTracker __instance, Faction newHost, GuestStatus guestStatus, Pawn ___pawn,
-            out (Pawn pawn, Pawn_GuestTracker tracker, Faction host, bool prisoner,
+            out (Pawn pawn, Pawn_GuestTracker tracker, bool alreadyPrisoner, bool released,
                 (Faction faction, int id, string label) origin) __state)
         {
             __state = default;
             if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || __instance == null || ___pawn?.guest != __instance || newHost == null || newHost != Faction.OfPlayerSilentFail
                 || guestStatus != GuestStatus.Prisoner || Current.ProgramState != ProgramState.Playing) return;
-            __state = (___pawn, __instance, __instance.HostFaction, __instance.IsPrisoner, Prisoners.CaptureOrigin(___pawn));
+            __state = (___pawn, __instance, __instance.HostFaction == newHost && __instance.IsPrisoner, __instance.Released, Prisoners.CaptureOrigin(___pawn));
         }
 
         public static void Postfix(Pawn_GuestTracker __instance, Faction newHost, GuestStatus guestStatus, Pawn ___pawn,
-            (Pawn pawn, Pawn_GuestTracker tracker, Faction host, bool prisoner,
+            (Pawn pawn, Pawn_GuestTracker tracker, bool alreadyPrisoner, bool released,
                 (Faction faction, int id, string label) origin) __state)
         {
             if (__instance == null || __instance != __state.tracker || ___pawn == null || ___pawn != __state.pawn
                 || ___pawn.guest != __instance || Current.ProgramState != ProgramState.Playing
                 || newHost == null || newHost != Faction.OfPlayerSilentFail || guestStatus != GuestStatus.Prisoner
-                || (__state.host == newHost && __state.prisoner) || __instance.HostFaction != newHost || !__instance.IsPrisoner) return;
-            Prisoners.Notify_Captured(___pawn, __state.origin);
+                || __instance.HostFaction != newHost || !__instance.IsPrisoner) return;
+            // Even a prisoner of the same host can be arrested again while walking out.
+            if (!__instance.Released && (!__state.alreadyPrisoner || __state.released))
+                Homeward.Notify_Interrupted(___pawn, fell: false);
+            if (!__state.alreadyPrisoner) Prisoners.Notify_Captured(___pawn, __state.origin);
         }
     }
 
@@ -680,42 +691,6 @@ namespace LivingWorld
             catch (System.Exception e)
             {
                 LWLog.Error("prisoner escape: " + e);
-            }
-        }
-    }
-
-    /// <summary>A released prisoner walks off the map: booked the moment they are gone, for another mod may give them a new people right there.</summary>
-    [HarmonyPatch(typeof(Pawn), nameof(Pawn.ExitMap))]
-    public static class Patch_Pawn_ExitMap_Released
-    {
-        public static void Prefix(Pawn __instance, out PrisonerRecord __state)
-        {
-            __state = null;
-            try
-            {
-                if (Hostages.EntryAllowed && __instance.IsPrisonerOfColony && __instance.guest?.Released == true) __state = Prisoners.RecordOf(__instance);
-            }
-            catch (System.Exception e)
-            {
-                LWLog.Error("prisoner release: " + e);
-            }
-        }
-
-        /// <summary>After every other mod's. Without their people, the daily step books them as lost, as before.</summary>
-        [HarmonyPriority(Priority.Last)]
-        public static void Postfix(Pawn __instance, PrisonerRecord __state)
-        {
-            if (__state == null) return;
-            try
-            {
-                LivingWorldComponent comp = LivingWorldComponent.Instance;
-                if (__instance.Dead || __instance.Discarded || __instance.Spawned || __instance.IsPrisonerOfColony || !comp.prisoners.Contains(__state)
-                    || comp.FactionById(__state.factionId) is not Faction f) return;
-                Prisoners.ReleasedAtEdge(comp, __state, f);
-            }
-            catch (System.Exception e)
-            {
-                LWLog.Error("prisoner released at the edge: " + e);
             }
         }
     }

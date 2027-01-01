@@ -78,6 +78,7 @@ namespace LivingWorld.Testing
             AutoTest.Checks.Add(VisitorListFollows);
             AutoTest.Checks.Add(LostLeaderCounts);
             AutoTest.Checks.Add(LostLeader);
+            AutoTest.Checks.Add(DeadRulersOath);
             RegisterCoherence();
         }
 
@@ -162,6 +163,8 @@ namespace LivingWorld.Testing
             Thing silver = ThingMaker.MakeThing(ThingDefOf.Silver);
             silver.stackCount = 3000;
             GenPlace.TryPlaceThing(silver, map.Center, map, ThingPlaceMode.Near);
+            RejectedPeace(comp, map, foe, false);
+            RejectedPeace(comp, map, weak, true);
             int had = Demands.ColonySilver(map), gift = PlayerDiplomacy.SuggestedGift();
             string cannot = PlayerDiplomacy.CannotSend(foe);
             int last = comp.StateFor(foe).lastPlayerEnvoyTick;
@@ -1470,7 +1473,7 @@ namespace LivingWorld.Testing
             Pawn fighter = Mercenaries.BestFighter(hMap);
             if (fighter == null)
             {
-                Log.Message("[LivingWorld:test] hire: no colonist can be spared for a mercenary contract (skipped)");
+                problems.Add("hire: need a spare fighter for the legacy contract");
                 return;
             }
             Faction employer = hHirers[0];
@@ -1482,6 +1485,7 @@ namespace LivingWorld.Testing
             HExpect(c, m != null && m.recordId == -1 && m.pay == 100 && m.mission == (byte)EnvoyMission.PlayerMercenary && m.Passengers.Contains(fighter), "the mercenary party was changed by the contract field");
             HExpect(c, PlayerDiplomacy.EnvoyTo(employer) == hireEnvoy, "a mercenary on contract is taken for the hire's envoy");
             if (m == null) return;
+            int balance = Demands.ColonySilver(hMap);
             Mercenaries.TestOutcome = 0;
             try
             {
@@ -1492,7 +1496,10 @@ namespace LivingWorld.Testing
                 Mercenaries.TestOutcome = -1;
             }
             HExpect(c, m.pay == 100 && k.phase == HirePhase.EnvoyOut && k.envoyId == hireEnvoy.ID, "the mercenary's answer changed its pay or the hire contract");
+            float total = m.silver;
+            HExpect(c, total >= 200 && total <= 500 && total % 10 == 0, $"100 plus plunder was {total}");
             PlayerDiplomacy.Notify_Home(m);
+            HExpect(c, m.silver == 0 && Demands.ColonySilver(hMap) == balance + total, $"missing pay or plunder of {total}");
             HExpect(c, fighter.Spawned && !fighter.Dead, "the mercenary did not walk back in");
             m.Disband();
             HExpect(c, k.phase == HirePhase.EnvoyOut, "a mercenary party coming home changed the hire contract");
@@ -2085,6 +2092,7 @@ namespace LivingWorld.Testing
                 ChronicleEntry e = sides[0];
                 War first = hComp.wars.FirstOrDefault(x => x.Active && x.Involves(aB.loadID) && hComp.FactionById(x.Other(aB.loadID)) is { } en && Diplomacy.Diplomatic(en) && aB.HostileTo(en));
                 AExpect(c, e.text.Contains(aN.Name) && e.text.Contains(hEnemy.Name), $"the entry does not name both enemies: {e.text}");
+                AExpect(c, !e.text.Contains("sold"), $"the entry calls it a sale, gifts count too: {e.text}");
                 AExpect(c, e.factionA == aB.loadID && e.involvesPlayer, "the entry is not about the buyer and the colony");
                 AExpect(c, e.causeId != -1 && first != null && e.causeId == first.chronicleId, $"the entry's cause is {e.causeId}, the first war's chronicle id is {first?.chronicleId}");
                 var candidates = Traverse.Create(hComp.chronicle).Field<List<int>>("followCandidates").Value;
@@ -2389,6 +2397,7 @@ namespace LivingWorld.Testing
                 string tip = TradeableOf(weapon).GetPriceTooltip(TradeAction.PlayerSells);
                 AExpect(c, tip.Contains(warLine) && tip.Contains(grudgeLine), $"the weapon's sell tooltip lacks the war or the grudge line:\n{tip}");
                 AExpect(c, tip.Contains(roomLine) && !tip.Contains(fullLine), $"the weapon's sell tooltip lacks the room line ({roomLine}):\n{tip}");
+                AExpect(c, tip.Contains($"A deal counts from {Mathf.CeilToInt(Tuning.T.armsMinValue)} silver"), $"the weapon's sell tooltip does not say from what a deal counts:\n{tip}");
                 AExpect(c, NoArmsText(TradeableOf(weapon), TradeAction.PlayerBuys), "the buy tooltip warns");
                 AExpect(c, NoArmsText(TradeableOf(ThingDefOf.Cloth), TradeAction.PlayerSells), "a textile's tooltip warns");
                 string med = TradeableOf(medicine).GetPriceTooltip(TradeAction.PlayerSells);
@@ -3574,7 +3583,13 @@ namespace LivingWorld.Testing
             // What the player reads.
             string inspect = b.GetInspectString();
             SExpect(c, inspect.Contains(TextPrefix("LW_Siege_Inspect", town.Label, "\u0001")) && !inspect.Contains(TextPrefix("LW_Party_ETA", "\u0001")), $"the band's inspect string '{inspect}' has no siege line, or still the ETA");
-            SExpect(c, Sieges.TownLine(sT) != null && sT.CompInspectStringExtra().Contains(Sieges.TownLine(sT)) && Sieges.TownLine(sT).Contains(hEnemy.Name), "the town's inspect string has no line naming its besieger");
+            // Two camps are two lines; the pane holds a few rows only, so a long name can leave the second camp to the settlement tab.
+            string[] camped = (Sieges.TownLine(sT) ?? "").Split('\n');
+            string pane = sT.CompInspectStringExtra();
+            List<string> rows = sT.InspectLines().Select(l => l.text).ToList();
+            SExpect(c, camped.Count(l => l.Contains(hEnemy.Name)) >= 2 && camped.All(rows.Contains) && pane.Split('\n').Contains(camped[0]),
+                $"the town's inspect string does not name its besieger: camps '{string.Join(" / ", camped)}', pane '{pane.Replace("\n", " / ")}'");
+            if (!pane.Contains(camped[^1])) Log.Message($"[LivingWorld:test] siege: s2 the second camp is left to the tab: pane '{pane.Replace("\n", " / ")}', camps '{string.Join(" / ", camped)}'");
             // Only Step ends a siege.
             (int until, int fac, int drain, int eng) = (b.siegeUntilTick, b.siegeFactionId, b.siegeDrainTick, b.siegeEngagedTick);
             battles = Battles();
@@ -4199,6 +4214,22 @@ namespace LivingWorld.Testing
             hComp.siegeCredits.Clear();
             gizmos = Reliefs(atCamp);
             SExpect(c, gizmos.Count >= 1 && gizmos.All(g => !((Command)g).defaultDesc.Contains(noCredit)), "the description says the credit is used up when it is not");
+            // The thanks are promised only where they are given.
+            string thanks = "LW_Siege_GizmoCredit".Translate(sB.Name.Named("DEFENDER")).Resolve();
+            bool Promised() => Reliefs(atCamp).Any(g => ((Command)g).defaultDesc.Contains("will thank the colony"));
+            SExpect(c, gizmos.All(g => ((Command)g).defaultDesc.Contains(thanks)), "the description does not promise the thanks");
+            SExpect(c, gizmos.All(g => ((Command)g).defaultDesc.Contains("Cut their fighting strength below")), "the description counts heads where the strength decides");
+            hComp.siegeCredits.Add(new SiegeCredit { warId = sWar.id, attackerId = hEnemy.loadID, defenderId = sB.loadID, count = Tuning.T.siegeCreditsPerWar, lastTick = Find.TickManager.TicksGame });
+            SExpect(c, !Promised(), "thanks are promised with the credit used up");
+            hComp.siegeCredits.Clear();
+            FactionRelation relation = sB.RelationWith(Faction.OfPlayer);
+            FactionRelationKind stood = relation.kind;
+            try
+            {
+                relation.kind = FactionRelationKind.Hostile;
+                SExpect(c, Reliefs(atCamp).Count >= 1 && !Promised(), "thanks are promised for the town of an enemy");
+            }
+            finally { relation.kind = stood; }
         }
 
         private static void SiegePrune()

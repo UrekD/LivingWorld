@@ -8,7 +8,8 @@ using Verse;
 
 namespace LivingWorld.Testing
 {
-    /// <summary>Plan "leavers": a colonist with a home town who is banished, gives up or is left behind goes home; anyone else gets the game's random people.</summary>
+    /// <summary>Plan "leavers": a colonist with a home town who is banished, gives up or is left behind goes home; anyone else gets the game's random people.
+    /// Whoever leaves over the map's edge walks there (Story/Homeward.cs, plan homeward): these cases play the walk to its end and look at the home.</summary>
     internal static class LeaverChecks
     {
         private static readonly List<string> problems = new();
@@ -17,6 +18,7 @@ namespace LivingWorld.Testing
         /// <summary>The people of the case under way; the next case takes them out of the game.</summary>
         private static readonly List<Pawn> mine = new();
         private static int banishedId = -1, homeId = -1, offeredId = -1, parentId = -1;
+        private static int relativeId = -1, childId = -1;
         private static bool reloaded;
 
         private static LivingWorldComponent Comp => LivingWorldComponent.Instance;
@@ -30,12 +32,14 @@ namespace LivingWorld.Testing
             {
                 Case("before the save", Stage, clear: false);
                 Case("offered as a slave", Offered, clear: false);
+                Case("unused relative", UnusedRelative, clear: false);
             });
             AutoTest.AfterReload.Add(() =>
             {
                 mine.Clear(); // these are people of the game that was left
                 Case("reload", Reloaded);
                 Case("offered as a slave, reload", OfferedReloaded);
+                Case("unused relative, reload", UnusedRelativeReloaded);
             });
             AutoTest.Checks.Add(Finish);
         }
@@ -118,18 +122,25 @@ namespace LivingWorld.Testing
             return Find.Archive.ArchivablesListForReading.Where(a => !before.Contains(a)).OfType<Message>().Select(m => m.text).ToList();
         }
 
-        private static string Text(string key, Pawn p, Settlement town) => key.Translate(p.Named("PAWN"), town.Label.Named("TOWN")).Resolve();
+        private static string Text(string key, Pawn p, Settlement town) => key.Translate(p.Named("PAWN"), town.Label.Named("TOWN")).Resolve().CapitalizeFirst();
 
         private static int Entries(Figure f) => Comp.chronicle.entries.Count(e => e.def == LWChronicleDefOf.LW_ColonistWentHome && f != null && e.figures?.Contains(f.id) == true);
 
-        /// <summary>What must hold of whoever went home, and that it was said once in the right words. Runs <paramref name="leave"/>.</summary>
+        /// <summary>What must hold of whoever went home, and that it was said once in the right words. Runs <paramref name="leave"/>, and the walk
+        /// home when one set out (its words are the arrival's then).</summary>
         private static void GoesHome(Pawn p, Settlement town, bool banished, Action leave)
         {
             CompSettlementLife life = Life(town);
             (life.captiveNews, life.captiveNewsTick) = (CaptiveNews.None, FactionState.Never);
             int renown = Legends.Renown(Comp);
-            List<string> told = Messages(leave);
-            string home = Text("LW_Left_Home", p, town), cast = Text("LW_Left_Banished", p, town);
+            bool walked = false;
+            List<string> told = Messages(() =>
+            {
+                leave();
+                walked = HomewardChecks.Walk(p);
+            });
+            string home = Text(walked ? "LW_Homeward_Arrived" : "LW_Left_Home", p, town), cast = Text(walked ? "LW_Homeward_ArrivedBanished" : "LW_Left_Banished", p, town);
+            Expect(Homeward.TripOf(p) == null, "a trip home remains");
             Expect(p.Faction == town.Faction, $"of {p.Faction?.Name ?? "nobody"}, not of {town.Faction.Name}");
             Expect(Find.WorldPawns.Contains(p) && !p.Spawned && !p.Dead, "not among the world's people");
             Expect(told.Count(t => t == home) == (banished ? 0 : 1) && told.Count(t => t == cast) == (banished ? 1 : 0), "not told once in the right words: " + string.Join(" | ", told));
@@ -166,17 +177,22 @@ namespace LivingWorld.Testing
         {
             Settlement town = Town();
             Pawn p = Colonist(town);
+            p.Name = new NameTriple("Felix", "von Schild", "von Schild"); // the game's messages begin with a capital all the same
             List<string> told = Messages(() => PawnBanishUtility.Banish(p, giveThoughts: false));
             Expect(p.Spawned && p.Faction == null && Figures.Of(p) == null && !told.Contains(Text("LW_Left_Banished", p, town)), "gone home while they still stand on the map");
             var life = Life(town);
             (life.sickKind, life.sickSince) = (SickKind.Plague, SimClock.Now - 3 * GenDate.TicksPerDay);
+            bool walking = false;
             try
             {
                 WalkOff(p);
-                Expect(Figures.Of(p) == null && Roots.Of(p).waiting, "reported home behind shut gates");
+                // On the road the shut town is still the destination: they wait before its gates, in the party's stock.
+                walking = HomewardChecks.Walk(p, toGate: true);
+                if (walking) Expect(Figures.Of(p) == null && !Find.WorldPawns.Contains(p) && Roots.Of(p) is { waiting: false }, "reported home behind shut gates, or left the party");
+                else Expect(Figures.Of(p) == null && Roots.Of(p).waiting, "reported home behind shut gates");
             }
             finally { Sickness.Clear(life); }
-            GoesHome(p, town, true, () => Leavers.RetryHomes(Comp));
+            GoesHome(p, town, true, () => { if (!walking) Leavers.RetryHomes(Comp); });
         }
 
         private static void BanishedFromCaravan()
@@ -257,8 +273,13 @@ namespace LivingWorld.Testing
             LivingWorldMod.Settings.figures = false;
             try
             {
-                List<string> told = Messages(() => WalkOff(p));
-                Expect(p.Faction == town.Faction && told.Count(t => t == Text("LW_Left_Home", p, town)) == 1, "without known people nobody goes home: " + string.Join(" | ", told));
+                bool walked = false;
+                List<string> told = Messages(() =>
+                {
+                    WalkOff(p);
+                    walked = HomewardChecks.Walk(p);
+                });
+                Expect(p.Faction == town.Faction && told.Count(t => t == Text(walked ? "LW_Homeward_Arrived" : "LW_Left_Home", p, town)) == 1, "without known people nobody goes home: " + string.Join(" | ", told));
                 Expect(Figures.Of(p) == null, "a known person although the setting is off");
             }
             finally { LivingWorldMod.Settings.figures = on; }
@@ -336,6 +357,7 @@ namespace LivingWorld.Testing
             Settlement town = Town();
             Pawn home = Colonist(town), banished = Colonist(town);
             WalkOff(home);
+            HomewardChecks.Walk(home); // home before the save: the walk itself across a save is the homeward plan's case
             PawnBanishUtility.Banish(banished, giveThoughts: false);
             (homeId, banishedId) = (home.thingIDNumber, banished.thingIDNumber);
         }
@@ -383,6 +405,46 @@ namespace LivingWorld.Testing
             }
             Expect(!p.Discarded && !p.Destroyed && Find.WorldPawns.Contains(p), "a former colonist whom nobody bought is gone for good");
             Expect(p.relations.DirectRelationExists(PawnRelationDefOf.Parent, parent), "a former colonist whom nobody bought has lost their family");
+        }
+
+        private static void UnusedRelative()
+        {
+            Pawn child = Colonist(null);
+            Faction faction = Town().Faction;
+            Pawn parent = TestPeople.New(PawnKindDefOf.Colonist, faction);
+            Pawn stranger = TestPeople.New(PawnKindDefOf.Colonist, faction);
+            child.relations.AddDirectRelation(PawnRelationDefOf.Parent, parent);
+            (relativeId, childId) = (parent.thingIDNumber, child.thingIDNumber);
+            Expect(!PawnUtility.EverBeenColonistOrTameAnimal(parent) && !Figures.ShouldKeep(parent), "the parent already has protection");
+            WorldPawns world = Find.WorldPawns;
+            int before = world.ForcefullyKeptPawns.Count;
+            foreach (Pawn p in new[] { parent, stranger }) world.PassToWorld(p, Interception.Unused(p));
+            Expect(world.Contains(parent) && child.relations.DirectRelationExists(PawnRelationDefOf.Parent, parent),
+                "the parent did not return to the world with their family tie");
+            Expect(stranger.Discarded && !world.Contains(stranger), "the unrelated stranger stayed too");
+            // A colonist on the map need not be among the world pawns whose relatives the game protects.
+            string Reason() => world.gc.AccumulatePawnGCDataImmediate().TryGetValue(parent, out string why) ? why : "discard";
+            string kept = Reason();
+            Expect(kept != "discard" && kept != "RandomlyKept", $"the next world pawn cleanup can lose the parent ({kept})");
+            bool pinned = world.ForcefullyKeptPawns.Remove(parent);
+            string ordinary;
+            try { ordinary = Reason(); }
+            finally { if (pinned) world.ForcefullyKeptPawns.Add(parent); }
+            Log.Message($"[LivingWorld:test] unused parent and stranger: {world.ForcefullyKeptPawns.Count - before} extra kept, parent {kept}, without protection {ordinary}");
+        }
+
+        private static void UnusedRelativeReloaded()
+        {
+            Pawn parent = Find.WorldPawns.AllPawnsAlive.FirstOrDefault(x => x.thingIDNumber == relativeId);
+            Pawn child = Home.mapPawns.AllPawnsSpawned.FirstOrDefault(x => x.thingIDNumber == childId);
+            if (parent != null)
+            {
+                Find.WorldPawns.RemovePawn(parent);
+                mine.Add(parent);
+            }
+            if (child != null) mine.Add(child);
+            Expect(parent != null && child != null && child.relations.DirectRelationExists(PawnRelationDefOf.Parent, parent),
+                "the colonist lost their parent over a load");
         }
 
         private static void OfferedReloaded()

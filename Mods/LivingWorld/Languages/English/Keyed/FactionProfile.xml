@@ -48,6 +48,9 @@
   <LW_Profile_War_Joined>joined as an ally in a war begun by others</LW_Profile_War_Joined>
   <LW_Profile_War_JoinedAgainst>an ally joined the war against it</LW_Profile_War_JoinedAgainst>
   <LW_WarCause_GrudgeBecause>an old grudge against {0} (most recently, they {1})</LW_WarCause_GrudgeBecause>
+  <!-- The same two causes in a sentence that names the enemy already ("A declared war on B (...)."). Old saves keep the form above: do not change it. -->
+  <LW_WarCause_GrudgeTold>an old grudge</LW_WarCause_GrudgeTold>
+  <LW_WarCause_GrudgeBecauseTold>an old grudge; most recently, they {0}</LW_WarCause_GrudgeBecauseTold>
   <LW_WarTip_Pair>{0} against {1}</LW_WarTip_Pair>
   <LW_WarTip_Cause>Cause: {0}</LW_WarTip_Cause>
   <LW_WarTip_Declared>Declared: {0}</LW_WarTip_Declared>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using RimWorld;
 using RimWorld.Planet;
@@ -52,6 +53,7 @@ namespace LivingWorld
             if (comp?.CanAllocate != true) return null;
             ChronicleEventDef def = LWChronicleDefOf.LW_PlayerTookTown;
             string text = resubmit ? "LW_PlayerTookTownAgain".Translate(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT")).Resolve()
+                : old?.defeated == true ? "LW_PlayerTookLastTown".Translate(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT"), old.Name.Named("FACTION")).Resolve()
                 : def.text.Formatted(Faction.OfPlayer.Name.Named("COLONY"), name.Named("SETTLEMENT"), (old?.Name ?? "?").Named("FACTION")).Resolve();
             ChronicleEntry e = comp.chronicle.Record(def, text, Faction.OfPlayer, old, wo: s, tile: tile, involvesPlayer: true, silent: true);
             Roots.Notify(s, HomeNews.Conquered);
@@ -119,6 +121,26 @@ namespace LivingWorld
                 LWLog.ErrorOnce("hold offer: " + e, 0x4c570a31);
                 return true;
             }
+        }
+
+        // Captives freed by the prefix stand on the map as free colonists: the game would count them among the raiders and could tell
+        // the assault as theirs.
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var colonists = new[] { AccessTools.PropertyGetter(typeof(MapPawns), nameof(MapPawns.FreeColonistsSpawned)), AccessTools.PropertyGetter(typeof(MapPawns), nameof(MapPawns.FreeColonists)) };
+            foreach (CodeInstruction i in instructions)
+            {
+                yield return i;
+                if (colonists.Any(i.Calls)) yield return CodeInstruction.Call(typeof(Patch_SettlementDefeatUtility_CheckDefeated), nameof(Attackers));
+            }
+        }
+
+        /// <summary>Without whom they freed there; the game's own list when that leaves nobody.</summary>
+        private static List<Pawn> Attackers(List<Pawn> colonists)
+        {
+            if (!colonists.Any(p => Taken.Of(p) is { found: true })) return colonists;
+            List<Pawn> attackers = colonists.FindAll(p => Taken.Of(p) is not { found: true });
+            return attackers.Count > 0 ? attackers : colonists;
         }
 
         public static void Postfix(Settlement factionBase, DefeatState __state, bool __runOriginal)

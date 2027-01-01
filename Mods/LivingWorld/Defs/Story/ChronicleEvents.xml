@@ -23,7 +23,7 @@
     <category>Disaster</category>
     <importance>Notable</importance>
     <letterDef>NegativeEvent</letterDef>
-    <text>Famine grips {SETTLEMENT} of {FACTION}. Its people go hungry, and food fetches high prices there.</text>
+    <text>Famine grips {SETTLEMENT} of {FACTION}. Its people go hungry.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_LeaderChanged</defName>
@@ -104,6 +104,14 @@
     <text>{FACTION} is no more: its last settlement fell to {BY}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
+    <defName>LW_ColonyFell</defName>
+    <label>colony fell</label>
+    <category>War</category>
+    <importance>Major</importance>
+    <renown>false</renown>
+    <text>{COLONY} fell to {BY}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
     <defName>LW_SettlementRazed</defName>
     <label>settlement razed</label>
     <category>War</category>
@@ -164,7 +172,7 @@
     <label>your story begins</label>
     <category>Player</category>
     <importance>Major</importance>
-    <text>After {YEARS} years of history, your story begins.</text>
+    <text>After {YEARS} of history, your story begins.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_WarlordFell</defName>
@@ -261,14 +269,14 @@
     <label>guests praise you</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>Travellers back home in {ORIGIN} speak warmly of their stay at {COLONY}. Your name is good among {FACTION}.</text>
+    <text>Travellers from {ORIGIN} speak warmly of their stay at {COLONY}. Your name is good among {FACTION}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_GuestsComplained</defName>
     <label>guests complain</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>Travellers back home in {ORIGIN} complain about how they were treated at {COLONY}.</text>
+    <text>Travellers from {ORIGIN} complain about how they were treated at {COLONY}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_WarBandIntercepted</defName>
@@ -386,14 +394,14 @@
     <label>plague</label>
     <category>Disaster</category>
     <importance>Notable</importance>
-    <text>Plague sweeps through {SETTLEMENT} of {FACTION}; {COUNT} people die.</text>
+    <text>Plague sweeps through {SETTLEMENT} of {FACTION}. Death toll: {COUNT}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_Blight</defName>
     <label>blight</label>
     <category>Disaster</category>
     <importance>Minor</importance>
-    <text>Blight ruins the harvest of {SETTLEMENT} ({FACTION}). Food will be dear there.</text>
+    <text>Blight ruins the harvest of {SETTLEMENT} ({FACTION}).</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_GreatFair</defName>
@@ -558,7 +566,7 @@
     <category>Player</category>
     <importance>Notable</importance>
     <letterDef>PositiveEvent</letterDef>
-    <text>Your colony destroyed {TARGET} as {ASKER} asked. They sent {REWARD} silver and their thanks.</text>
+    <text>Your colony defeated {TARGET} as {ASKER} asked. {ASKER} sent {REWARD} silver and its thanks.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -598,7 +606,7 @@
     <label>a new people arrives</label>
     <category>Settlement</category>
     <importance>Major</importance>
-    <text>{FACTION}, a people of the {TECH} age from beyond the known lands, have settled at {SETTLEMENT}.</text>
+    <text>{FACTION}, a people of the {TECH} age from beyond the known lands, has settled at {SETTLEMENT}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -606,7 +614,7 @@
     <label>a faction learns</label>
     <category>Economy</category>
     <importance>Major</importance>
-    <text>{FACTION}, once a people of the {OLD} age, have learned the ways of the {TECH} age.</text>
+    <text>{FACTION}, once a people of the {OLD} age, has learned the ways of the {TECH} age.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -614,7 +622,7 @@
     <label>prisoner ransomed</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>{FACTION} paid {SILVER} silver to {COLONY} for {NAME} of {HOME}, who went home.</text>
+    <text>{FACTION} paid {SILVER} silver to {COLONY} for the release of {NAME} of {HOME}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -743,7 +751,7 @@
     <label>call to arms answered</label>
     <category>Player</category>
     <importance>Major</importance>
-    <text>{FACTION} answered the call of {COLONY} and marched against {ENEMY}.</text>
+    <text>{FACTION} answered the call of {COLONY} against {ENEMY}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -775,7 +783,7 @@
     <label>colony armed a side</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>{COLONY} has sold at least {VALUE} silver worth of arms to {BUYER} in its war against {ENEMIES}, the latest of them at {SETTLEMENT}.</text>
+    <text>{COLONY} has supplied {BUYER} with at least {VALUE} silver worth of arms in its war against {ENEMIES}, the latest of them at {SETTLEMENT}.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -783,7 +791,7 @@
     <label>colony armed both sides</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>{COLONY} has sold arms to both {A} and {B} in their war. On both sides they call it a war profiteer.</text>
+    <text>{COLONY} has supplied arms to both {A} and {B} in their war. On both sides they call it a war profiteer.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -807,7 +815,7 @@
     <label>colony broke a siege</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>{COLONY} broke the siege of {SETTLEMENT}: the war band of {ATTACKER} was scattered before its walls, and {DEFENDER} remember who came.</text>
+    <text>{COLONY} broke the siege of {SETTLEMENT}: the war band of {ATTACKER} was scattered before its walls, and {DEFENDER} will remember who came.</text>
   </LivingWorld.ChronicleEventDef>
 
   <LivingWorld.ChronicleEventDef>
@@ -860,14 +868,14 @@
     <label>blood price paid</label>
     <category>People</category>
     <importance>Notable</importance>
-    <text>{COLONY} paid {SILVER} silver in blood price for {FALLEN}. {NAME} of {HOME} has renounced the oath to kill {SLAYER}.</text>
+    <text>{NAME} of {HOME} renounced the oath to kill {SLAYER} over {FALLEN} when {COLONY} paid a blood price.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_NewHouse</defName>
     <label>new ruling house</label>
     <category>People</category>
     <importance>Notable</importance>
-    <text>House {HOUSE} seizes the rule of {FACTION}: {NAME} ends the line of House {OLD} after {GENERATIONS} rulers.</text>
+    <text>House {HOUSE} seizes the rule of {FACTION}: {NAME} ends the line of House {OLD} after {GENERATIONS}.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_FigureRenowned</defName>
@@ -1130,7 +1138,7 @@
     <label>colony helped to defend a town</label>
     <category>Player</category>
     <importance>Notable</importance>
-    <text>{COLONY} fought beside {SETTLEMENT} against {ATTACKERS}, and the town held. {DEFENDER} remember who came.</text>
+    <text>{COLONY} fought beside {SETTLEMENT} against {ATTACKERS}, and the town held. {DEFENDER} will remember who came.</text>
   </LivingWorld.ChronicleEventDef>
   <LivingWorld.ChronicleEventDef>
     <defName>LW_ThreatHeld</defName>
@@ -1146,4 +1154,33 @@
     <importance>Minor</importance>
     <text>{SETTLEMENT} of {DEFENDER} lost the fight against {ATTACKERS}.</text>
   </LivingWorld.ChronicleEventDef>
+  <!-- Choose a side in a war (specs/v22.md C1, Story/Sides.cs). -->
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PlayerTookSide</defName>
+    <label>took a side</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>The colony took the side of {SIDE} against {ENEMY}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <LivingWorld.ChronicleEventDef>
+    <defName>LW_PlayerSteppedBack</defName>
+    <label>stepped back</label>
+    <category>Player</category>
+    <importance>Notable</importance>
+    <renown>false</renown>
+    <text>The colony stepped back from the side of {SIDE} in its war against {ENEMY}.</text>
+  </LivingWorld.ChronicleEventDef>
+  <HistoryEventDef>
+    <defName>LW_TookOurSide</defName>
+    <label>took our side in a war</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_TookEnemySide</defName>
+    <label>took our enemy's side in a war</label>
+  </HistoryEventDef>
+  <HistoryEventDef>
+    <defName>LW_LeftOurSide</defName>
+    <label>left our side in a war</label>
+  </HistoryEventDef>
 </Defs>

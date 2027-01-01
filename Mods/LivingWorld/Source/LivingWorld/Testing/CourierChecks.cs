@@ -1290,8 +1290,12 @@ namespace LivingWorld.Testing
                 body.SetForbidden(true,false);
                 Require(Quote(traderId,out _) == null, "forbidden accepted");
                 body.SetForbidden(false,false);
+                LivingWorldMod.Stored.maxParties = Math.Max(1, count);
+                // With the tick's path searches spent (c03) the offer waits for the next tick: that is no refusal.
+                Require(Quote(traderId,out string full) != null || full == Couriers.Text("Retry"), "a full map refused a courier: " + full);
+                Couriers.Decline();
                 LivingWorldMod.Stored.maxParties = 0;
-                Require(Quote(traderId,out _) == null, "cap bypass");
+                Require(Quote(traderId,out full) == null && full == Couriers.Text("Cap"), "hard stop bypass: " + full);
                 LivingWorldMod.Stored.maxParties = cap;
                 Require(Quote(int.MaxValue,out _) == null, "nontrader accepted");
                 foreach (string key in new[] { "worldParties", "figures", "warDead" })
@@ -1508,6 +1512,25 @@ namespace LivingWorld.Testing
             finally { c.massKg = kg; }
         }
 
+        private static bool approachWeighed;
+
+        // A kin party checks its terms at every step of its way here. The body's mass is no part of that: the local check
+        // weighs it every 250 ticks and the arrival once more.
+        private static void CheckApproach()
+        {
+            approachWeighed = true;
+            WorldParty p = Party;
+            const int steps = 50;
+            int weighed = Couriers.StatWeighed, allowed = 0;
+            for (int i = 0; i < steps; i++)
+                if (Couriers.BeforeMove(p)) allowed++;
+            weighed = Couriers.StatWeighed - weighed;
+            Trace($"approach: {steps} steps, {allowed} allowed, the body weighed {weighed} times");
+            Require(allowed == steps, "an approach in order was stopped");
+            CheckWeight();
+            Require(weighed == 0, $"the body was weighed {weighed} times in {steps} steps of the approach");
+        }
+
         // The gathering switch must not end any job (the collector is already off the map); the
         // walk and carry switches must end the booked job, the way a trapped group's switch does.
         private static void StageExitToil(string moment)
@@ -1604,6 +1627,7 @@ namespace LivingWorld.Testing
         private static void Advance()
         {
             if (selector == "c11" && !timed) { Benchmark(); return; }
+            if (!approachWeighed && IsKin && Party?.courier?.stage == TripStage.Approaching) CheckApproach();
             if (upsetMoment != null && booked && Party != null) StageUpset();
             if (toilStaged && selector == "long" && booked && !stagedToil)
             {

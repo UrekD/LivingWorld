@@ -25,7 +25,7 @@ internal static class AuditHChecks
         switch (AutoTest.Plan)
         {
             case "ages": expected = 2; break;
-            case "demands": expected = 5; break;
+            case "demands": expected = 6; break;
             case "stress": expected = 4; break;
             default: return;
         }
@@ -479,6 +479,9 @@ internal static class AuditHChecks
 
             Lapsed(comp, map, fs);
             count++;
+
+            SecondHost(comp, map, fs);
+            count++;
         }
         finally
         {
@@ -597,7 +600,7 @@ internal static class AuditHChecks
             if (comp.warRequests.Count == 0) { Check(false, "war request: no enemy town in range"); return; }
             var request = comp.warRequests.Single();
             string call = letters.OfType<ChoiceLetter>().Single().Text.Resolve().StripTags();
-            Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"destroy {asked.Label} within 30 days")
+            Check(LivingWorldComponent.WorldObjectById(request.targetId) is Settlement asked && call.Contains($"defeat {asked.Label} within 30 days")
                 && call.Contains($"{request.reward} silver") && request.deadlineTicks == now + 30 * GenDate.TicksPerDay, $"H6 war request differs from its text: {call}");
             int left = f.PlayerGoodwill;
             comp.lastWarRequestTick = comp.lastTributeTick = now;
@@ -615,6 +618,53 @@ internal static class AuditHChecks
             comp.wars = oldWars;
             Demands.TestRange = oldRange;
         }
+    }
+
+    // A ruler received at the second home and gone again: that home gets the gift, and its people remember the answer.
+    private static void SecondHost(LivingWorldComponent comp, Map first, FactionState fs)
+    {
+        var letters = Find.LetterStack.LettersListForReading;
+        var (goal, treasury, deeds) = (fs.goal, fs.treasury, comp.deeds.ToList());
+        bool ran = false;
+        try
+        {
+            ran = CommissionChecks.WithSecondColony(first, second =>
+            {
+                Pawn colonist = (Pawn)GenSpawn.Spawn(TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer), second.Center, second);
+                ChoiceLetter_RulerAudience Received()
+                {
+                    Pawn ruler = (Pawn)GenSpawn.Spawn(TestPeople.New(fs.faction.def.basicMemberKind ?? fs.faction.RandomPawnKind(), fs.faction), second.Center + IntVec3.East, second);
+                    letters.Clear();
+                    RulerAudience.Open(ruler, fs.faction, fs.settlements.First(t => t.Active).Settlement);
+                    ruler.Destroy();
+                    return letters.OfType<ChoiceLetter_RulerAudience>().Single();
+                }
+                try
+                {
+                    fs.goal = RulerGoalKind.Hold;
+                    fs.treasury = 10000f;
+                    int here = Demands.ColonySilver(second), home = Demands.ColonySilver(first);
+                    var gift = Received();
+                    Find.LetterStack.RemoveLetter(gift);
+                    Check(gift.proposal == AudienceProposal.Gift && gift.giftSilver > 0 && Demands.ColonySilver(second) == here + gift.giftSilver && Demands.ColonySilver(first) == home,
+                        $"H5 a gift of {gift.giftSilver} brought {Demands.ColonySilver(second) - here} to the home that received the ruler and {Demands.ColonySilver(first) - home} to the first one");
+                    var march = Received();
+                    march.proposal = AudienceProposal.MarchWithUs;
+                    march.objectors.Add(colonist.thingIDNumber);
+                    Find.LetterStack.RemoveLetter(march);
+                    Check(colonist.needs.mood.thoughts.memories.GetFirstMemoryOfDef(LWThoughtDefOf.LW_StoodUpForHome) != null, "H5 the objector at the second home does not remember the refusal");
+                }
+                finally { colonist.Destroy(); }
+                return true;
+            });
+        }
+        finally
+        {
+            (fs.goal, fs.treasury) = (goal, treasury);
+            comp.deeds.Clear();
+            comp.deeds.AddRange(deeds);
+        }
+        Check(ran, "H5 no tile for a second home");
     }
 
     private static void Skip(string what) => Log.Warning($"[LivingWorld:test] auditH H7 SKIP {what}");

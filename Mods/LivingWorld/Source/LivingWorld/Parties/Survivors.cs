@@ -162,7 +162,7 @@ namespace LivingWorld
 
         private static List<Figure> OrderKnown(IEnumerable<Figure> known, int limit) => known
             .OrderBy(f => f.role == FigureRole.Kin ? 0 : f.role == FigureRole.Freed ? 1 : 2)
-            .ThenByDescending(f => f.tradedSilver)
+            .ThenByDescending(f => f.Traded)
             .ThenBy(f => f.id)
             .Take(limit)
             .ToList();
@@ -172,8 +172,9 @@ namespace LivingWorld
             if (f.role == FigureRole.Warlord || f.FeudOpen || Riders.Riding(f)) return false;
             if (f.role == FigureRole.Kin) return KnownKin(f);
             if (f.role == FigureRole.Freed) return true;
+            if (f.role == FigureRole.Escaped || f.treated == Treatment.Badly) return false; // the last door they would knock at
             return f.visits > 0 || f.firstColonyVisitAbs >= 0 || f.lastColonyVisitAbs >= 0
-                || f.tradedSilver > 0;
+                || f.Traded > 0;
         }
 
         private static bool KnownKin(Figure f)
@@ -440,7 +441,8 @@ namespace LivingWorld
                 return "LW_Survivors_KnownKin".Translate(name.Named("CHILD")).Resolve();
             }
             if (f.role == FigureRole.Freed) return "LW_Survivors_KnownFreed".Translate().Resolve();
-            if (f.tradedSilver > 0) return "LW_Survivors_KnownTrade".Translate().Resolve();
+            if (f.OnceHeld) return ("LW_Survivors_Known" + f.role).Translate().Resolve();
+            if (f.Traded > 0) return "LW_Survivors_KnownTrade".Translate().Resolve();
             return "LW_Survivors_KnownVisit".Translate().Resolve();
         }
 
@@ -547,6 +549,7 @@ namespace LivingWorld
                     if (refuge.Faction == null) continue;
                     if (pawn.Faction != refuge.Faction) pawn.SetFaction(refuge.Faction);
                     if (pawn.Faction != refuge.Faction || !known) continue;
+                    if (f.factionId != refuge.Faction.loadID) Commissions.EndGone(f); // the silver set aside goes back to the people who gave it
                     f.factionId = refuge.Faction.loadID;
                     f.homeId = refuge.ID;
                     f.homeName = refuge.Label;

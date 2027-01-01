@@ -434,7 +434,12 @@ namespace LivingWorld.Testing
         private static int AMessages(string raw) =>
             AccessTools.StaticFieldRefAccess<List<Message>>(typeof(Messages), "liveMessages").Count(m => m.text == raw);
 
-        private static List<Letter> ANewLetters(AX x) => Find.LetterStack.LettersListForReading.Where(l => !x.letters.Contains(l)).ToList();
+        /// <summary>The letters of the case. Ideology's own about its roles and rituals are none of them: a third believer among the cases' colonists sends two.</summary>
+        private static List<Letter> ANewLetters(AX x) => Find.LetterStack.LettersListForReading.Where(l => !x.letters.Contains(l) && !AIdeoLetter(l)).ToList();
+
+        private static bool AIdeoLetter(Letter l) => ModsConfig.IdeologyActive
+            && new[] { "LetterLabelRoleActive", "LetterLabelRoleInactive", "LetterTitleObligationsActivated", "LetterTitleObligationsDeactivated" }
+                .Any(k => l.Label.Resolve().Contains(k.Translate("").Resolve().Trim()));
 
         private static List<Thought_Memory> AMemories(Pawn p, ThoughtDef def) => p.needs.mood.thoughts.memories.Memories.Where(m => m.def == def).ToList();
 
@@ -709,6 +714,7 @@ namespace LivingWorld.Testing
             AExpect("a5", x.f.PlayerGoodwill == goodwill + Tuning.T.abroadTeachGoodwill, $"goodwill {goodwill}->{x.f.PlayerGoodwill}");
             AExpect("a5", Mathf.Abs(x.tl.fame - Mathf.Clamp(fame + Tuning.T.abroadTeachFame, -1f, 1f)) < 1e-4f, $"fame {fame}->{x.tl.fame}");
             AExpect("a5", HChronicle(x.comp, "LW_ColonyTaught") == taught + 1, "no chronicle entry for the teaching");
+            AExpect("a5", !x.comp.chronicle.PendingDigest.Contains(x.comp.chronicle.entries.FindLast(e => e.def == LWChronicleDefOf.LW_ColonyTaught)?.id ?? -1), "the digest tells the teaching again after its own letter");
             AExpect("a5", Legends.Of(x.comp, aC).Count == deeds + 1, "no deed");
             AExpect("a5", x.fs.lw_lastTaughtTick == ANow, $"lw_lastTaughtTick {x.fs.lw_lastTaughtTick}");
             AExpect("a5", aTrip.phase == PartyPhase.Returning, $"phase {aTrip.phase}");
@@ -920,7 +926,10 @@ namespace LivingWorld.Testing
                 r.Level = 4;
                 r.passion = Passion.Minor;
             }, false, skill);
+            ARoot(x, third, x.u); // they come from another town than the one they study in
             trip = AArrived(x, third, x.t, EnvoyMission.PlayerLearn);
+            trip.lw_abroadSince = ANow - 3 * GenDate.TicksPerDay;
+            string studied = "LW_Deed_Learned".Translate(x.t.Label, skill.label).Resolve();
             trip.destinationId = 987654;
             try
             {
@@ -932,6 +941,7 @@ namespace LivingWorld.Testing
                 problems.Add("a10: DestinationLost threw " + e.GetType().Name);
             }
             AExpect("a10", trip.phase == PartyPhase.Returning, $"the goal gone: {trip.phase}");
+            AExpect("a10", Legends.Of(x.comp, third).Any(d => d.text == studied), $"no deed '{studied}' among: {string.Join(" | ", Legends.Of(x.comp, third).Select(d => d.text))}");
             AHome(x, trip);
             // A route lost before arrival says nothing against the town; a town that is gone is named as the reason.
             Abroad.TestColonyTech = ATech(x, 1);
@@ -1019,6 +1029,7 @@ namespace LivingWorld.Testing
             AExpect("a14", ARand() == rand, "the call drew a random number");
             List<ChoiceLetter_CallHome> letters = ANewLetters(x).OfType<ChoiceLetter_CallHome>().ToList();
             AExpect("a14", letters.Count == 1 && letters[0].pawn == r, $"letters {letters.Count}, for {letters.FirstOrDefault()?.pawn?.LabelShort} (expected {r.LabelShort})");
+            AExpect("a14", letters.Single().OfferText.Resolve().Contains(FighterRisk.For(r).Defeat.Chances.Resolve()), "the call omits the risk of defeat");
             AExpect("a14", band.lw_calledHome && Abroad.StatCalls == calls + 1 && Abroad.StatThreatsRooted == rooted + 1, $"flag {band.lw_calledHome}, calls {Abroad.StatCalls - calls}, rooted {Abroad.StatThreatsRooted - rooted}");
             Abroad.Notify_Threat(band, x.tl);
             AExpect("a14", ANewLetters(x).OfType<ChoiceLetter_CallHome>().Count() == 1 && Abroad.StatCalls == calls + 1, "a flagged band called twice");
@@ -1074,6 +1085,9 @@ namespace LivingWorld.Testing
             Abroad.Notify_Threat(band, x.tl);
             ChoiceLetter_CallHome letter = ANewLetters(x).OfType<ChoiceLetter_CallHome>().FirstOrDefault();
             if (letter == null) throw new System.Exception("no call letter");
+            Abroad.TestNoSpare = true;
+            AExpect("a15", Abroad.CannotGo(letter) == AText("LW_Travel_Last"), "last adult refusal");
+            Abroad.TestNoSpare = false;
             AExpect("a15", Abroad.CannotGo(letter) == null, $"Go disabled: {Abroad.CannotGo(letter)}");
             Abroad.Go(letter);
             WorldParty party = AOf(r);
@@ -1252,9 +1266,14 @@ namespace LivingWorld.Testing
             AHome(x, t2);
             // A fall with a death: the body comes home in the party.
             Pawn d = AFighter(x, 8);
+            FighterChecks.Equip(d, "Gun_BoltActionRifle", "Apparel_FlakVest");
+            var gun = d.equipment.Primary;
+            var vest = d.apparel.WornApparel.Single();
             ARoot(x, d, x.t);
             WorldParty band3 = ABand(x, x.eTown, x.t);
+            string atHome = FighterRisk.For(d).Chances.Resolve();
             WorldParty t3 = AGuard(x, d, band3);
+            AExpect("a17", FighterRisk.For(d).Chances.Resolve() == atHome, "boarding changed the forecast");
             ABattle(x.t, true, band3.Faction, x.t.Faction);
             // An unsaved participant is absent after a reload; the letter must not use the stored factions.
             AClearBattleParticipants(t3);
@@ -1266,6 +1285,7 @@ namespace LivingWorld.Testing
             AExpect("a17", d.Dead && t3.GetDirectlyHeldThings() is ThingOwner o && o.Any(t => t is Corpse c && c.InnerPawn == d), $"dead {d.Dead}, the corpse in the party");
             AExpect("a17", AHolders(d) == 1, $"holders {AHolders(d)}");
             AHome(x, t3);
+            AExpect("a17", d.equipment.Primary == gun && d.apparel.WornApparel.Contains(vest), "the weapon or armour was lost");
             AExpect("a17", d.Corpse != null && d.Corpse.Spawned && AHolders(d) == 1, $"the body did not come home (spawned {d.Corpse?.Spawned}, holders {AHolders(d)})");
         }
 

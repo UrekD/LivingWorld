@@ -76,6 +76,7 @@ internal static partial class SilentTownChecks
             using (SimClock.History(-GenDate.TicksPerDay))
                 Check(!TaintedFood.On && Mathf.Approximately(Shocks.PlagueChance(local, 1f, 0.5f, 0f), baseline), "sickness in history");
             Course(town);
+            Deadline(town);
             Gates(town);
             Travel(town);
             Sickness.Clear(town);
@@ -109,6 +110,14 @@ internal static partial class SilentTownChecks
             Start(s);
             Check(s.sickKind == SickKind.None && Near(s.population, 264f) && World.chronicle.entries.Last().def == LWChronicleDefOf.LW_Plague,
                 $"legacy plague changed, history {history}");
+            int least = Mathf.RoundToInt(Tuning.T.minPopulation);
+            foreach (var (people, dead) in new[] { (least, 0), (least + 1, 1), (40, 8) })
+            {
+                s.population = people;
+                Shocks.Plague(World, s, 0.2f, 0f);
+                Check(Near(s.population, people - dead) && World.chronicle.entries.Last().text == Shocks.PlagueText(s.Settlement, dead, 0f),
+                    $"legacy toll of {people} people, history {history}: {World.chronicle.entries.Last().text}");
+            }
         }
         Start(s);
         Check(Sickness.TabLine(s) != null && Near(s.sickToll, 36f), "missing initial toll");
@@ -139,6 +148,27 @@ internal static partial class SilentTownChecks
         Check(Near(s.sickSaved, 0f) && Near(s.sickAid, 1f) && Near(s.sickDead, 0f), "inherited aid earned thanks");
         Sickness.Step(s, 3);
         Check(Near(s.sickSaved, 1f), "new owner's aid lost");
+    }
+
+    // A plague brought in by travellers starts between two daily steps, and the letter gives the day the gates open.
+    private static void Deadline(CompSettlementLife s)
+    {
+        int daily = World.lastDailyTick;
+        try
+        {
+            World.lastDailyTick = Find.TickManager.TicksGame; // no daily step here
+            Start(s, 0.08f);
+            for (int day = 1; day < Tuning.T.sickDays; day++) Sickness.Step(s, day);
+            s.sickSince -= Tuning.T.sickDays * GenDate.TicksPerDay;
+            World.WorldComponentTick();
+            Check(Sickness.Shut(s), "gates open before the day in the letter was over");
+            s.sickSince--;
+            World.WorldComponentTick();
+            Check(!Sickness.Sick(s) && !Sickness.Shut(s) && Near(s.population, 276f), $"gates still shut after the day in the letter, {s.population} people");
+            World.WorldComponentTick();
+            Check(Near(s.population, 276f), "losses after the plague ended");
+        }
+        finally { World.lastDailyTick = daily; }
     }
 
     private static void NetMedicine(CompSettlementLife s)
@@ -174,6 +204,15 @@ internal static partial class SilentTownChecks
         s.sickSince--;
         string notice = Sickness.ShutText(s).Resolve();
         Check(notice.Contains(CountLabel.Days(Tuning.T.sickDays - 3)) && notice.Contains("can save a life"), "closure letter: " + notice);
+        FactionRelation relation = town.Faction.RelationWith(Faction.OfPlayer);
+        FactionRelationKind stood = relation.kind;
+        try
+        {
+            relation.kind = FactionRelationKind.Hostile;
+            notice = Sickness.ShutText(s).Resolve();
+            Check(notice.Contains(CountLabel.Days(Tuning.T.sickDays - 3)) && !notice.Contains("You can still trade") && !notice.Contains("can save a life"), "closure letter of an enemy town: " + notice);
+        }
+        finally { relation.kind = stood; }
         Check(Sickness.Shut(s) && !Trade.FindDeal(World, s, out _, out _, out _)
             && Bridge.PickSource(town.Faction, town.Tile, false, float.MaxValue, t => t == s) == null, "party left shut gates");
         CompSettlementLife other = World.activeSettlements.First(t => t != s && !town.Faction.HostileTo(t.Settlement.Faction));
@@ -272,6 +311,15 @@ internal static partial class SilentTownChecks
                 }
                 float previous = s.Stock(med);
                 s.stock[med.index] = 0f;
+                if (!gift)
+                {
+                    float priorFame = s.fame;
+                    s.fame = 0.1f;
+                    string tip = Row(medicine).GetPriceTooltip(TradeAction.PlayerSells);
+                    Check(tip.Contains("at market") && tip.Contains(Fame.PriceLine(s, false))
+                        && !tip.Contains("LW_Market_Plentiful".Translate(med.label).Resolve()), $"plague medicine at zero stock: {tip}");
+                    s.fame = priorFame;
+                }
                 s.sickToll = (before + value / 40f) / 2f;
                 TradeSession.deal.UpdateCurrencyCount();
                 Patch_TradeDeal_TryExecute.Prefix(TradeSession.deal, out var skipped);
@@ -707,6 +755,44 @@ internal static partial class SilentTownChecks
         }
     }
 
+    private static void MassCasualties(HarmonyLib.Harmony hooks, FakeHospital hospital, Map map, Faction faction)
+    {
+        Check(!Patch_Hospital_MassCasualty.Patch(hooks, typeof(FakeHospital.Worker))
+            && Patch_Hospital_MassCasualty.Patch(hooks, typeof(FakeHospital.MassWorker)), "mass worker binding");
+        var worker = new FakeHospital.MassWorker();
+        var parms = new IncidentParms { target = map, faction = faction };
+        void Draw(bool plague)
+        {
+            worker.events.Clear();
+            Rand.PushState(537);
+            try
+            {
+                for (int i = 0; i < 64; i++) worker.TryExecuteWorker(parms);
+                Check(worker.events.Count == (plague ? 4 : 3)
+                    && worker.events.Contains(FakeHospital.MassWorker.MCEType.Pandemic) == plague,
+                    $"mass event choices with plague allowed={plague}: {string.Join(", ", worker.events)}");
+            }
+            finally { Rand.PopState(); }
+        }
+
+        Check(!worker.TryExecuteWorker(parms), "mass event with no free bed");
+        hospital.beds = 1;
+        hospital.refuseFaction = true;
+        Check(!worker.TryExecuteWorker(parms), "mass event from a refused faction");
+        hospital.refuseFaction = false;
+        hospital.refusePlague = true;
+        Draw(false);
+        hospital.refusePlague = false;
+        Draw(true);
+        var disabled = new ScenPart_DisableIncident();
+        HarmonyLib.AccessTools.Field(typeof(ScenPart_IncidentBase), "incident").SetValue(disabled, DefDatabase<IncidentDef>.GetNamed("Disease_Plague"));
+        var parts = HarmonyLib.Traverse.Create(Find.Scenario).Field("parts").GetValue<List<ScenPart>>();
+        parts.Add(disabled);
+        try { Draw(false); }
+        finally { parts.Remove(disabled); }
+        Check(parms.pawnCount >= 2, "mass event lost its own group size");
+    }
+
     private static void Hospital(CompSettlementLife s)
     {
         if (HospitalRoster.Component != null) return;
@@ -734,7 +820,7 @@ internal static partial class SilentTownChecks
             Check(TownPatients.Active && Sickness.Shut(s) && !Arrive(), "closed hospital");
             hospital.open = true;
             Check(!Arrive(), "no hospital bed");
-            hospital.beds = 1;
+            MassCasualties(hooks, hospital, map, s.Settlement.Faction);
             hospital.refusePlague = true;
             Check(!Arrive(), "refused plague");
             hospital.refusePlague = false;

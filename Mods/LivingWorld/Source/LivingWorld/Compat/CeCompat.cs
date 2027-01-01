@@ -156,13 +156,19 @@ namespace LivingWorld
         }
 
         /// <summary>CE would let the pawn carry the thing (at least one of it fits the pack).</summary>
-        internal static bool Fits(Pawn p, Thing t)
+        internal static bool Fits(Pawn p, Thing t) => Fits(p, t, out _);
+
+        /// <summary>The same, with how many of it the pack still holds.</summary>
+        internal static bool Fits(Pawn p, Thing t, out int count)
         {
+            count = 0;
             if (!AmmoReady) return false;
             ThingComp inv = CompOf(p, inventoryType);
             if (inv == null) return false;
             object[] args = { t, 0, false, false };
-            return (bool)canFit.Invoke(inv, args);
+            bool fits = (bool)canFit.Invoke(inv, args);
+            count = (int)args[1];
+            return fits;
         }
 
         /// <summary>

@@ -482,7 +482,7 @@ namespace LivingWorld
         /// <summary>The band reached its tile (the arrival code calls this before its call-off of a destination that is no town): it sets up. Always false: the party stays.</summary>
         internal static bool Begin(WorldParty band)
         {
-            if (!Enabled || SimClock.InHistory)
+            if (!Enabled || SimClock.InHistory || band.Faction is { defeated: true })
             {
                 CallOff(band);
                 return false;
@@ -601,7 +601,7 @@ namespace LivingWorld
                 Rand.PopState();
             }
             bool here = NearColony(band.Tile);
-            if (roam && band.strength >= Tuning.T.banditStrengthMin * 0.5f
+            if (roam && band.Faction is { defeated: false } && band.strength >= Tuning.T.banditStrengthMin * 0.5f
                 && PickTile(band.Tile, band.Tile, band.Faction, here,
                     here || CountNear() < ScaledCampCap(Tuning.T.banditMaxCamps, LivingWorldMod.Settings.BanditCampFrequency), out PlanetTile next))
             {

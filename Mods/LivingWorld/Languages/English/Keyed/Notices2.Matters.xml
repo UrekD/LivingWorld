@@ -12,7 +12,8 @@
   <LW_Order_PurchaseWhen>comes on a later visit; lapses in {TIME}</LW_Order_PurchaseWhen>
   <LW_Order_PurchaseHow>you pay on arrival</LW_Order_PurchaseHow>
   <LW_Order_AidAmount>{AMOUNT} silver worth still wanted</LW_Order_AidAmount>
-  <LW_Order_AidHow>sell to the town or any trader from it · goodwill +{GOODWILL} when filled</LW_Order_AidHow>
+  <LW_Order_AidClosed>Trade is closed while you stand against this town. Sales to its traders and gifts that earn goodwill still count · about +{GOODWILL} goodwill when filled, up to the limit</LW_Order_AidClosed>
+  <LW_Order_AidHow>sell to the town or any trader from it · about +{GOODWILL} goodwill when filled, up to the limit</LW_Order_AidHow>
   <LW_Order_Supply>Supply {WHO} with {WHAT}: {SILVER} · it pays its market price</LW_Order_Supply>
   <LW_Order_SupplyOff>Supply {WHO} with {WHAT}: {SILVER}</LW_Order_SupplyOff>
   <LW_Order_SupplyRenewed>Supply {WHO} with {WHAT}: {SILVER} · it pays its market price · Renewed</LW_Order_SupplyRenewed>
@@ -20,7 +21,7 @@
   <LW_Order_SupplyTiming>{WHEN} · {HOW}</LW_Order_SupplyTiming>
   <LW_Notices2_TradeMatters>{TOWN} · {GOOD}</LW_Notices2_TradeMatters>
   <LW_Notices2_MattersAidPricesOff>Sales to the town do not count while “{0}” is off.</LW_Notices2_MattersAidPricesOff>
-  <LW_Notices2_MattersHandoverTown>At town, use “{0}” with a caravan carrying the goods</LW_Notices2_MattersHandoverTown>
+  <LW_Notices2_MattersHandoverTown>Sell on a merchant visit or use “{0}” by caravan at town</LW_Notices2_MattersHandoverTown>
   <LW_Notices2_MattersHandoverReturn>Use the collection letter if one arrives</LW_Notices2_MattersHandoverReturn>
   <LW_Notices2_MattersPrevious>Previous matters</LW_Notices2_MattersPrevious>
   <LW_Notices2_MattersNext>Show more ({0})</LW_Notices2_MattersNext>

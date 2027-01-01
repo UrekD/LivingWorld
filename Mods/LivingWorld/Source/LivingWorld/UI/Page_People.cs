@@ -154,13 +154,16 @@ namespace LivingWorld
                         bands += AcquaintanceBand;
                         height += AcquaintanceBand;
                     }
-                    if ((visitHistories[i] = VisitHistoryText(figure, now)) is string history)
-                    {
-                        GameFont previous = Text.Font;
-                        Text.Font = GameFont.Small;
-                        try { height += Mathf.Max(0f, DeedHeight - bands) + Mathf.Ceil(Text.CalcHeight(history, VisitWidth(width))); }
-                        finally { Text.Font = previous; }
-                    }
+                    visitHistories[i] = VisitHistoryText(figure, now);
+                }
+                else if (Figures.HeldLine(figure) is string held)
+                    visitHistories[i] = showVisitDetails && VisitHistoryText(figure, now) is string visits ? held + "\n" + visits : held;
+                if (visitHistories[i] is string history)
+                {
+                    GameFont previous = Text.Font;
+                    Text.Font = GameFont.Small;
+                    try { height += Mathf.Max(0f, DeedHeight - bands) + Mathf.Ceil(Text.CalcHeight(history, VisitWidth(width))); }
+                    finally { Text.Font = previous; }
                 }
                 offsets[i + 1] = offsets[i] + height;
                 if (list[i].id == scrollToFigure)
@@ -296,7 +299,7 @@ namespace LivingWorld
             if (Widgets.ButtonInvisible(jump, doMouseoverSound: target.IsValid))
             {
                 if (!targetRead) target = JumpTarget(f, out jumpTip);
-                if (target.IsValid) CameraJumper.TryJumpAndSelect(target);
+                if (target.IsValid) MainTabWindow_Chronicle.Jump(target);
             }
         }
 

@@ -17,6 +17,7 @@ namespace LivingWorld
         private static float[][] prices = new float[0][];
         private static readonly System.Collections.Generic.List<CompSettlementLife> near = new System.Collections.Generic.List<CompSettlementLife>();
         private static readonly System.Collections.Generic.Dictionary<CompSettlementLife, int> slot = new System.Collections.Generic.Dictionary<CompSettlementLife, int>();
+        private static readonly System.Collections.Generic.List<int> linked = new System.Collections.Generic.List<int>();
 
         /// <summary>Merchants launched and deliveries made at once because the peaceful ceiling was reached (diagnostics, tests).</summary>
         public static int StatLaunched, StatSkippedFull;
@@ -83,6 +84,7 @@ namespace LivingWorld
                 Faction tf = to.Settlement.Faction;
                 if (tf.HostileTo(f) || tf.def.permanentEnemy) continue;
                 float[] toPrices = slot.TryGetValue(to, out int ti) ? prices[ti] : null;
+                bool reached = false; // asked once, when this town first has the best offer
                 foreach (CommodityDef c in Commodities.All)
                 {
                     float surplus = from.Stock(c) - from.TargetStock(c) * 1.1f;
@@ -93,6 +95,8 @@ namespace LivingWorld
                     float score = gap * amount / (d + 4f);
                     if (score > bestScore)
                     {
+                        // A town across the water must not outbid one the merchants can walk to.
+                        if (!reached && !(reached = Find.WorldReachability.CanReach(tile, to.Settlement.Tile))) break;
                         bestScore = score;
                         best = to;
                         bestGood = c;
@@ -100,7 +104,7 @@ namespace LivingWorld
                     }
                 }
             }
-            return best != null && Find.WorldReachability.CanReach(tile, best.Settlement.Tile);
+            return best != null;
         }
 
         /// <summary>The towns a deal from this one may go to, into results; returns the reach used. Road-linked partners beyond MaxRange come after the ones Near found (which are unchanged), not from a wider Near: a bucket is only RangeTiles wide.</summary>
@@ -112,22 +116,26 @@ namespace LivingWorld
             return range;
         }
 
-        /// <summary>Adds to results the towns the seller is joined to by a finished road (a finished, not decaying route; read-only) that lie within range tiles and were not already found.</summary>
+        /// <summary>Adds to results the towns the seller is joined to by finished roads (finished, not decaying routes, from town to town; read-only) that lie within range tiles, as do the towns between, and were not already found.</summary>
         private static void AddRoadLinked(CompSettlementLife from, float range, System.Collections.Generic.List<CompSettlementLife> results)
         {
             RoadState st = Roads.Active ? Roads.State : null;
             if (st == null) return;
-            int id = from.Settlement.ID;
             PlanetTile tile = from.Settlement.Tile;
-            foreach (RoadRoute r in st.routes)
-            {
-                if (r.state != RouteState.Finished || r.decaying) continue;
-                int other = r.builderId == id ? r.otherId : r.otherId == id ? r.builderId : -1;
-                if (other < 0 || !(LivingWorldComponent.WorldObjectById(other) is Settlement s)) continue;
-                CompSettlementLife life = s.GetComponent<CompSettlementLife>();
-                if (life == null || !life.Active || results.Contains(life)) continue;
-                if (Find.WorldGrid.ApproxDistanceInTiles(tile, s.Tile) <= range) results.Add(life);
-            }
+            linked.Clear();
+            linked.Add(from.Settlement.ID);
+            // A road is only built between towns that already trade, so one beyond MaxRange is reached through the towns between.
+            for (int i = 0; i < linked.Count; i++)
+                foreach (RoadRoute r in st.routes)
+                {
+                    if (r.state != RouteState.Finished || r.decaying) continue;
+                    int other = r.builderId == linked[i] ? r.otherId : r.otherId == linked[i] ? r.builderId : -1;
+                    if (other < 0 || linked.Contains(other) || !(LivingWorldComponent.WorldObjectById(other) is Settlement s)) continue;
+                    CompSettlementLife life = s.GetComponent<CompSettlementLife>();
+                    if (life == null || !life.Active || Find.WorldGrid.ApproxDistanceInTiles(tile, s.Tile) > range) continue;
+                    linked.Add(other);
+                    if (!results.Contains(life)) results.Add(life);
+                }
         }
 
         internal static void Send(LivingWorldComponent comp, CompSettlementLife from, CompSettlementLife to, CommodityDef good, float amount)

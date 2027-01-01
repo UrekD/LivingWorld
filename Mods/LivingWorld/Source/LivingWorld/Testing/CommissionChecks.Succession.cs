@@ -49,12 +49,12 @@ namespace LivingWorld.Testing
             return null;
         }
 
-        private static TraderKindDef SuccessionTraderKind(Faction faction) =>
+        internal static TraderKindDef SuccessionTraderKind(Faction faction) =>
             faction.def.caravanTraderKinds?.FirstOrDefault(k => k != null && k.permitRequiredForTrading == null
                 && k.category != IncidentWorker_TraderCaravanArrival.SlaverTraderKindCategory
                 && (k.faction == null || k.faction == faction.def) && k.CalculatedCommonality > 0f);
 
-        private static PawnKindDef SuccessionPawnKind(Faction faction, Map map)
+        internal static PawnKindDef SuccessionPawnKind(Faction faction, Map map)
         {
             var group = new PawnGroupMakerParms { faction = faction, tile = map.Tile, groupKind = PawnGroupKindDefOf.Trader, points = 1000f };
             return faction.def.pawnGroupMakers?.Where(m => m.kindDef == group.groupKind && m.CanGenerateFrom(group))
@@ -143,7 +143,7 @@ namespace LivingWorld.Testing
             if (pawn != null) DiscardSuccessionPawn(pawn);
         }
 
-        private static void DiscardSuccessionPawn(Pawn pawn)
+        internal static void DiscardSuccessionPawn(Pawn pawn)
         {
             if (!pawn.Destroyed && !pawn.Discarded) pawn.Destroy();
             // Pawn.Destroy registers the destroyed pawn with WorldPawns.

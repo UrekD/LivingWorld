@@ -10,9 +10,10 @@
 #        halfway (the round trip with this build), and judges: no error, rulers (a leader per faction, deaths in the first 2 days against the in-play chance), new state valid,
 #        parties keep travelling, settings resolved against the file, traffic launches, bandit camps (a case: the pity camp must come when it was due), the round trip.
 #        With --days 20 or more it saves and reloads twice, on days 10 and 13, and judges the first town threat: none in the 15 free days, then one, once.
+#   cases: required released saves described in tools/upgrade-settings/cases.md.
 #   golden: step 3 only, for every long-played save under <repo>/.work/golden-saves/*/*.rws (made by earlier releases, never committed; the mod list comes from the .txt next to it,
 #     the settings file from the .settings.xml next to it).
-# Usage: tools/upgrade-check.sh [--days N] <old-package-dir> [dlc] [nodlc] [golden]     (old package = the mod folder of the previous release, e.g. dist/release/stage-v0.1.0/LivingWorld)
+# Usage: tools/upgrade-check.sh [--days N] <old-package-dir> [dlc] [nodlc] [golden] [cases]     (old package = the mod folder of the previous release, e.g. dist/release/stage-v0.1.0/LivingWorld)
 # Env: RW_GAME_DIR (install to run; default ~/RimWorld-linux-c, so a normal autotest run on the main install is never the reader of the link; its Mods/LivingWorld link is pointed at the old package and put back at where it pointed before, under an exclusive lock on
 #      <link>.lock for the whole run), RW_RUNNER (as autotest.sh), UPGRADE_DAYS (same as --days; days played after the upgrade, default 15),
 #      RW_TIMEOUT (per game; default 1500 s for the old package's 5-day run, 600 s + 60 s per day for the others), UPGRADE_WORK (default .work/upgrade),
@@ -30,7 +31,7 @@ while [[ ${1:-} == --* ]]; do
   esac
 done
 [[ $days =~ ^[0-9]+$ && $days -ge 2 ]] || { echo "[upgrade-check] --days must be a number of at least 2" >&2; exit 2; }
-old_src=${1:?usage: tools/upgrade-check.sh [--days N] <old-package-dir> [dlc] [nodlc] [golden]}
+old_src=${1:?usage: tools/upgrade-check.sh [--days N] <old-package-dir> [dlc] [nodlc] [golden] [cases]}
 shift
 profiles=("$@")
 [[ ${#profiles[@]} -gt 0 ]] || profiles=(dlc nodlc golden)
@@ -221,6 +222,29 @@ new_run() {
   else say "RESULT $profile: FAIL ${rn:-no result}"; if [[ -n $rn ]]; then bump 1; else bump 2; fi; fi
 }
 
+# Separate from the ad hoc golden directory. A missing case must make this run red.
+released_case() {
+  local version=$1 name=$2 days=$3 base="$golden/v$1/$2" p="$work/case-$2" ids
+  local cfg="$root/tools/upgrade-settings/v$1.xml"
+  ids=$(sed -nE 's/^mod list[^:]*: //p' "$base.txt" 2>/dev/null | head -1 | tr ',' ' ')
+  if [[ ! -s $base.rws || -z $ids || ! -s $cfg ]]; then
+    say "FAIL $name: need $base.rws, its .txt mod list and $cfg"
+    bump 2
+    return
+  fi
+  rm -rf "$p"
+  mkdir -p "$p/cfg"
+  # shellcheck disable=SC2086
+  mods $ids > "$p/cfg/ModsConfig.xml" || { bump 2; return; }
+  cp "$cfg" "$p/cfg/Mod_LivingWorld_LivingWorldMod.xml" || { bump 2; return; }
+  local new_timeout=${RW_TIMEOUT:-$((600 + 60 * days))}
+  new_run "$p" "$name" "v$version" "$name" "$base.rws" "$p/cfg"
+  if [[ -z $(lg "upgrade\] PASS $name:" "$p/new.log") ]]; then
+    say "FAIL $name: no case verdict"
+    bump 1
+  fi
+}
+
 for profile in "${profiles[@]}"; do
   case $profile in
     dlc|nodlc)
@@ -265,6 +289,14 @@ for profile in "${profiles[@]}"; do
       # 3. this build loads a copy of the save
       new_run "$p" "$profile" "$dlcs" LivingWorldAutotest "$save" "$p/old/Config" "$p/base.log"
       ;;
+    cases)
+      released_case 0.21.0 fighters21 15
+      released_case 0.20.0 captives20 20
+      released_case 0.21.0 orders21 15
+      released_case 0.5.2 history052 15
+      released_case 0.21.0 war21 15
+      released_case 0.1.0 forests01 15
+      ;;
     golden)
       shopt -s nullglob
       saves=("$golden"/*/*.rws)
@@ -286,7 +318,7 @@ for profile in "${profiles[@]}"; do
         new_run "$p" "$label" "$(sed -nE 's/^DLCs: //p' "$txt" | head -1)" "$name" "$f" "$p/cfg"
       done
       ;;
-    *) echo "[upgrade-check] unknown profile $profile (dlc, nodlc, golden)" >&2; bump 2 ;;
+    *) echo "[upgrade-check] unknown profile $profile (dlc, nodlc, golden, cases)" >&2; bump 2 ;;
   esac
 done
 # shellcheck disable=SC2031 # false positive: status is only ever changed by bump() in this shell

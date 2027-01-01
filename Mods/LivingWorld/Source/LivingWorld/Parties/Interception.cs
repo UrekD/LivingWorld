@@ -162,11 +162,16 @@ namespace LivingWorld
             };
         }
 
-        /// <summary>What becomes of a drawn fighter no map took, or of a slave no merchant takes along: discarded, unless vanilla drew the faction's own
-        /// leader for a chief or a former colonist.</summary>
-        internal static PawnDiscardDecideMode Unused(Pawn p) =>
-            p.Faction?.leader == p ? PawnDiscardDecideMode.KeepForever
-            : PawnUtility.EverBeenColonistOrTameAnimal(p) ? PawnDiscardDecideMode.Decide : PawnDiscardDecideMode.Discard;
+        /// <summary>Unused fighters and stock. World pawn GC protects former colonists, but can miss a family tie
+        /// to a colonist on a map. Keep that relative until the game takes them out of the world pool again.</summary>
+        internal static PawnDiscardDecideMode Unused(Pawn p)
+        {
+            if (p.Faction?.leader == p) return PawnDiscardDecideMode.KeepForever;
+            if (PawnUtility.EverBeenColonistOrTameAnimal(p)) return PawnDiscardDecideMode.Decide;
+            if (!p.Dead && p.relations?.RelatedPawns.Any(kin => !kin.Dead && kin.IsColonist) == true)
+                return PawnDiscardDecideMode.KeepForever;
+            return PawnDiscardDecideMode.Discard;
+        }
 
         /// <summary>The drawn fighters no map took leave the encounter: nobody stays in no pawn list, where the save would lose them.</summary>
         private static void Release(World world, List<Pawn> enemies)

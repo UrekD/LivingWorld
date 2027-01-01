@@ -43,6 +43,7 @@
   <LW_Ward_SentHome>{HEIR} sets out for home in {SEAT}.</LW_Ward_SentHome>
   <!-- Why {HEIR} cannot leave now. -->
   <LW_Ward_NoOutpost>A guest heir cannot join an outpost.</LW_Ward_NoOutpost>
+  <LW_Ward_NoRental>A guest heir cannot be hired out. Their house expects them home.</LW_Ward_NoRental>
   <LW_Ward_AtOutpost>It is time for {HEIR} to go home. Bring them back from {SEAT} so the riders can collect them.</LW_Ward_AtOutpost>
   <LW_Ward_NotHere>{HEIR} can only set out from your colony.</LW_Ward_NotHere>
   <LW_Ward_NotFit>{HEIR} cannot travel now.</LW_Ward_NotFit>

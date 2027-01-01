@@ -174,10 +174,11 @@ namespace LivingWorld.Testing
                         int spare = PackAmmo(p, ammo);
                         if (spare == 0)
                         {
-                            // No spare: only because a magazine of it no longer fits the pack.
+                            // No spare: only because a whole magazine of it no longer fits the pack (CE gives no part of one).
                             Thing mag = ThingMaker.MakeThing(ammo);
                             mag.stackCount = Mathf.Max(1, cur);
-                            WChk("c1", !CeCompat.Fits(p, mag), $"{p.equipment.Primary.def.defName} came with no spare magazine ({ammo.defName}) though a magazine fits the pack");
+                            bool whole = CeCompat.Fits(p, mag, out int room) && room >= mag.stackCount;
+                            WChk("c1", !whole, $"{p.equipment.Primary.def.defName} came with no spare magazine ({ammo.defName}) though the pack holds {room} rounds, a magazine is {mag.stackCount}");
                             mag.Destroy();
                         }
                         else WChk("c1", spare >= cur, $"{p.equipment.Primary.def.defName} came with {spare} rounds of {ammo.defName}, less than a magazine ({cur})");

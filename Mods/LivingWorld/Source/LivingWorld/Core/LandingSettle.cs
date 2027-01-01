@@ -75,6 +75,7 @@ namespace LivingWorld
         {
             if (shift == 0) return;
             comp.chronicle.MoveDates(shift);
+            Why.MoveDates(comp, shift);
             // A fallen faction's year is its Fall record's (written together): matched before the record moves.
             var falls = new List<(FactionState fs, LegendRecord fall)>();
             foreach (FactionState fs in comp.factionStates)

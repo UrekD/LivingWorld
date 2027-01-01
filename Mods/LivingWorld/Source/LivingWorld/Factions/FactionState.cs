@@ -134,9 +134,11 @@ namespace LivingWorld
             return f;
         }
 
-        /// <summary>The ruler has sworn to conquer or avenge themselves on this faction.</summary>
+        /// <summary>The ruler has sworn to conquer or avenge themselves on this faction. An oath is its swearer's: until the day's step gives the heir
+        /// a goal, none stands. The histories of known seeds keep their wars.</summary>
         public bool GoalAgainst(Faction other) =>
-            other != null && goalTargetId == other.loadID && (goal == RulerGoalKind.Conquer || goal == RulerGoalKind.Avenge);
+            other != null && goalTargetId == other.loadID && (goal == RulerGoalKind.Conquer || goal == RulerGoalKind.Avenge)
+            && (SimClock.InHistory || faction?.leader?.thingIDNumber == rulerThingId);
 
         /// <summary>Factions the simulation models: visible, permanent, humanlike NPC factions (pirates included).</summary>
         public static bool IsSimulated(Faction f) =>

@@ -47,7 +47,7 @@ namespace LivingWorld
             foreach (ChronicleEntry entry in log.entries)
             {
                 if (entry == null || string.IsNullOrEmpty(entry.defName) || string.IsNullOrEmpty(entry.text)
-                    || entry.def.importance < ChronicleImportance.Notable || entry.involvesPlayer
+                    || entry.def.importance < ChronicleImportance.Notable || entry.ExpiredPreview || entry.involvesPlayer
                     || entry.tile == map.Tile || (homeObject >= 0 && entry.worldObjectId == homeObject)
                     || (long)entry.ticksAbs < startedAbs || (long)entry.ticksAbs > nowAbs
                     || Lettered(entry, delivered)) continue;

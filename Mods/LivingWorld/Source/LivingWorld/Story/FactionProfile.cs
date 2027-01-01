@@ -236,12 +236,14 @@ internal sealed class FactionProfile
         return h.ToHashCode();
     }
 
-    private static Kind? KindOf(ChronicleEntry e, int fid)
+    private static Kind? KindOf(LivingWorldComponent comp, ChronicleEntry e, int fid)
     {
         if (e == null || string.IsNullOrWhiteSpace(e.text)) return null;
         switch (e.defName)
         {
             case "LW_SettlementCaptured" or "LW_SettlementReclaimed": return e.factionB == fid ? Kind.TownLost : null;
+            // A free town that submits to the colony once more is no new loss.
+            case "LW_PlayerTookTown": return e.factionB == fid && !comp.tributaries.Exists(r => r is { resubmit: true } && r.chronicleId == e.id) ? Kind.TownLost : null;
             case "LW_SettlementRazed": return e.factionB == fid ? Kind.Razed : null;
         }
         if (e.factionA != fid) return null;
@@ -250,7 +252,7 @@ internal sealed class FactionProfile
             "LW_Rebellion" => Kind.Rebellion,
             "LW_NewPeopleArrive" => Kind.Arrival,
             "LW_FactionRestored" => Kind.Restored,
-            "LW_LeaderChanged" => Kind.LeaderChanged,
+            "LW_LeaderChanged" or "LW_GuestHeirRules" => Kind.LeaderChanged,
             "LW_NewHouse" => Kind.NewHouse,
             "LW_RulerFell" => Kind.RulerFell,
             "LW_RulerDied" => Kind.RulerDied,
@@ -274,7 +276,7 @@ internal sealed class FactionProfile
         var list = new List<Src>();
         if (comp.chronicle?.entries != null)
             foreach (ChronicleEntry e in comp.chronicle.entries)
-                if (KindOf(e, fid) is Kind k)
+                if (KindOf(comp, e, fid) is Kind k)
                     list.Add(new Src { kind = k, entry = e, year = GenDate.Year(e.ticksAbs, 0f), day = GenDate.DayOfYear(e.ticksAbs, 0f), tick = e.ticksAbs, id = e.id });
         var covered = new HashSet<Src>();
         long offset = (long)SimClock.TicksAbs - SimClock.Now;

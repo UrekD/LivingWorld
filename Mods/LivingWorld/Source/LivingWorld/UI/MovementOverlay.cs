@@ -539,7 +539,7 @@ internal sealed class MovementOverlay
         if (k == LWPartyDefOf.LW_WarBand) return Camps.IsCamp(p) ? MovementKind.Bandits : MovementKind.WarBand;
         if (k == LWPartyDefOf.LW_RaidingParty) return MovementKind.RaidingParty;
         if (k == LWPartyDefOf.LW_Raiders) return MovementKind.Raiders;
-        if (k == LWPartyDefOf.LW_Visitors || k == LWPartyDefOf.LW_KinCollection || k == LWPartyDefOf.LW_HeirRiders) return MovementKind.Visitors;
+        if (k == LWPartyDefOf.LW_Visitors || k == LWPartyDefOf.LW_KinCollection || k == LWPartyDefOf.LW_HeirRiders || Homeward.Is(p)) return MovementKind.Visitors;
         if (k == LWPartyDefOf.LW_Envoy) return MovementKind.Envoy;
         if (k == LWPartyDefOf.LW_Settlers) return MovementKind.Settlers;
         if (k == LWPartyDefOf.LW_Tribute) return MovementKind.Tribute;

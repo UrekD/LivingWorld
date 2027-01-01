@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- What stays of a colony that ended (Story/ColonyEnds.cs, specs/v22.md part B): the record of its end, its ruin and what towns near it know. -->
+  <!-- The chronicle entry of an end nobody caused (the def LW_ColonyFell names the attacker). -->
+  <LW_ColonyFell_NoOne>{COLONY} is no more: nobody of it was left.</LW_ColonyFell_NoOne>
+  <!-- The same when its people left their last home. -->
+  <LW_ColonyFell_Left>{COLONY} is no more: its people left it.</LW_ColonyFell_Left>
+  <LW_FallCause_Abandoned>was abandoned</LW_FallCause_Abandoned>
+  <!-- The Legends row of the ruin of a home of the player, abandoned or razed. -->
+  <LW_Legend_HomeRuin_Abandoned>Year {YEAR}: {PLACE}, your home, was abandoned.</LW_Legend_HomeRuin_Abandoned>
+  <LW_Legend_HomeRuin_Razed>Year {YEAR}: {PLACE}, your home, was razed by {BY}.</LW_Legend_HomeRuin_Razed>
+  <LW_TownStory_HomeLeft>{PLACE}, your home, was abandoned.</LW_TownStory_HomeLeft>
+  <LW_TownStory_HomeRazed>{PLACE}, your home, was razed by {BY}.</LW_TownStory_HomeRazed>
+  <!-- The opening of the ruin's own page when its people left it. {0} the name, {1} "in 5507" or "on the 3rd of Jugust, 5507". -->
+  <LW_TownStory_Open_RuinLeft>Only ruins are left of {0}. Its people left it {1}.</LW_TownStory_Open_RuinLeft>
+</LanguageData>

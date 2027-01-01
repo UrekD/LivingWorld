@@ -149,10 +149,10 @@ namespace LivingWorld
                 NamedArgument units = count.Named("COUNT"), goods = Commissions.Goods(thing, count), silver = price.Named("SILVER");
                 int now = Find.TickManager.TicksGame;
                 OrderView view = OrderView.From(f, now, thing, count, price, OrderView.TermsKind.GoodsOffer);
-                string confirm = "LW_Order_GoodsOfferStory".Translate(f.name.Named("NAME"), (f.homeName ?? "?").Named("HOME")).Resolve()
-                    + "\n\n" + view.Terms();
+                string confirm = view.Terms();
                 options.Add(new FloatMenuOption(Say("LW_Offer_Option", units, goods, silver),
-                    () => Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirm, () => Place(figureId, thing, price, map)))));
+                    () => Find.WindowStack.Add(OrderView.Confirmation(confirm, () => Place(figureId, thing, price, map),
+                        "LW_Offer_Confirm".Translate(price).Resolve()))));
             }
             return options;
         }

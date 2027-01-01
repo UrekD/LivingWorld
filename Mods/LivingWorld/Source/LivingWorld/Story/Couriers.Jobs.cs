@@ -217,6 +217,7 @@ namespace LivingWorld
                 {
                     p.strength = ctx.exitedPower;
                     p.silver = Math.Max(0,ctx.exitedSilver - ctx.silverAtStart);
+                    p.cargo[LWDefOf.LW_Food.index] += ctx.lw_food;
                     Bridge.StatReturns++;
                 }
                 return true;

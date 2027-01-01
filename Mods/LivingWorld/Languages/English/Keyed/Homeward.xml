@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- People who leave the colony walk home over the world map (Story/Homeward.cs). The mark on the map and its inspect line, which names the town: with both names the mark's title runs into the game's (i) button. PAWN is a name. -->
+  <LW_Homeward_Label>{PAWN}, going home</LW_Homeward_Label>
+  <LW_Homeward_Inspect>On the way to {TOWN}, about {ETA} left.</LW_Homeward_Inspect>
+  <LW_Homeward_InspectWaiting>{PAWN} waits before the shut gates of {TOWN}.</LW_Homeward_InspectWaiting>
+  <LW_Homeward_Leaving>{PAWN_nameDef} is walking out. Let {PAWN_objective} leave.</LW_Homeward_Leaving>
+  <LW_Homeward_HeldAgain>{PAWN_nameDef} is a prisoner again. The ransom is paid. Release {PAWN_objective}.</LW_Homeward_HeldAgain>
+  <LW_Homeward_Fell>{PAWN_nameDef} is down on the way out. The ransom is paid. Capture and tend to {PAWN_objective}, then release {PAWN_objective}.</LW_Homeward_Fell>
+  <LW_Homeward_Unfit>{PAWN_nameDef} cannot walk out unaided. {FACTION} has taken {PAWN_objective} home.</LW_Homeward_Unfit>
+  <LW_Homeward_NoExit>{PAWN_nameDef} could find no way out. {FACTION} has taken {PAWN_objective} home.</LW_Homeward_NoExit>
+  <!-- The arrival, one message. A released or ransomed prisoner brings their people's thanks (+3 goodwill). Banished: you sent them away. -->
+  <LW_Homeward_Arrived>{PAWN_nameDef} has reached {TOWN} and is home.</LW_Homeward_Arrived>
+  <LW_Homeward_ArrivedBanished>{PAWN_nameDef}, sent away, has reached {TOWN}. The town will hear of it.</LW_Homeward_ArrivedBanished>
+  <LW_Homeward_ArrivedThanks>{PAWN_nameDef} has reached {TOWN}. {FACTION} is glad of the safe return.</LW_Homeward_ArrivedThanks>
+  <!-- The home town is gone or in other hands on the way, or its gates stayed shut for five days: another town of their people, or none. -->
+  <LW_Homeward_Refuge>{PAWN_nameDef} found {TOWN} gone and turns to {REFUGE}.</LW_Homeward_Refuge>
+  <LW_Homeward_Lost>{PAWN_nameDef} found {TOWN} gone and went their own way.</LW_Homeward_Lost>
+  <LW_Homeward_ShutRefuge>{PAWN_nameDef} gave up waiting before the shut gates of {TOWN} and turns to {REFUGE}.</LW_Homeward_ShutRefuge>
+  <LW_Homeward_ShutLost>{PAWN_nameDef} gave up waiting before the shut gates of {TOWN} and went their own way.</LW_Homeward_ShutLost>
+</LanguageData>

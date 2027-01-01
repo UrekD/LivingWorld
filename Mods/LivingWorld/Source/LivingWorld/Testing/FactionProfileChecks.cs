@@ -231,7 +231,7 @@ namespace LivingWorld.Testing
 
             // Arrival.
             comp.chronicle = new ChronicleLog();
-            var arrival = E(3, "LW_NewPeopleArrive", s, null, "Foo, a people of the industrial age, have settled at Ashford.", 70);
+            var arrival = E(3, "LW_NewPeopleArrive", s, null, "Foo, a people of the industrial age, has settled at Ashford.", 70);
             Log_(comp.chronicle, arrival);
             line = Card(comp, s).Origin.text;
             Expect(line.StartsWith("Arrived as a new people on " + arrival.DateString), $"arrival origin reads '{line}'");
@@ -412,6 +412,18 @@ namespace LivingWorld.Testing
             text = Card(comp, s).Enemy?.text;
             Expect(text.Contains(b.Name) && text.Contains("fought 1 battle in 1 war and lost 0 towns"), $"a causeless capture was counted for a war without a declaration: '{text}'");
             Expect(Card(comp, s).Towns?.Contains("1 town") == true, "the causeless capture is missing from the towns-on-record measure");
+
+            // A town the colony took is lost to its people; a town that submits to the colony once more is no new loss.
+            List<TributaryRecord> records = comp.tributaries;
+            try
+            {
+                comp.tributaries = new List<TributaryRecord> { new() { id = -1, resubmit = true, chronicleId = Id0 + 31 } };
+                comp.chronicle = new ChronicleLog();
+                comp.wars.Clear();
+                Log_(comp.chronicle, E(30, "LW_PlayerTookTown", Faction.OfPlayer, s, "The colony took Ashford from S.", 20), E(31, "LW_PlayerTookTown", Faction.OfPlayer, s, "The colony took Dunmoor again.", 19));
+                Expect(Card(comp, s).Towns == "LW_Profile_TownsLost".Translate("1 town", "0 towns").Resolve(), $"with one town taken by the colony and one taken again the towns measure reads '{Card(comp, s).Towns}'");
+            }
+            finally { comp.tributaries = records; }
 
             // An alliance-join war shares the declaration of the war it joined: one entry, one town.
             comp.chronicle = new ChronicleLog();

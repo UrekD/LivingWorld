@@ -101,6 +101,14 @@ internal static partial class ThreatChecks
         if (x.attacker.PlayerGoodwill != goodwill || x.attacker.PlayerRelationKind != kind) throw new InvalidOperationException($"the goodwill of {x.attacker.Name} is {x.attacker.PlayerGoodwill}, not {goodwill}");
     }
 
+    /// <summary>The colony stands against this people in a war.</summary>
+    private static War StandAgainst(X x, Faction f)
+    {
+        War w = SidesChecks.StandAgainst(x.comp, f);
+        x.Undo(() => x.comp.wars.Remove(w));
+        return w;
+    }
+
     private static void Range(float tiles) => Tuning.T.threatNearRange = tiles;
     private const float Everywhere = 5000f, Nowhere = -1f;
 
@@ -229,6 +237,12 @@ internal static partial class ThreatChecks
             Expect(id, label.Contains(DefDatabase<PawnKindDef>.GetNamed(r.animal).GetLabelPlural(), StringComparison.OrdinalIgnoreCase), $"'{label}' does not name the {r.animal}");
         Expect(id, char.IsUpper(label[0]) && char.IsUpper(text[0]), "a sentence starts with a small letter");
         Log.Message($"{T}{id}: {label} | {text.Replace("\n", " ")}");
+        War against = StandAgainst(x, s.Faction);
+        text = ThreatNews.Letter(r, s, "LW_SiegeAlert_Friend").text;
+        Expect(id, text.Contains(stake) && !text.Contains(sell) && ThreatNews.Offer(r, s, Now, brief: false) == null && ThreatNews.Offer(r, s, Now, brief: true) == null,
+            $"the colony stands against the town in a war, and the letter still sends it there: {text}");
+        x.comp.wars.Remove(against);
+        Expect(id, ThreatNews.Letter(r, s, "LW_SiegeAlert_Friend").text.Contains(sell), "after the step back the letter does not name the food");
         LivingWorldMod.Stored.marketPrices = false;
         text = ThreatNews.Letter(r, s, "LW_SiegeAlert_Friend").text;
         Expect(id, text.Contains(stake) && !text.Contains(sell), $"with market prices off the letter still promises a better price for food: {text}");
@@ -666,6 +680,14 @@ internal static partial class ThreatChecks
             else silent++;
         }
         Expect(id, named > 0 && silent > 0, $"the price was told {named} times and left out {silent} times: one of the two was never tried");
+
+        War against = StandAgainst(x, x.from.Settlement.Faction);
+        Stage(x.from);
+        x.from.stock[grain.index] = scarce;
+        Plant(x.comp, x.from, TownThreatKind.Insects, Now, won: false).told = true;
+        var shut = Told(() => Drive(x.comp, Now));
+        Expect(id, x.ended == "lost" && shut.messages.Count > 0 && !shut.messages.Any(m => m.text.Contains('×')), $"the town is shut to the colony by the side it took, {x.ended}: {Show(shut)}");
+        x.comp.wars.Remove(against);
 
         LivingWorldMod.Stored.marketPrices = false;
         Stage(x.from);

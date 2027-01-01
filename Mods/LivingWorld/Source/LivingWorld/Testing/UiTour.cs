@@ -415,9 +415,11 @@ namespace LivingWorld.Testing
                 if (steps.Count == 0)
                 {
                     Build();
+                    AddLastHomeTourSteps(); // after the steps patched onto Build too: they give up the colony's last home for real
                     if (GenCommandLine.TryGetCommandLineArg("livingworld-tour-focus", out string focus))
                     {
                         if (focus == "movement-sequence") SelectMovementSequence();
+                        else if (focus == "orders") SelectOrderSteps();
                         else if (focus == "history-limits")
                         {
                             steps.RemoveAll(s => !s.name.StartsWith("history-limits-", System.StringComparison.Ordinal));
@@ -598,8 +600,13 @@ namespace LivingWorld.Testing
         /// <summary>The resting tooltips a shot may carry: the tour's own awaited tip, or the courier step's own region.</summary>
         private static bool TourOwnsTooltip(TipSignal tip)
         {
-            if ((tooltipTip != null && tip.text == tooltipTip)
-                || (tooltipContains != null && tip.text != null && tip.text.Contains(tooltipContains))) return true;
+            if (orderTip != null && tip.text == orderTip) return true;
+            if (tooltipTip != null || tooltipContains != null || tooltipHeld != null)
+            {
+                string text = tip.text.NullOrEmpty() ? tip.textGetter?.Invoke() : tip.text; // a badge on the world map works its text out late
+                if (text != null && (text == tooltipTip || tooltipContains != null && text.Contains(tooltipContains)
+                    || tooltipHeld != null && text.Contains(tooltipHeld))) return true;
+            }
             return courierTooltip != null && step >= 0 && step < steps.Count
                 && steps[step].name.StartsWith("courier-", System.StringComparison.Ordinal) && tip.text == courierTooltip;
         }
@@ -983,7 +990,9 @@ namespace LivingWorld.Testing
             steps.Add(("aid-refused", AidRefused));
             steps.Add(("request-trader", RequestTrader));
             steps.Add(("purchase-order", PurchaseMenu));
+            steps.Add(("orders-tip", () => ShowOrderTip(purchase)));
             steps.Add(("purchase-confirm", PurchaseConfirm));
+            steps.Add(("purchase-delivery", PurchaseDelivery));
             steps.Add(("commission-handover", CommissionHandover));
             steps.Add(("trade-request-quest", TradeRequestQuest));
             steps.Add(("hostage-letter", HostageLetter));
@@ -2040,6 +2049,7 @@ namespace LivingWorld.Testing
         /// <summary>The first quote's confirmation (never confirmed: placing the order would take the goods from the town).</summary>
         private static void PurchaseConfirm()
         {
+            orderTip = null;
             CloseDialogs();
             if (purchase == null) return;
             FloatMenuOption quote = PurchaseOrders.MenuOptions(purchase.figure, purchase.Home).FirstOrDefault(o => !o.Disabled);
@@ -2050,7 +2060,7 @@ namespace LivingWorld.Testing
             }
             quote.action();
             Log.Message($"[LivingWorld:ui] purchase confirm: {quote.Label}, dialog open {Find.WindowStack.WindowOfType<Dialog_MessageBox>() != null}");
-            if (Find.WindowStack.WindowOfType<Dialog_MessageBox>() == null) Log.Error("[LivingWorld] ui tour: the purchase confirmation did not open");
+            CheckOrderConfirmation();
         }
 
         /// <summary>An open order of the merchant's: some goods the colony can make, at the price an offer would have asked, due in the
@@ -2098,6 +2108,7 @@ namespace LivingWorld.Testing
                 return;
             }
             command.action();
+            CheckOrderConfirmation();
             Log.Message($"[LivingWorld:ui] commission handover: {commission.figure.name} of {commission.Town.LabelCap} wants {good.count} {good.thing.label} for {commission.figure.commissionPrice}, dialog open {Find.WindowStack.WindowOfType<Dialog_MessageBox>() != null}");
             if (Find.WindowStack.WindowOfType<Dialog_MessageBox>() == null) Log.Error("[LivingWorld] ui tour: the handover confirmation did not open");
         }

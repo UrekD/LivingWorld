@@ -43,7 +43,7 @@ namespace LivingWorld
         {
             int hungry = 0;
             foreach (CompSettlementLife s in comp.activeSettlements)
-                if (s.famineDays > 0) hungry++;
+                if (s.Active && s.famineDays > 0) hungry++;
             var active = new List<War>();
             foreach (War w in comp.wars)
                 if (w?.Active == true) active.Add(w);

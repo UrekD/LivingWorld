@@ -108,6 +108,8 @@ namespace LivingWorld
         public bool faithSpread = true;
         /// <summary>Every town keeps a mix of xenotypes that its group generation uses (Biotech only; Settlements/Peoples.cs).</summary>
         public bool xenotypes = true;
+        /// <summary>Polluted land recovers slowly by itself (Biotech only; Systems/LandRecovery.cs). Nothing is saved but this.</summary>
+        public bool landRecovers = true;
         /// <summary>Standard for a file without the key: that is what every game had before 0.12, whatever else was switched off.</summary>
         public WorldDanger worldDanger = WorldDanger.Standard;
         internal bool AddsDanger => worldDanger == WorldDanger.Standard;
@@ -331,6 +333,7 @@ namespace LivingWorld
             Scribe_Values.Look(ref faiths, "faiths", true);
             Scribe_Values.Look(ref faithSpread, "faithSpread", true);
             Scribe_Values.Look(ref xenotypes, "xenotypes", true);
+            Scribe_Values.Look(ref landRecovers, "landRecovers", true);
             Scribe_Values.Look(ref letterPolicy, "letterPolicy", LetterPolicy.Digest);
             Scribe_Values.Look(ref digestDays, "digestDays", 5);
             // Kept in step for older builds. Scribe_Values writes it only when false: an older build reads a missing one as true.
@@ -397,7 +400,7 @@ namespace LivingWorld
         private static readonly LivingWorldSettings Off = new LivingWorldSettings
         {
             simulateEconomy = false, simulateDiplomacy = false, simulateWarfare = false, allowConquest = false, allowExpansion = false, frontierExpeditions = false, factionsLearn = false, tributaries = false, hireWarBands = false, armsTrade = false, drugEpidemics = false, silentTowns = false, anomalyTowns = false, townPatients = false, sieges = false, banditCampFrequency = 0f, townThreats = false, reclaimWars = false,
-            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, faithSpread = false, xenotypes = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
+            worldParties = false, raidsAsWarBands = false, aidFromTowns = false, requestedCaravansWalk = false, arrivalHolds = false, marketPrices = false, figures = false, questsReadWorld = false, purchaseOrders = false, borders = false, roads = false, roadContracts = false, townMaps = false, faiths = false, faithSpread = false, xenotypes = false, landRecovers = false, friendsInside = false, hostages = false, abroad = false, bounties = false, warDead = false, npcVisitors = false, showBorders = false, letterPolicy = LetterPolicy.Off,
             showVisitorRecalls = false, worldDanger = WorldDanger.AsVanilla,
             overlayModeRaw = (int)WorldOverlayMode.Off,
             relationMarksRaw = (int)RelationMarkStyle.Off,
@@ -621,6 +624,7 @@ namespace LivingWorld
                 if (a.GetType().Assembly == typeof(LivingWorldMod).Assembly) Find.Archive.Remove(a);
             RemovalAccess.LetterQueue(Find.LetterStack).RemoveAll(l => l is ChoiceLetter_ArrivalHold);
             FaithSpread.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
+            LivingWorldComponent.Instance.lw_homeward = null; // parties have disbanded, anyone still walking out keeps the game's own release job
             LivingWorldComponent.Instance.lw_downed = null;
             notHome = Taken.Notify_PreparedForRemoval(LivingWorldComponent.Instance, notHome); // whom the captors hold stays on the game's own list; not before the parties are gone, for the mod goes on when one stays
             Tributaries.Notify_PreparedForRemoval(LivingWorldComponent.Instance);
@@ -1033,17 +1037,30 @@ namespace LivingWorld
                 text => list.CheckboxLabeled(text, ref s.faithSpread, "LW_Settings_FaithSpreadDesc".Translate()));
             Expansion("LW_Settings_Xenotypes", ModsConfig.BiotechActive, "Biotech",
                 text => list.CheckboxLabeled(text, ref s.xenotypes, "LW_Settings_XenotypesDesc".Translate()));
+            Expansion("LW_Settings_LandRecovers", ModsConfig.BiotechActive, "Biotech", text =>
+            {
+                // Another mod recovers the land: the row names it and ours steps back.
+                if (LandRecovery.OtherMod is string other)
+                {
+                    Color color = GUI.color;
+                    GUI.color = Color.gray;
+                    list.Label(text + " (" + "LW_Settings_LandRecoversOtherMod".Translate(other) + ")", tooltip: "LW_Settings_LandRecoversDesc".Translate());
+                    GUI.color = color;
+                    return;
+                }
+                list.CheckboxLabeled(text, ref s.landRecovers, "LW_Settings_LandRecoversDesc".Translate());
+            });
             DrawGroupFiltered();
             list.NewColumn();
             if (!filtering || matched > 0) list.Label("LW_Settings_Presentation".Translate());
             if (SettingsSearch.Shown("LW_Settings_Letters", query))
             {
-                if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ChoiceLabel("LW_LetterPolicy_", s.letterPolicy)))
+                if (list.ButtonTextLabeled("LW_Settings_Letters".Translate(), ChoiceLabel("LW_LetterPolicy_", s.letterPolicy), tooltip: "LW_Sign_Letters".Translate()))
                     Find.WindowStack.Add(ChoiceMenu("LW_LetterPolicy_", s.letterPolicy, v => s.letterPolicy = v));
             }
             if (SettingsSearch.Shown("LW_Settings_DigestDays", query))
             {
-                list.Label("LW_Settings_DigestDays".Translate(s.digestDays));
+                list.Label(CountLabel.Of("LW_Settings_DigestDays", s.digestDays));
                 s.digestDays = (int)list.Slider(s.digestDays, 1, 15);
                 // The digest days are stored but inert while letters are off.
                 string digestReason = SettingsSearch.ReasonText("LW_Settings_DigestDays", s, ModsConfig.IdeologyActive, ModsConfig.BiotechActive, Current.Game?.World?.ideoManager?.classicMode ?? false);
@@ -1093,7 +1110,7 @@ namespace LivingWorld
             if (historyDevMode != devHistory || s.historyYears != historyLastValue) historyBuffer = null;
             int historyCap = devHistory ? WorldHistory.MaxYears : WorldHistory.NormalHistoryYears;
             int historyShown = Mathf.Min(s.historyYears, historyCap);
-            list.Label("LW_Settings_HistoryYears".Translate(historyShown), tooltip: "LW_Settings_HistoryYearsDesc".Translate());
+            list.Label(CountLabel.Of("LW_Settings_HistoryYears", historyShown), tooltip: "LW_Settings_HistoryYearsDesc".Translate());
             int historyDragged = (int)list.Slider(historyShown, 0, historyCap);
             int historyNext = HistoryAfterSlider(s.historyYears, historyDragged, devHistory);
             if (historyNext != s.historyYears) { s.historyYears = historyNext; historyBuffer = null; }
@@ -1142,7 +1159,7 @@ namespace LivingWorld
             }
             if (SettingsSearch.Shown("LW_Settings_WorldTraffic", query))
             {
-                if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ChoiceLabel("LW_WorldTraffic_", s.worldTraffic), tooltip: "LW_Settings_WorldTrafficDesc".Translate()))
+                if (list.ButtonTextLabeled("LW_Settings_WorldTraffic".Translate(), ChoiceLabel("LW_WorldTraffic_", s.worldTraffic), tooltip: Signposts.TrafficTip()))
                     Find.WindowStack.Add(ChoiceMenu("LW_WorldTraffic_", s.worldTraffic, v => s.worldTraffic = v));
             }
             if (SettingsSearch.Shown("LW_Settings_NpcVisitors", query))

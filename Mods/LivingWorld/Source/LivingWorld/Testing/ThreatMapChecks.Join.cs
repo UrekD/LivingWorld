@@ -33,6 +33,12 @@ internal static partial class ThreatMapChecks
         Scene("lost", Lost);
         Scene("alone", Alone);
         Scene("stray", Stray);
+        Scene("training", Training);
+        Scene("training-shots", TrainingShots);
+        Scene("entry", Entry);
+        Scene("no-room", NoRoom);
+        Scene("next-roll", NextRoll);
+        Scene("entrance", Entrance);
         Scene("gear", Gear);
         Scene("owner-changed", OwnerChanged);
         Scene("attacked-inside", AttackedInside);
@@ -348,7 +354,8 @@ internal static partial class ThreatMapChecks
         Pawn by = Colonists(map).First(p => !p.Downed);
         Strike(by, down, 1f);
         Expect(Rec.result == HelpResult.Left && Rec.damageByColony == 50f && Rec.contactTick == contact && Rec.helpers.Count == 0, Invariant($"after a shot at an animal that lay there it is {Rec.result}, damage {Rec.damageByColony:F1}, {Rec.helpers.Count} helpers"));
-        Strike(by, last, 500f);
+        // A random hit can take only the tail. This case needs the last standing animal to fall on this shot.
+        last.TakeDamage(new DamageInfo(DamageDefOf.Bullet, 500f, armorPenetration: 1f, instigator: by, hitPart: last.RaceProps.body.corePart));
         Expect((last.Dead || last.Downed) && Rec.result == HelpResult.Open && Rec.damageByColony > 50f && Rec.helpers.Contains(by.thingIDNumber), Invariant($"after the shot at the last one that stood it is {Rec.result}, damage {Rec.damageByColony:F1}, {Rec.helpers.Count} helpers"));
         yield return 2 * HelpMaps.CountInterval;
         foreach (int w in GoHome(HelpResult.Held)) yield return w;
@@ -550,6 +557,92 @@ internal static partial class ThreatMapChecks
         Expect(faction.HostileTo(Faction.OfPlayer) && Rec.result == HelpResult.Betrayed, $"after a capture it is {Rec.result}");
         Peace(map);
         foreach (int w in GoHome(HelpResult.Betrayed)) yield return w;
+    }
+
+    /// <summary>Somebody who trains on a thing of the town does it no harm that counts, on a help map and on a visit in peace. Their job says so, not the thing. Who attacks it pays, and betrays the town.</summary>
+    private static IEnumerable<int> Training()
+    {
+        Map map = Still(0.1f);
+        Faction faction = Town.Faction;
+        Pawn by = Colonists(map).First(), other = Colonists(map).Last();
+        Building dummy = TrainedOn(map, faction);
+        IntVec3 Beside() => GenAdj.CellsAdjacentCardinal(dummy).First(x => x.InBounds(map) && x.Standable(map));
+        // Another mod's training dummy: a pastime whose worker strikes the building.
+        var training = new JobDef { defName = "LW_Test_Training", driverClass = typeof(TrainingBlows), reportString = "training.", joyKind = DefDatabase<JoyKindDef>.GetNamed("Gaming_Dexterity") };
+        void Train()
+        {
+            by.drafter.Drafted = false;
+            by.playerSettings.hostilityResponse = HostilityResponseMode.Ignore;
+            Put(by, Beside());
+            by.jobs.StartJob(JobMaker.MakeJob(training, dummy), JobCondition.InterruptForced);
+        }
+        int Cost(Action harm)
+        {
+            int before = faction.PlayerGoodwill;
+            harm();
+            return before - faction.PlayerGoodwill;
+        }
+        void Mended() => dummy.HitPoints = dummy.MaxHitPoints;
+        Mended();
+        int goodwill = faction.PlayerGoodwill, whole = dummy.HitPoints;
+        Train();
+        yield return 600;
+        Expect(by.CurJobDef == training && dummy.HitPoints < whole, $"nobody trained: the job is {by.CurJobDef?.defName}, the {dummy.def.defName} has {dummy.HitPoints} of {whole}");
+        Expect(faction.PlayerGoodwill == goodwill && Rec is { result: HelpResult.Open, forgiven: 0 }, $"{whole - dummy.HitPoints} damage in training cost {goodwill - faction.PlayerGoodwill} goodwill, {Rec.forgiven} was let go, it is {Rec.result}");
+        Mended();
+        by.jobs.EndCurrentJob(JobCondition.InterruptForced);
+        int cost = Cost(() => Strike(by, dummy, 5f, DamageDefOf.Blunt));
+        Expect(cost > 0, "a blow after the training costs nothing");
+        // The same on the map of a town visited in peace, of which there is no record.
+        Train();
+        yield return 1;
+        List<HelpMap> open = Comp.lw_helpMaps;
+        Comp.lw_helpMaps = null;
+        try { cost = Cost(() => Strike(by, dummy, 5f, DamageDefOf.Blunt)); }
+        finally { Comp.lw_helpMaps = open; }
+        Expect(cost == 0, $"training on a visit in peace costs {cost}");
+
+        // Everything else has its price: a blow by who does not train, on what nobody trains on, and an order to attack.
+        cost = Cost(() => Strike(other, dummy, 5f, DamageDefOf.Blunt));
+        Expect(cost > 0, "a blow by somebody who does not train costs nothing");
+        Pawn defender = Standing(map, Defends).First(Lorded);
+        cost = Cost(() => Strike(by, defender, 5f, DamageDefOf.Blunt));
+        Expect(cost > 0, "a blow at a defender in the middle of the training costs nothing");
+        by.drafter.Drafted = true;
+        cost = Cost(() => Strike(by, dummy, 5f, DamageDefOf.Blunt));
+        Expect(cost > 0, "a drafted colonist's blow costs nothing");
+        by.drafter.Drafted = false;
+        Mended();
+        SetGoodwill(faction, -70);
+        Put(by, Beside());
+        Job order = JobMaker.MakeJob(JobDefOf.AttackMelee, dummy);
+        Expect(by.jobs.TryTakeOrderedJob(order), "the order to attack was not taken");
+        for (int i = 0; i < 60 && Rec.result == HelpResult.Open; i++)
+        {
+            Mended();
+            yield return 30;
+        }
+        Expect(Rec.result == HelpResult.Betrayed && faction.HostileTo(Faction.OfPlayer), $"after an ordered attack it is {Rec.result}, with {faction.PlayerGoodwill} goodwill");
+        Peace(map);
+        foreach (int w in GoHome(HelpResult.Betrayed)) yield return w;
+    }
+
+    private sealed class TrainingBlows : JobDriver
+    {
+        public override bool TryMakePreToilReservations(bool errorOnFailed) => true;
+
+        protected override IEnumerable<Toil> MakeNewToils()
+        {
+            yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.Touch);
+            Toil strike = ToilMaker.MakeToil();
+            strike.tickAction = () =>
+            {
+                pawn.rotationTracker.FaceTarget(job.targetA);
+                pawn.meleeVerbs.TryMeleeAttack(job.targetA.Thing);
+            };
+            strike.defaultCompleteMode = ToilCompleteMode.Never;
+            yield return strike;
+        }
     }
 
     /// <summary>The harm of a shot as a second, blunt blow, without the game's own way to hurt a person.</summary>

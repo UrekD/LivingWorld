@@ -307,6 +307,11 @@ namespace LivingWorld
         public override void CompTickInterval(int delta)
         {
             if (!HasJob || LivingWorldComponent.Instance?.CanAllocate != true) return;
+            if (!Roads.Active)
+            {
+                Cancel(stopOwnMovement: true, null); // switched off in the main menu: the caravan walks right after this, so not at the next step
+                return;
+            }
             accumulated += delta;
             if (accumulated < Interval) return;
             int d = accumulated;
@@ -542,12 +547,10 @@ namespace LivingWorld
             if (c == null) return line;
             // What the job is really doing: the wait for materials can last for ever, the work stops without workers and at night.
             string state = null;
-            if (phase == RoadPhase.WaitingForMaterials)
-            {
-                int blocks = Tuning.T.roadStoneBlocksPerEdge;
-                state = Counted("LW_Roads_InspectWaiting", blocks, blocks);
-            }
-            else if (phase == RoadPhase.Working)
+            // With the blocks at hand it is no longer the wait: the link is laid as soon as someone can work.
+            int blocks = Tuning.T.roadStoneBlocksPerEdge;
+            if (phase == RoadPhase.WaitingForMaterials && StoneBlocksOwned(c) < blocks) state = Counted("LW_Roads_InspectWaiting", blocks, blocks);
+            else if (phase == RoadPhase.Working || phase == RoadPhase.WaitingForMaterials)
                 state = Workers(c, workersTmp) <= 0f ? "LW_Roads_InspectNoWorkers".Translate().Resolve() : c.NightResting ? "LW_Roads_InspectResting".Translate().Resolve() : null;
             return state == null ? line : line + " (" + state + ")";
         }

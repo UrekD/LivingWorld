@@ -238,15 +238,14 @@ namespace LivingWorld
                 (int figureId, CommodityDef commodity, int price) = (f.id, c, q.price);
                 string label = Say("LW_Purchase_Option", q.count.Named("COUNT"), q.thing.label.Named("THING"), q.price.Named("SILVER"));
                 OrderView view = OrderView.From(q, f, life.Settlement, Find.TickManager.TicksGame);
-                string confirm = "LW_Order_PurchasePlaceStory".Translate(f.name.Named("NAME"), life.Settlement.Label.Named("HOME")).Resolve()
-                    + "\n\n" + view.Terms();
+                string confirm = view.Terms();
                 options.Add(new FloatMenuOption(label, () =>
                 {
                     if (stillCurrent?.Invoke() == false) return;
-                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirm, () =>
+                    Find.WindowStack.Add(OrderView.Confirmation(confirm, () =>
                     {
                         if (stillCurrent?.Invoke() != false) Place(figureId, commodity, price, map);
-                    }));
+                    }, "LW_Purchase_Confirm".Translate(price).Resolve()));
                 }));
             }
             return options;
@@ -409,7 +408,7 @@ namespace LivingWorld
             var letter = (ChoiceLetter_Purchase)LetterMaker.MakeLetter(LWPurchaseDefOf.LW_Purchase);
             letter.Label = "LW_Purchase_DeliveryLabel".Translate(f.name);
             OrderView view = OrderView.From(o, Now);
-            letter.Text = "LW_Order_PurchaseDeliveryStory".Translate(f.name.Named("NAME")).Resolve() + "\n\n" + view.Terms();
+            letter.Text = view.Terms();
             letter.lookTargets = f.pawn;
             letter.relatedFaction = f.pawn.Faction;
             letter.orderId = o.id;

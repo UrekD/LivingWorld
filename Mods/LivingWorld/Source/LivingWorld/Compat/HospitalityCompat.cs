@@ -33,21 +33,35 @@ namespace LivingWorld
             try
             {
                 VisitorWorkerType = AccessTools.TypeByName("Hospitality.IncidentWorker_VisitorGroup");
-                var target = VisitorWorkerType == null ? null : AccessTools.Method(VisitorWorkerType, "TryExecuteWorker", new[] { typeof(IncidentParms) });
-                if (target == null)
+                MethodInfo target = TryDeclared(VisitorWorkerType, "TryExecuteWorker", typeof(bool), false, typeof(IncidentParms));
+                MethodInfo pool = TryDeclared(VisitorWorkerType?.Assembly.GetType("Hospitality.Utilities.SpawnGroupUtility"),
+                    "GetKnownPawns", typeof(IEnumerable<Pawn>), true, typeof(IncidentParms));
+                planNewVisit = TryDeclared(VisitorWorkerType?.Assembly.GetType("Hospitality.Utilities.GenericUtility"),
+                    "PlanNewVisit", typeof(void), true, typeof(IIncidentTarget), typeof(float), typeof(Faction));
+                if (target == null || pool == null || planNewVisit == null)
                 {
-                    LWLog.Warning("Hospitality is active but its visitor worker was not found; visitors will not travel on the world map");
+                    LWLog.Warning("Hospitality's visitor worker, guest pool or scheduler has changed. Guest integration disabled.");
                     return;
                 }
-                harmony.Patch(target, prefix: new HarmonyMethod(typeof(HospitalityCompat), nameof(Prefix_TryExecuteWorker)) { priority = Priority.First + 2 });
-                planNewVisit = AccessTools.Method(AccessTools.TypeByName("Hospitality.Utilities.GenericUtility"), "PlanNewVisit");
+                // Ordinary groups use this pool even when invitation handling is unavailable.
+                MethodInfo filter = Adapter(nameof(FilterUnavailableGuests));
+                harmony.Patch(pool, postfix: new HarmonyMethod(filter));
+                try
+                {
+                    harmony.Patch(target, prefix: new HarmonyMethod(Adapter(nameof(Prefix_TryExecuteWorker))) { priority = Priority.First + 2 });
+                }
+                catch
+                {
+                    harmony.Unpatch(pool, filter);
+                    throw;
+                }
                 Active = true;
                 LWLog.Message("Hospitality detected: visitor groups travel from their home settlements");
                 InitInvitations(target);
             }
             catch (Exception e)
             {
-                LWLog.Error("Hospitality integration failed, disabled: " + e.Message);
+                LWLog.Warning("Hospitality integration failed, disabled: " + e.Message);
                 Active = false;
             }
         }
@@ -55,7 +69,7 @@ namespace LivingWorld
         /// <summary>A visit that never arrived: Hospitality only plans the faction's next one after a visit, so plan it here.</summary>
         public static void Notify_VisitCalledOff(IncidentParms parms)
         {
-            if (!Active || planNewVisit == null || parms?.target is not Map map || parms.faction == null) return;
+            if (!Active || planNewVisit == null || parms?.target is not Map map || parms.faction is not { defeated: false }) return;
             try
             {
                 planNewVisit.Invoke(null, new object[] { map, Rand.Range(5f, 15f), parms.faction });
@@ -750,6 +764,20 @@ namespace LivingWorld
             if (StillOwned(visit) && visit.parms == parms && visit.map == map) visit.nativeScheduling = true;
             Invoke(nativeMaybeRevisit, null, parms, map, days);
         }
+
+        private static void FilterUnavailableGuests(ref IEnumerable<Pawn> __result)
+        {
+            if (__result != null && UnityData.IsInMainThread && Riders.EntryAllowed && !LivingWorldMod.PreparingForRemoval)
+                __result = __result.Where(AvailableGuest);
+        }
+
+        // WorldPawns includes caravan members. Riders and couriers can be committed
+        // to a party by ID alone. A free former guest can still be a known figure.
+        private static bool AvailableGuest(Pawn pawn) =>
+            pawn is { holdingOwner: null, teleporting: false } && !pawn.IsPrisoner && !pawn.IsSlave
+            && !pawn.IsBorrowedByAnyFaction() && !Invitations.InKidnapCustody(pawn) && Taken.Of(pawn) == null
+            && !Wards.IsGuest(pawn) && Homeward.TripOf(pawn) == null && !Couriers.Reserved(pawn)
+            && !Riders.Riding(Figures.Of(pawn));
 
         private static void FilterKnownPool(IncidentParms parms, ref IEnumerable<Pawn> __result)
         {

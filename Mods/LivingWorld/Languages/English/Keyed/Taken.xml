@@ -19,13 +19,13 @@
   <LW_Taken_Stayed>Nobody paid for {PAWN_nameDef}, who now lives in {TOWN} as one of {FACTION}.</LW_Taken_Stayed>
   <!-- The town fell to an enemy of the colony: {OLDTOWN} that town, {TOWN} the next one of the same captors. -->
   <LW_Taken_Relocated>{FACTION} moved {PAWN_nameDef} from {OLDTOWN} to {TOWN}.</LW_Taken_Relocated>
-  <LW_Taken_Released>{FACTION} let {PAWN_nameDef} go.</LW_Taken_Released>
+  <LW_Taken_Released>{FACTION} lets {PAWN_nameDef} go.</LW_Taken_Released>
   <LW_Taken_Moved>{OLDTOWN} has fallen. {FACTION} took {PAWN_nameDef} along to {TOWN}.</LW_Taken_Moved>
   <!-- Free without a ransom, and home. {FACTION}: here the people who took the town, below it the captors. -->
   <LW_Taken_FreedFriend>{FACTION} took {TOWN} and set {PAWN_nameDef} free.</LW_Taken_FreedFriend>
   <LW_Taken_FreedFall>{TOWN} was the last town of {FACTION}. Nobody holds {PAWN_nameDef} any longer.</LW_Taken_FreedFall>
-  <LW_Taken_FreedNoTown>{TOWN} has fallen, and {FACTION} have no other town to hold {PAWN_nameDef}.</LW_Taken_FreedNoTown>
-  <LW_Taken_FreedPeace>With the peace, {FACTION} let {PAWN_nameDef} go.</LW_Taken_FreedPeace>
+  <LW_Taken_FreedNoTown>{TOWN} has fallen, and {FACTION} has no other town to hold {PAWN_nameDef}.</LW_Taken_FreedNoTown>
+  <LW_Taken_FreedPeace>With the peace, {FACTION} lets {PAWN_nameDef} go.</LW_Taken_FreedPeace>
   <!-- Free, but the colony has no home on the planet now. -->
   <LW_Taken_FreeNoHome>{PAWN_nameDef} is free and will come as soon as you have a home on the planet.</LW_Taken_FreeNoHome>
   <LW_Taken_RemovalPending>{PAWN_nameDef} is not home yet. You can prepare this save once they reach a home on the planet's surface, or in {TIME}.</LW_Taken_RemovalPending>

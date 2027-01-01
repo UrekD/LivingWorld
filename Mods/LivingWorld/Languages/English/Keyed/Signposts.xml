@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- One line each, in the place a player already looks: where a thing can be done. At most 20 words, and shown only when it can be done. -->
+  <LW_Sign_Hire>Hire a war band against {TOWN}, from {PRICE} silver. Select the town on the world map.</LW_Sign_Hire>
+  <LW_Sign_Reeve>Under The Reeve, good neighbours send you more traders and visitors: Options, Gameplay, Storyteller settings.</LW_Sign_Reeve>
+  <LW_Sign_ShutPlague>{TOWN}: gates shut against plague for up to {DAYS}. Trade is limited to food and medicine.</LW_Sign_ShutPlague>
+  <LW_Sign_ShutPlagueBan>{TOWN}: gates shut against plague for up to {DAYS}.</LW_Sign_ShutPlagueBan>
+  <LW_Sign_ShutOutbreak>{TOWN}: gates shut after an outbreak from infected meals, for up to {DAYS}.</LW_Sign_ShutOutbreak>
+  <LW_Sign_Family>Family in {TOWN}: {NAME}. Invite them on the People page of the Chronicle.</LW_Sign_Family>
+  <LW_Sign_Letters>When off, nobody asks you to take sides in new wars. The Region page still shows news you follow.</LW_Sign_Letters>
+  <LW_Sign_Free>Or defeat the defenders of {TOWN}. {PAWN_nameDef} is then free; take them along when you reform the caravan.</LW_Sign_Free>
+  <LW_Sign_Feud>A blood price may settle this: Factions page of the Chronicle, {FACTION}, Diplomacy.</LW_Sign_Feud>
+  <LW_Sign_Rising>Back a rising here for {PRICE} silver: Factions page of the Chronicle, {FOUNDERS}, Diplomacy.</LW_Sign_Rising>
+  <LW_Sign_Trade>To trade with them, bring a caravan to their tile and select it.</LW_Sign_Trade>
+</LanguageData>

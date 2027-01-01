@@ -91,6 +91,7 @@ public static partial class PrisonerChecks
                 Find.TickManager.DebugSetTicksGame(tick + 1);
                 Shows(fallen, "a fallen town on the next tick");
                 HomeExpect(builds == LivingWorldComponent.ObjectIndexBuilds, "a fallen town rebuilt the object index");
+                LostHome(town);
             }
             finally { Find.TickManager.DebugSetTicksGame(tick); }
         }
@@ -99,6 +100,34 @@ public static partial class PrisonerChecks
             comp.roots.Remove(root);
             p.Destroy();
         }
+    }
+
+    // A home that is gone is asked for hour after hour for everyone from there: the index is built anew for it once.
+    private static void LostHome(Settlement town)
+    {
+        const int gone = int.MaxValue - 1, ticks = 20;
+        void NextTick() => Find.TickManager.DebugSetTicksGame(Find.TickManager.TicksGame + 1);
+        int builds = LivingWorldComponent.ObjectIndexBuilds, wrong = 0;
+        for (int i = 0; i < ticks; i++)
+        {
+            NextTick();
+            if (LivingWorldComponent.WorldObjectById(gone) != null) wrong++;
+            if (LivingWorldComponent.WorldObjectById(town.ID) != town) wrong++;
+        }
+        builds = LivingWorldComponent.ObjectIndexBuilds - builds;
+        Log.Message($"[LivingWorld:test] homes: a lost home asked for on {ticks} ticks: {builds} index builds, {wrong} wrong answers");
+        HomeExpect(wrong == 0, $"{wrong} wrong answers about a lost home");
+        HomeExpect(builds <= 1, $"a lost home rebuilt the object index {builds} times in {ticks} ticks");
+
+        // An id that was missed is found as soon as its object stands in the world, and missed again once it left.
+        WorldObject ruin = WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.DestroyedSettlement);
+        ruin.Tile = town.Tile;
+        NextTick();
+        HomeExpect(LivingWorldComponent.WorldObjectById(ruin.ID) == null, "an object was found before it was in the world");
+        Find.WorldObjects.Add(ruin);
+        try { HomeExpect(LivingWorldComponent.WorldObjectById(ruin.ID) == ruin, "an object missed before is not found once it is in the world"); }
+        finally { ruin.Destroy(); }
+        HomeExpect(LivingWorldComponent.WorldObjectById(ruin.ID) == null, "an object that left the world is still found");
     }
 
     private static void CaptiveHome(LivingWorldComponent comp, Map map, Faction foe)

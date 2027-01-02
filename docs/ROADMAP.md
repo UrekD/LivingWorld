@@ -56,6 +56,7 @@ From 0.25 on, the order can still change.
 
 ### 0.24 · More to do in the world
 
+- **A town of your own.** Send three or more colonists away for good, and they found a free town where you choose. One of them becomes its first ruler. It starts as your friend and goes its own way. We had planned this for 0.23, but it needs a little longer.
 - **The Hound.** This second storyteller of ours keeps Cassandra's pace. After a raid, the town that sent it may send one more band with the fighters it has left. Meet them on the road, or call them off with tribute or peace.
 - **Passing merchants.** A merchant whose way leads past your colony stops for a few hours. You trade with what they really carry, and then they travel on.
 - **Outposts that change.** An outpost can grow into a town, burn down in a war or be given up by its people.
@@ -110,7 +111,6 @@ No new features. We want to see how Living World holds up over a long campaign p
 
 None of these has a version yet.
 
-- **A town of your own.** Send three or more colonists away for good, and they found a free town where you choose. It starts as your friend and goes its own way. We had planned this for 0.23, but you can't start it in the game yet.
 - **People who fall from the sky.** When somebody crashes near you, you would learn which faction they belong to.
 - **Grey flesh without your meals.** With Anomaly, one plague in four could start as an infection in a town. Today only meals from your colony cause that.
 - **More ways to ask for help.** A besieged town could ask you for food. After a bad season, a town could ask you to shelter its people.

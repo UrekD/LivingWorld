@@ -1,5 +1,9 @@
 # Living World
 
+![Steam Downloads](https://img.shields.io/steam/downloads/3846875441)
+![Steam Subscriptions](https://img.shields.io/steam/subscriptions/3846875441)
+![Steam Favorites](https://img.shields.io/steam/favorites/3846875441)
+
 Your colony isn't the only story on the planet. A few settlers pitch their tents on empty land, and years later a city stands there. Another city loses a war, and all that's left is a ruin until somebody builds there again. Borders move. Rulers die, and their heirs remember who wronged the family.
 
 Last summer you bought medicine from a nearby town. This winter its people may be at your gate asking for shelter. Your storyteller still sends raids. Sometimes you can see the raiders leave town and intercept them on the road.

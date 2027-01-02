@@ -1,5 +1,7 @@
 # Wars, sieges and raids
 
+**[Where are the raiders I was warned about?](../FAQ.md#i-got-a-raid-warning-where-are-they)** · **[Why was there no warning?](../FAQ.md#why-was-there-no-warning)** · **[Do I have to answer this letter?](../FAQ.md#do-i-have-to-answer)**
+
 ## Raids on your colony
 
 With *Raids come from real settlements* and *Parties on the world map*, an ordinary raid on foot can march from an open enemy town within reach. Scouts name the town, likely strength and arrival time. Click [Why?](history.md#why) for the reason when available. Raids can exceed the normal [party limit](settings.md#scale).
@@ -12,7 +14,7 @@ With *Raids come from real settlements* and *Parties on the world map*, an ordin
 
 ### How many fighters?
 
-Strength is an estimate. The game picks fighters on arrival. Better equipment costs more points, so the same warning can mean fewer people with better guns.
+Before 0.19.1, the number in a raid warning meant raid points. One player saw “100 something” and faced three raiders. Better equipment costs more points, so the same budget can buy fewer fighters. Scouts now estimate strength in words. The game picks fighters on arrival. A garrison's number still measures fighting power.
 
 | Scouts report | Usual number |
 |---|---:|
@@ -27,7 +29,9 @@ From 500 raid points a warlord may lead the attack. The warning names a leader a
 
 With major threats on, an enemy band of at least 30 strength can ambush a caravan on its tile. Even returning raiders can attack. If your caravan intercepts a raid bound for home, the raid stops there even if you lose.
 
-Survivors may head for another town their faction holds. Check messages for a cancelled or delayed raid, garrison losses and the time the town may stay weak. Returning fighters count toward recovery.
+Survivors march home, or to another town their faction holds, and strengthen its garrison again. Until then the town they came from can stay weak.
+
+Did the band turn back at your colony? Check whether you paid tribute or made peace while it was marching.
 
 ## Revenge
 
@@ -45,7 +49,7 @@ Returning [war dead](trade.md#couriers-returning-the-war-dead) can prevent reven
 
 ### Hostages in your cells
 
-With *Hostages*, a captured warlord, ruler or close relative of the ruler aged 18 or older can count as a hostage. One per faction counts. Ordinary walking raids prefer another source town when possible. Rescue and feud parties can still leave from the hostage's home.
+With *Hostages*, a captured warlord, ruler or close relative of the ruler aged 18 or older can count as a hostage. One per faction counts. If the faction has another town that can send a raid, ordinary raids on foot come from there. Rescue and feud parties can still leave from the hostage's home.
 
 Their faction can offer peace or raise the ransom every 15 days. At the maximum price the wait becomes 30 days. If home falls or changes hands, another town can ask. Up to two rescue attempts can follow at 30-day intervals. Only a rescue raid triggers the hostage's 50% chance of trying to escape, if able.
 
@@ -56,7 +60,7 @@ A prisoner leaving the map without release counts as an escape. Sale and kidnapp
 When raiders carry a colonist to a known town, a message names it. Check the town's report, **Story** or **Chronicle → Region → Open matters**. Guest heirs and quest lodgers are exempt. *Hostages* controls your prisoners only.
 
 - **Pay.** After at least three days, even pirates and savage tribes may ask for 1.2 times market value, rounded to the nearest 50 silver, minimum 50. Use the letter or **Pay** in Region. No console needed. The first surface home with the full sum in unforbidden silver gets the colonist back.
-- **Watch the deadline.** You have 42 days from the first offer. A reminder comes with 15 days left. The price stays fixed. After expiry the captive joins the town. Shut gates or having no surface home pause both the first offer and the countdown. Payment and even release at peace can wait for open gates and a home.
+- **Watch the deadline.** You have 42 days from the first offer. A reminder comes with 15 days left. The price stays fixed. When time runs out, the captive joins the captors' faction. Shut gates or having no surface home pause both the first offer and the countdown. Payment and even release at peace can wait for open gates and a home.
 - **Make peace or rescue them.** Peace frees the captive. Attack the town yourself and they rejoin you when its last defenders fall. Take them when reforming your caravan or risk losing them again. If another mod brings them back, the ransom ends.
 
 If the town burns or falls to your enemy, the captors move the prisoner to their nearest open town. Price and remaining days carry over. If all towns are shut, both move and countdown wait. If the captors run out of towns or lose the town to a friendly or neutral faction, the prisoner goes free.
@@ -78,6 +82,8 @@ Permanent enemies such as pirates raid without declaring war. They never make pe
 ## Choosing a side in a war
 
 A new declaration may offer **Stand with …** for either faction if both are at peace with you and each has a town near one of your homes. Choose either to preview the cost before committing. Close the letter to stay out.
+
+**A letter about a free town you hold is different.** It offers **Stand with …** and **Stand aside**, and **Stand with …** acts at once, without a preview. It makes the town's enemy yours. [Holding a free town](rulers.md#tributaries-and-holding-conquered-towns)
 
 You can back one side in one war at a time. Wars already running at upgrade, ancient feuds, allied interventions, wars you called for and factions whose goodwill a quest locks don't offer this choice.
 
@@ -144,10 +150,10 @@ Look for a claw above the town or check **Region** for time and strength. Report
 
 ### Joining the defence
 
-Against mad animals you can help a friendly or neutral town. Towns face insects and mechanoids alone.
+Your caravan can help a friendly or neutral town only against mad animals. A colonist who came from a town may still ask to go and fight insects or mechanoids there.
 
 1. Check the letter's travel estimate. Send a caravan to the tile and choose **Join the defence of …**. Hover over a grey button for the reason. A siege, too few fighters or animals, siding against the faction or having just left can block you.
-2. Your caravan comes in close to the fight, at the side of the town or on its far side. Close is most likely, the far side least. If the land has no room there, you come in on another side, or the caravan stays outside. The first message says where. Arrive early and the attack starts then. Fight beside the guards until the last attacker falls or the animals fail to reach anyone for four hours. You can hold out even if every defender falls.
+2. You can arrive right beside the fight. Pause and check where your caravan entered. If the land has no room for you, the caravan stays outside. The first message says where you are. Arrive early and the attack starts then. Fight beside the guards until the last attacker falls or the animals fail to reach anyone for four hours. You can hold out even if every defender falls.
 3. Deal at least 20% of the damage in a successful defence for local fame, a Chronicle entry and up to 12 goodwill. Shooting animals already leaving doesn't count. A faction pays goodwill twice per 120 days at most. Below 20% there's no reward or blame.
 
 Accidents get up to 30 goodwill of forgiveness per fight. A stray shot counts when it hits people or walls within eight cells of an attacker, or farther away if it was aimed at one. It must fit into what is left of the 30. A blast counts as one accident while any is left. Aimed attacks, melee blows, captures and fire carry normal penalties. Hostility ends your help.

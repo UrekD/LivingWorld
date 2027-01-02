@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """release-checklist.py <version> [--since <last released tag>] [--rc] [--mod ContactTracing] [--root <checkout>] | --selftest: is everything round the code ready for this release?
-Texts, pictures, proof of the tests and git; no build, no game, no network, a few seconds. The same points for people: docs/RELEASE-CHECKLIST.md.
+Texts, pictures, proof of the tests and git; no build, no game, a few seconds. The one question to the network: whether the Steam pages we link are still there. The same points for people: docs/RELEASE-CHECKLIST.md.
 Every point is OK, MISSING (blocks) or LOOK (a machine cannot judge it, so a person confirms it). Exit 0 when nothing is MISSING and no LOOK is open, 1 otherwise, 2 for a wrong call.
   --since          default: the last release tag before HEAD
   --rc             a release candidate (also when the version ends in -rcN): what only the release itself can settle (date, version number) is told and does not count
@@ -8,7 +8,7 @@ Every point is OK, MISSING (blocks) or LOOK (a machine cannot judge it, so a per
   --prove GATE --commit SHA [--who NAME] --note TEXT: this gate passed on that commit; the note is the last line of the run.
 Both are kept in small files per version (STATE below). Commit them.
 A new point: add the check to CHECKS and a bad example to BAD; --selftest proves that it finds the one and leaves the good example alone."""
-import argparse, collections, datetime, fnmatch, hashlib, json, pathlib, posixpath, re, subprocess, sys
+import argparse, collections, datetime, fnmatch, hashlib, importlib.util, json, pathlib, posixpath, re, subprocess, sys, urllib.parse, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 POINTS = {1: 'Changelog', 2: 'About.xml', 3: 'Roadmap', 4: 'Steam texts and news', 5: 'README, FAQ and guide', 6: 'How it was made', 7: 'Screenshots', 8: 'Proof of the tests', 9: 'Git'}
@@ -24,6 +24,10 @@ MODS = {
 }
 STATE = '{state}{version}-confirmed.json and {state}{version}-proof.json'
 GAME = '1.7'
+sys.dont_write_bytecode = True
+def tool(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), HERE/f'tools/{name}.py'); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); return module
+mods, lint = tool('compat-table'), tool('lint-docs')   # the table of other mods; the words of the pages
 
 # Who gave an idea is thanked where it ships: name, the idea, how the changelog speaks of it.
 CREDITS = [('Chris_::;[NOR]', 'attacks by animals, insects and mechanoids on the towns of others', r'(?i)\b(manhunt|infest|insect|mechanoid)')]
@@ -50,6 +54,11 @@ PICTURES = [
  (r'road-upkeep|place-resettled', 'UI/WITab_LocalTraces*.cs'), (r'town-memory|settlement-tab|town-peoples|world-tributary|friends-inside', 'UI/WITab_SettlementLife*.cs'), (r'town-command-icons', 'UI/LWIcons.cs'),
  (r'world-|movement-map|legend-|map-detail|relation-marks', 'UI/WorldOverlay.cs UI/Overlay*.cs UI/MovementOverlay.cs UI/RelationMarks.cs UI/WorldDrawLayer_*.cs UI/PartyInspect.cs'),
 ]
+
+# How the code asks for another mod, and the classes of Compat/ that speak of no mod in particular.
+ASKS = r'(?:IsActive|ActiveModWithIdentifier)\("([^"]+)"|PackageId = "([^"]+)"|packageIds = new\[\] \{([^}]*)\}'
+HELPERS = {'DuplicateInstall', 'ExactMethod', 'ModRaids', 'VanillaFixes'}
+STEAM_PAGE = r'steamcommunity\.com/(?:sharedfiles|workshop)/filedetails/\?id=(\d+)'
 
 # LINES: merges between branches of whole versions, not compared. SILENT: merges that sound like tests, tools or texts, only counted when the changelog has no line.
 SILENT = r'(?i)\d+\.\d+\.\d+-rc|\b(tests?|tours?|plans?|lint|trials?|fixtures?|probes?|harness|witness|hook guard|measurements?|reviews?|documents?|docs|texts|guide|changelog|change note|news from|upgrade-check|spikes|log|audit|repairs|playtest|playthrough)\b'
@@ -118,6 +127,7 @@ class Repo(Tree):
         t.added_files = t.git('diff', '--name-only', '--diff-filter=A', '--no-renames', t.base, 'HEAD').splitlines()
         saves = main_checkout()/'.work/golden-saves/user'
         t.saves = sorted({p.stem for p in saves.rglob('*.rws') if len(p.stem) > 4}) if saves.is_dir() else None
+        t.profiles = profiles(t.main_file('tools/regression.sh'))
     def git(t, *args, check=True):
         run = subprocess.run(['git', '-C', str(t.root), *args], capture_output=True, encoding='utf-8', errors='replace')
         if check and run.returncode: raise SystemExit(f'release-checklist: git {args[0]} failed in {t.root}: {run.stderr.strip()}')
@@ -128,6 +138,12 @@ class Repo(Tree):
         return t.cache[path]
     def raw(t, path): return (t.root/path).read_bytes() if (t.root/path).is_file() else b''
     def old(t, folder): return ''.join(t.git('show', f'{t.since}:{f}') for f in t.git('ls-tree', '-r', '--name-only', t.since, '--', folder).splitlines()) if t.since else ''
+    def dead(t, pages):
+        """Those of these Steam pages that are gone or hidden; None when Steam does not answer."""
+        ask = urllib.parse.urlencode({'itemcount': len(pages), **{f'publishedfileids[{i}]': p for i, p in enumerate(pages)}}).encode()
+        try: told = json.load(urllib.request.urlopen('https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/', ask, 30))['response']['publishedfiledetails']
+        except (OSError, ValueError, KeyError): return None
+        return {d['publishedfileid'] for d in told if d.get('result') != 1}
     def changed(t, commit):
         """The files of the mod that differ between a commit and HEAD, without About.xml; None when there is no such commit."""
         if not re.fullmatch(r'[0-9a-f]{7,40}', commit) or not t.git('rev-parse', '-q', '--verify', f'{commit}^{{commit}}', check=False): return None
@@ -137,6 +153,15 @@ def main_checkout():
     """The Living World checkout that holds .work: a worktree shares its .git."""
     common = subprocess.run(['git', '-C', str(HERE), 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True).stdout.strip()
     return pathlib.Path(common).parent if common else HERE
+
+def profiles(suite):
+    """The mods the test line plays with: of the second computer, and of the save-data folders that tools/regression.sh names. None without .work."""
+    work = main_checkout()/'.work'; line = work/'scripts-next/workers/pc2-compat.sh'
+    if not line.is_file(): return None
+    found = set(re.findall(r'\[\w+\]=([\w.]+)', (re.search(r'(?s)\bID=\((.*?)\)', line.read_text(encoding='utf-8')) or ['', ''])[1]))
+    for folder in set(re.findall(r'savedata-[a-z0-9]+', suite)):
+        if (config := work/folder/'Config/ModsConfig.xml').is_file(): found |= set(re.findall(r'<li>([^<]+)</li>', (re.search(r'(?s)<activeMods>(.*?)</activeMods>', config.read_text(encoding='utf-8-sig')) or ['', ''])[1]))
+    return {i.lower() for i in found} - {'ludeon.rimworld', 'brrainz.harmony', 'urekd.livingworld'}
 
 def wrong_phrases(t, key, *paths):
     for path in paths:
@@ -234,7 +259,7 @@ def steam(t):
         for i, (pattern, what, write) in enumerate(NEED):
             if not re.search(pattern, page): yield missing(f'4.need{i + 1}', t.mod.steam, f'lacks {what}', f'write "{write}".')
         yield from wrong_phrases(t, '4', t.mod.steam)
-        yield look('4.description', t.mod.steam, f'is every sentence of the Steam page true for {t.version}, and is the best of it there?', 'read it next to the changelog; correct it, or confirm it.', extra=t.version)
+        yield look('4.description', t.mod.steam, f'is every sentence of the Steam page true for {t.version}, and do the page and its pictures show the mod as a whole, not this release?', 'read it as a stranger, then next to the changelog; replace a line rather than add one, or confirm it.', extra=t.version)
     path = next((p for p in (f'docs/workshop-{t.version}-news.md', f'docs/workshop-{t.short}-news.md') if t.has(p)), None) if t.mod is MODS['LivingWorld'] else None
     for name, _, body in t.sections():
         if name == t.version and not path: yield from fits('4.note', 'CHANGELOG.md', body, f'the section [{t.version}], which tools/release.sh sends as the change note when there is no news file,')
@@ -260,18 +285,10 @@ def amounts(text):
 def settings(text): return {k: re.sub(r'\s+', ' ', v).strip() for k, v in re.findall(r'(?s)<(LW_Settings_\w+)>(.*?)</\1>', text)}
 def label(text): return re.sub(r'\s*(\([^)]*\)|:.*)$', '', re.sub(r':? \{\d\}.*$' if text.count('{') == 1 and re.search(r': \{', text) else r'$^', '', text)).replace('{0}', '…').strip()
 
-def anchors(text):
-    """The anchors GitHub makes of the headings of a page."""
-    seen, found = collections.Counter(), set(re.findall(r'<a (?:id|name)="([^"]+)"', text))
-    for head in re.findall(r'(?m)^#{1,6} +(.+?)\s*#*$', re.sub(r'(?ms)^```.*?^```', '', text)):
-        slug = re.sub(r'[^\w\- ]', '', re.sub(r'\[(.*?)\]\(.*?\)', r'\1', head).lower()).replace(' ', '-')
-        found.add(slug + (f'-{seen[slug]}' if seen[slug] else '')); seen[slug] += 1
-    return found
-
 def kept_back(t):
     """What tools/export-public.sh leaves out of the public repository."""
-    return (re.search(r'(?s)exclude=\((.*?)\)', t.leaks) or ['', ''])[1].split() if t.mod is MODS['LivingWorld'] else []
-def is_public(t, path): return not any(path == e or path.startswith(e + '/') for e in kept_back(t))
+    return lint.kept_back(t.leaks) if t.mod is MODS['LivingWorld'] else []
+def is_public(t, path): return lint.is_public(path, kept_back(t))
 
 def links(t):
     for path in filter(lambda p: is_public(t, p), t.glob(*t.mod.docs)):
@@ -284,10 +301,44 @@ def links(t):
             target, _, anchor = target.partition('#'); target = posixpath.normpath(target)
             if not t.has(target): yield missing('5.link', path, f'the link {link} leads nowhere', 'correct it, or add the file.')
             elif not is_public(t, target): yield missing('5.unpublished', path, f'the link {link} leads to a file that is not published', 'take the link out: tools/export-public.sh leaves that file out.')
-            elif anchor and target.endswith('.md') and anchor not in anchors(t.read(target)): yield missing('5.link', path, f'the link {link} names a heading that is not there', 'take the heading as GitHub writes it: small letters, "-" for a space, no other signs.')
+            elif anchor and target.endswith('.md') and anchor not in lint.anchors(t.read(target)): yield missing('5.link', path, f'the link {link} names a heading that is not there', 'take the heading as GitHub writes it: small letters, "-" for a space, no other signs.')
+
+def style(t):
+    """What tools/lint-docs.py sees of docs/STYLE.md in the public pages."""
+    found = list(lint.texts({p: t.read(p) for p in t.glob(*t.mod.docs) if p.endswith('.md') and p != 'CHANGELOG.md' and is_public(t, p)}))
+    for f in found:
+        if f.kind == 'label': yield missing('5.label', f.page, f'line {f.line} says {f.text}', 'write the name the game shows.')
+        if f.kind == 'doubled': yield missing('5.doubled', f.page, f'line {f.line} is {f.text}', 'keep it in one place and link there.')
+    soft = collections.Counter(f.page for f in found if f.kind in ('long', 'habit'))
+    if soft: yield look('5.style', min(soft), f'{soft.total()} long sentences or worn words in ' + ', '.join(f'{p} ({n})' for p, n in sorted(soft.items())), 'python3 tools/lint-docs.py shows them; rewrite them after docs/STYLE.md, or confirm that they are right.', sorted(soft))
+
+def compat(t):
+    """The table of other mods: every mod we test with or write code for has a row, the pages say what the rows say, and no row is out of date in silence."""
+    living, rows, bad = t.mod is MODS['LivingWorld'], mods.rows(t.read(mods.DATA)), False
+    for said in mods.faults(rows): bad = True; yield missing('5.mods', mods.DATA, said, 'correct the row; tools/compat-table.py explains the columns.')
+    if bad: return
+    for path, front in ((mods.PAGE, False), (mods.FRONT, True)):
+        text = t.read(path)
+        if (living or not front) and not mods.MARKS.search(text) or mods.fill(text, rows, front) != text: yield missing('5.mods.page', path, f'does not show the table as {mods.DATA} has it', 'keep the lines <!-- mods --> and <!-- /mods --> in the page and run tools/compat-table.py.')
+    old = sorted((number(v[1:]) for v in t.tags if re.fullmatch(r'v\d+\.\d+\.\d+', v) and number(v[1:]) < number(t.version)), reverse=True)[:2]
+    for r in rows:
+        if not r['last']: continue
+        if mods.number(r['last']) > number(t.version) and not r['why']: yield missing('5.mods.last', mods.DATA, f'{r["mod"]}: last tried with {r["last"]}, which is later than {t.version}', 'write the version it was played with, or under "why" that it was a test build.')
+        elif r['how'] == 'played' and not r['why'] and old and mods.number(r['last']) < old[-1]: yield missing('5.mods.last', mods.DATA, f'{r["mod"]}: last played with {r["last"]}, two releases ago or more', 'play it again and write the version under "last", or say under "why" why it was not.')
+    pages = {r['steam']: mods.DATA for r in rows if r['steam']}
+    for path in filter(lambda p: is_public(t, p), t.glob(*t.mod.docs)): pages.update({p: path for p in re.findall(STEAM_PAGE, t.read(path)) if p not in pages})
+    if (dead := t.dead(sorted(pages))) is None: yield look('5.mods.steam', mods.DATA, 'Steam does not answer, so nobody knows whether the pages we link are still there', 'run it again with a network, or open the links.')
+    for page in sorted(dead or ()): yield missing('5.mods.steam', pages[page], f'the Steam page {page} is gone or hidden', 'link the page that took its place, or say that it is gone and take the link out.')
+    if not living: return
+    known = {i for r in rows for i in r['ids'].split()}; code = {c for r in rows for c in r['code'].split()}; row = f'add a row to {mods.DATA}, or the id to the row it has, and run tools/compat-table.py.'
+    if t.profiles is None: yield look('5.mods.profiles', mods.DATA, 'the profiles of the test line are not on this machine', 'run it on the machine that has them, or confirm that every mod we test with has a row.')
+    for i in sorted((t.profiles or set()) - known): yield missing('5.mods.profiles', mods.DATA, f'has no row for {i}, which we test with', row)
+    asked = {i.lower(): f for f in t.glob(SRC + '*.cs') if '/Testing/' not in f for one, two, more in re.findall(ASKS, t.read(f)) for i in [one or two] * bool(one or two) + re.findall(r'"([^"]+)"', more)}
+    for i in sorted(asked.keys() - known - {'urekd.livingworld'}): yield missing('5.mods.code', mods.DATA, f'has no row for {i}, which {asked[i].rsplit("/", 1)[1]} asks for', row)
+    for name in sorted({f.rsplit('/', 1)[1][:-3] for f in t.glob(SRC + 'Compat/*.cs')} - code - HELPERS): yield missing('5.mods.code', mods.DATA, f'no row names the class {name}', 'write it under "code" in the row of its mod, or into HELPERS in tools/release-checklist.py when it speaks of none.')
 
 def docs(t):
-    yield from links(t)
+    yield from links(t); yield from style(t); yield from compat(t)
     yield from wrong_phrases(t, '5', *[p for p in t.glob('README.md', 'docs/FAQ.md', 'docs/guide/*.md') if t.has(p)])
     if m := re.search(r"What's new in (\d+\.\d+(?:\.\d+)?)", t.read('README.md')):
         if not t.names(m[1]): yield missing('5.whatsnew', 'README.md', f'has "{m[0]}"', f'make it "What\'s new in {t.short}" and tell what is new since {t.since or "the last release"}.')
@@ -319,9 +370,14 @@ def made(t):
 
 def screenshots(t):
     living = t.mod is MODS['LivingWorld']
-    for shot in dict.fromkeys(re.findall(re.escape(t.mod.pictures) + r'[\w./-]+\.(?:png|jpg)', t.read('README.md'))):
+    shown = {shot: 'README.md' for shot in re.findall(re.escape(t.mod.pictures) + r'[\w./-]+\.(?:png|jpg)', t.read('README.md'))}
+    for page in t.glob(*t.mod.docs):
+        if page.endswith('.md') and is_public(t, page):
+            for path in re.findall(r'!\[[^\]]*\]\(([\w./-]+\.(?:png|jpg))\)', t.read(page)):
+                if (shot := posixpath.normpath(posixpath.join(posixpath.dirname(page), path))).startswith(t.mod.pictures): shown.setdefault(shot, page)
+    for shot, page in shown.items():
         name = shot.rsplit('/', 1)[1]
-        if not t.has(shot): yield missing('7.exists', 'README.md', f'shows {shot}, which does not exist', 'take the picture (tools/uitour.sh) or take the line out.'); continue
+        if not t.has(shot): yield missing('7.exists', page, f'shows {shot}, which does not exist', 'take the picture (tools/uitour.sh) or take the line out.'); continue
         want = next((files for pattern, files in PICTURES if re.match(pattern, name) or re.search(pattern, name) and not pattern.startswith('world')), 'UI/*.cs').split() if living else ['*.cs']
         drawn = [f for f in t.glob(*[(SRC if living else 'Source/') + w for w in want]) if '/Testing/' not in f]
         if not drawn: yield missing('7.map', 'tools/release-checklist.py', f'PICTURES says {name} shows {" ".join(want)}, which is gone', 'name the file that draws it now.'); continue
@@ -413,7 +469,10 @@ class Sample(Tree):
           'docs/guide/settings.md': '# Settings\n## Bandits & tolls\n- **Bandit tolls** (default on) — After fifteen days, at most 20% of your silver.\n',
           m.keyed + 'X.xml': '<LW_Settings_Tolls>Bandit tolls ({0}×)</LW_Settings_Tolls><LW_Settings_TollsDesc>From day one? No: after 15 days, at most 20 %.</LW_Settings_TollsDesc><LW_Settings_Kept>Your choice is kept.</LW_Settings_Kept>',
           m.pictures + 'chronicle-news.png': 'picture', SRC + 'UI/MainTabWindow_Chronicle.cs': 'code', 'Source/ContactTracing/Letter.cs': 'code', '.work': '',
+          SRC + 'Compat/FriendCompat.cs': 'PackageId = "A.Friend"; new[] { }', mods.DATA: ','.join(mods.COLUMNS) + '\nmod,Friend,12,a.friend,FriendCompat,yes,played,0.1.0,,Nothing to set.,x\n', mods.PAGE: '# Mods\n<!-- mods -->\n<!-- /mods -->\n',
         }
+        t.texts['README.md'] += '\n<!-- mods -->\n<!-- /mods -->\n'; t.profiles, t.gone = {'a.friend'}, set()
+        for path in (mods.PAGE, mods.FRONT): t.texts[path] = mods.fill(t.texts[path], mods.rows(t.texts[mods.DATA]), path == mods.FRONT)
         t.tags = ['v0.1.0', 'v0.1.1']; t.merges = ['Merge: the toll of a bandit camp', 'Merge draft/tolls into prep/v02', 'Merge fix/v01 into fix/v02', 'Merge 0.2.0-rc1', 'Merge the repaired UI tour']
         t.messages = [['a1', 'P <p>', 'Ask for a toll'], ['a2', 'P <p>', 'Merge the AI storyteller, written by hand']]
         t.dirty, t.pushed, t.saves, t.added_files = [], True, ['Colony Nine'], ['README.md']
@@ -425,6 +484,7 @@ class Sample(Tree):
     def read(t, path): return t.texts.get(path, '')
     def raw(t, path): return t.read(path).encode()
     def old(t, folder): return '<LW_Settings_Old>Old one</LW_Settings_Old>'
+    def dead(t, pages): return None if t.gone is None else t.gone & set(pages)
     def changed(t, commit): return {'good': [], 'stale': ['Defs/X.xml']}.get(commit)
     def confirm(t): t.texts[f'{t.mod.state}0.2.0-confirmed.json'] = json.dumps({i.key: {'who': 'p', 'when': 'd', 'seen': t.seen(i)} for _, i in judge(t) if i.status == 'LOOK'})
     def put(t, path, old, new):
@@ -451,8 +511,13 @@ BAD = [
  ('5.link', 'MISSING', text('README.md', '#bandits--tolls', '#bandits-tolls')), ('5.link', 'MISSING', text('README.md', 'settings.md', 'none.md')), ('5.link', 'MISSING', text('steam', 'ROADMAP.md', 'ROAD.md')), ('5.unpublished', 'MISSING', lambda t: (t.texts.update({'specs/x.md': 'x'}), t.put('docs/FAQ.md', '#faq', '../specs/x.md'))),
  ('5.whatsnew', 'MISSING', text('README.md', 'in 0.2', 'in 0.1')), ('5.credit', 'MISSING', text('README.md', 'Chris_::;[NOR]', 'somebody')), ('5.players', 'MISSING', text(LOG, 'Ann [X]', 'a player')), ('5.players', 'MISSING', text('README.md', PLAYERS, 'Players')), ('5.phrase1', 'MISSING', text('docs/FAQ.md', '[above]', 'Every part can be switched off. [above]')),
  ('5.setting', 'MISSING', text(GUIDE, '**Bandit tolls**', '**Tolls**')), ('5.numbers.Tolls', 'LOOK', text(GUIDE, 'fifteen', 'ten')), ('5.numbers.Tolls', 'LOOK', text('keyed', '20 %', '25 %')),
+ ('5.label', 'MISSING', text('docs/FAQ.md', '[above]', 'Choose **Sell them now**. [above]')), ('5.style', 'LOOK', text('docs/FAQ.md', '[above]', 'It goes off when possible. [above]')), ('5.style', 'LOOK', text('docs/FAQ.md', '[above]', 'You ' + 'go ' * 30 + 'home. [above]')),
+ ('5.doubled', 'MISSING', text('docs/FAQ.md', '[above]', 'The town pays for what you bring and it remembers who came to help it.\n\n' * 2 + '[above]')),
+ ('5.mods', 'MISSING', gone(mods.DATA)), ('5.mods', 'MISSING', text(mods.DATA, 'yes,played', 'yes,read')), ('5.mods.page', 'MISSING', text(mods.PAGE, 'Nothing to set', 'Nothing')), ('5.mods.page', 'MISSING', text('README.md', 'Nothing to set', 'Nothing')), ('5.mods.page', 'MISSING', text(mods.PAGE, '<!-- mods -->', '')),
+ ('5.mods.last', 'MISSING', text(mods.DATA, '0.1.0', '<0.1.0')), ('5.mods.last', 'MISSING', text(mods.DATA, '0.1.0', '0.3.0')), ('5.mods.steam', 'MISSING', put(gone={'12'})), ('5.mods.steam', 'MISSING', lambda t: (text('docs/FAQ.md', '[above]', '[x](https://steamcommunity.com/sharedfiles/filedetails/?id=34) [above]')(t), vars(t).update(gone={'34'}))), ('5.mods.steam', 'LOOK', put(gone=None)),
+ ('5.mods.profiles', 'MISSING', put(profiles={'a.friend', 'b.stranger'})), ('5.mods.profiles', 'LOOK', put(profiles=None)), ('5.mods.code', 'MISSING', text(mods.DATA, 'FriendCompat', '')), ('5.mods.code', 'MISSING', text(SRC + 'Compat/FriendCompat.cs', '{ }', '{ }; packageIds = new[] { "b.one", "b.two" }')),
  ('6.version', 'MISSING', text('docs/HOW-IT-WAS-MADE.md', '0.2', '0.20')), ('6.phrase1', 'MISSING', text('docs/HOW-IT-WAS-MADE.md', 'Tested', 'Every subsystem can be switched off. Tested')),
- ('7.exists', 'MISSING', gone('shot')), ('7.chronicle-news.png', 'LOOK', lambda t: t.last.update({k: 10 for k in t.last if k.endswith('.cs')})), ('7.map', 'MISSING', lambda t: [t.texts.pop(f) for f in list(t.texts) if f.endswith('.cs')]),
+ ('7.exists', 'MISSING', gone('shot')), ('7.exists', 'MISSING', lambda t: t.put('docs/FAQ.md', '[above]', f'![x]({posixpath.relpath(t.mod.pictures, "docs")}/none.png) [above]')), ('7.chronicle-news.png', 'LOOK', lambda t: t.last.update({k: 10 for k in t.last if k.endswith('.cs')})), ('7.map', 'MISSING', lambda t: [t.texts.pop(f) for f in list(t.texts) if f.endswith('.cs')]),
  ('8.tour', 'MISSING', text('proof', '"tour"', '"other"')), ('8.tour', 'MISSING', lambda t: t.texts.update({f'{t.mod.state}0.2.0-proof.json': t.read(f'{t.mod.state}0.2.0-proof.json').replace('good', 'stale')})), ('8.upgrade-0.1.0', 'MISSING', text('proof', '"upgrade-0.1.0"', '"other"')),
  ('8.tour', 'MISSING', lambda t: t.texts.update({f'{t.mod.state}0.2.0-proof.json': t.read(f'{t.mod.state}0.2.0-proof.json').replace('good', 'nowhere')})), ('8.file', 'MISSING', text('proof', '{', '')),
  ('9.clean', 'MISSING', put(dirty=['README.md'])), ('9.pushed', 'MISSING', put(pushed=False)), ('9.attribution', 'MISSING', put(messages=[['a', 'P <p>', 'x\n\nCo-Authored-By: Claude <x>']])), ('9.attribution', 'MISSING', put(messages=[['a', 'P <p>', 'Generated with [Claude Code]']])),
@@ -460,7 +525,7 @@ BAD = [
  ('9.private', 'MISSING', put(added=[('README.md', 'write to some.one' + '@firm.net')])), ('9.saves', 'MISSING', put(added=[('README.md', 'as in Colony Nine')])), ('9.saves', 'MISSING', lambda t: (t.texts.update({'x/A.rws': ''}), t.added_files.append('x/A.rws'))),
  ('9.saves', 'LOOK', put(saves=None)), ('9.words', 'MISSING', put(leaks='')),
 ]
-ONLY_LIVING = {'5.unpublished', '2.phrase1', '4.news', '4.news.placeholder', '4.news.length', '4.credit', '4.ingame', '5.credit', '5.players', '5.setting', '5.numbers.Tolls', '8.upgrade-0.1.0'}
+ONLY_LIVING = {'5.unpublished', '2.phrase1', '4.news', '4.news.placeholder', '4.news.length', '4.credit', '4.ingame', '5.credit', '5.players', '5.setting', '5.numbers.Tolls', '5.mods.profiles', '5.mods.code', '8.upgrade-0.1.0'}
 
 def selftest():
     wrong = []; tried = {mod: set() for mod in MODS}

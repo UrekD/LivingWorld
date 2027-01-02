@@ -6,7 +6,7 @@ Select a named merchant visiting your colony. Open **Orders with …**. Grey cho
 
 | You want to… | Choose | Who pays |
 |---|---|---|
-| Fill an order the merchant offers | **Sell them now** in the letter, if available, or **Take the order** | The town reserves silver and pays on delivery. |
+| Fill an order the merchant offers | **Sell now** in the letter if you have the goods, otherwise **Accept** | The town reserves silver and pays on delivery. |
 | Promise goods you'll make | **Offer goods…** | The town offers a fixed price based on its market, rounded to the nearest 5 silver. |
 | Buy supplies for later | **Order goods…** or **Order from town…** by the trade search box | You pay the quoted premium price if you accept delivery. |
 
@@ -32,7 +32,7 @@ Reserve surplus cloth, components or medicine. You can have one purchase per mer
 
 With *Parties on the world map* on, your storyteller still decides when to send groups. Nearby factions get better odds if they're at peace with you and have zero goodwill or better. They need an eligible town within 20 tiles, up to 40 in sparsely settled country. Shut towns can't send anyone. Nearby factions compete for the same visits.
 
-Distance, local fame, a road from the nearest eligible town and a trade pact all count. With five otherwise equal factions, each starts at 20 chances in 100. Give just one a town halfway within reach and it gets about 25. A road or pact brings that to 27, both to 29. Each faction keeps between half and one and a half times its usual chance. With no qualifying neighbour, the odds stay the same.
+Factions with a town near you send caravans more often. A road to that town raises the chance further, and so do a trade pact and your fame there. No faction gets more than one and a half times its usual chance or less than half of it. Without a town in reach, nothing changes.
 
 The town named on arrival may be farther away. A faction can send another town's merchant, especially for an order. Requests, deals and invitations keep their own towns. Hospitality picks its guests.
 
@@ -110,7 +110,7 @@ Trade partners can spend treasury silver on roads. Tribes lay dirt and others la
 
 Select a caravan on foot, click **Build road…** and choose a route up to 30 links long. Workers stop to lay each link, then move on. Dirt costs labour alone. Stone needs 25 stone blocks per link.
 
-With *Road contracts*, *Roads* and *Settlement economies*, nearby trade partners unable to finish a road may pay you to connect them. After the first 15 days, offers come at least 30 days apart, one at a time. Finish within 60 days for standing with both towns and silver by drop pod. A payer who has less than the price by then pays what it has. The deal ends if a town falls, changes hands or the road is finished without your work.
+With *Road contracts*, *Roads* and *Settlement economies*, nearby trade partners unable to finish a road may pay you to connect them. After the first 15 days, offers come at least 30 days apart, one at a time. Finish within 60 days for standing with both towns and silver by drop pod. If the faction runs short of silver, you get only what's left when you finish the road. The deal ends if a town falls, changes hands or the road is finished without your work.
 
 Select a tile for **Road links**. Check the next tile, road type, builders, contract towns and work in progress. A note explains missing, shared or inactive upkeep and discrepancies with the records. A link your caravan laid stays protected. A shared link needs only one active maintainer. A neglected road can decay one tier at a time when its builders or endpoints vanish or turn hostile.
 
@@ -128,7 +128,7 @@ Credit applies to local fame and eligible goodwill. Goodwill requires that your 
 
 For pickup, enable *Parties on the world map*. Leave the body unburied, unforbidden and in place at a surface home. Booking ends the trade visit. Keep silver available until loading. Payment is final then. A fight or a death needn't cancel pickup if someone can still carry the body. Abandoning home can leave it with the party.
 
-Use **Call off** on the body to cancel before collection. You can retry failed bookings. Track progress by letter, in **Region** or on the map. Bandits can turn couriers back or take the body.
+Use **Call off pickup** on the body to cancel before collection. You can retry failed bookings. Track progress by letter, in **Region** or on the map. Bandits can turn couriers back or take the body.
 
 ## Hard drugs and medicine
 

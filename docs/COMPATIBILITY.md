@@ -68,7 +68,7 @@ The version is ours, the last one we tried the mod with. 0.6.1 and 0.16.0 were t
 | [Hospitality (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3509486825) | Works, with a note | Played in test games | 0.22.0 | Guests can come from real towns, and how you treat them is remembered there. If a [warning about a failed check](#more-about-some-of-them) comes up, tell us. |
 | [Mercenaries For Me (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3853130842) | Works, with a note | Played in test games | 0.22.1 | A squad hired against you [marches from a town](guide/wars.md#raids-on-your-colony), with a warning. It can be up to 60% stronger than the letter says. |
 | [Remember Me?](https://steamcommunity.com/sharedfiles/filedetails/?id=3825534021) | Works, with a note | Played in test games | 0.22.0 | A colonist who returns as a ruler keeps name and seat. Its author advises against taking it out in the middle of a game. |
-| [Rimsential - Spaceports (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3225120958) | Works, with a note | Played in test games | 0.21.0 (not played again for 0.22) | Some visitors land by shuttle instead of walking. We played a copy [built for 1.7](compat-hospitality-spaceports.md), not the one from Steam. |
+| [Rimsential - Spaceports (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3225120958) | Works, with a note | Played in test games | 0.21.0 (not played again for 0.22) | Some visitors land by shuttle instead of walking. We played a copy built for 1.7, not the one from Steam. |
 | [SpineLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3778463813) | Works, with a note | Played in test games | before 0.1.0 (not in our newer tests yet) | The library Faction Lens needs. We played the two together. |
 | [They Remember](https://steamcommunity.com/sharedfiles/filedetails/?id=3803185224) | Works, with a note | Played in test games | 0.22.0 | It learns of prisoners who go home by ransom or peace. Version 0.1.9 writes a red “Could not find player faction” when a world is made. |
 | [Trader Ships (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3828162134) | Works, with a note | Played in test games | before 0.1.0 (not in our newer tests yet) | Ran without an error, but we did not trade with a ship. |
@@ -115,5 +115,3 @@ The version is ours, the last one we tried the mod with. 0.6.1 and 0.16.0 were t
 - **Mercenaries For Me.** Squads you hire yourself keep to the rules of that mod.
 - **They Remember.** It remembers people, Living World remembers what towns think of you. Taking it out of a running game leaves some red lines at the next load.
 - **Towns built by other mods.** Towns of Vanilla Base Generation Expanded, Medieval 2 and Classical get no extra pile of loot from us.
-
-How the tests with Hospitality and Spaceports were done: [notes for modders](compat-hospitality-spaceports.md).

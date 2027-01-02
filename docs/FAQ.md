@@ -1,224 +1,250 @@
 # Living World FAQ
 
-[Your first year](guide/first-year.md) · [Settings](guide/settings.md) · [Trouble with a save](#saves-compatibility-and-removal) · [Performance](#performance) · [Map icons](#what-do-the-world-map-icons-mean)
+- **Something happened:** [a letter waits for an answer](#do-i-have-to-answer) · [a raid was announced](#i-got-a-raid-warning-where-are-they) · [a raid came without warning](#why-was-there-no-warning) · [the traders stay away](#why-dont-traders-come-anymore) · [a colonist was kidnapped](#can-i-bring-a-kidnapped-colonist-home)
+- **Change something:** [fewer letters, attacks or lines](#i-want-a-quieter-game) · [freeze or reset faction technology](#can-i-reset-factions-to-their-vanilla-tech-level) · [where the settings are](#where-are-the-settings) · [it lags](#the-game-lags--what-can-i-do)
+- **Your save:** [add the mod](#can-i-add-it-to-an-existing-colony) · [update it](#are-my-old-saves-compatible-after-an-update) · [remove it](../README.md#upgrading-or-removing-the-mod) · [other mods](COMPATIBILITY.md) · [report a problem](#how-do-i-report-a-problem)
+
+New here? Start with [your first year](guide/first-year.md).
+
+## Letters and raids
+
+### Do I have to answer?
+
+No, but ignoring a letter can cost you. Check **Chronicle → Region → Open matters** for orders, demands and deadlines.
+
+| The letter | What you decide, and what silence does | More |
+|---|---|---|
+| **An order from …** | You have a day to decide. **Sell now** if you have the goods. **Accept** gives you 20 days to get them ready. Ignoring or rejecting the offer costs nothing. | [Orders](guide/trade.md#when-you-owe-the-goods) |
+| **Tribute demanded** | You have five days to pay. Silence counts as a refusal, and a raid may follow. | [Demands](guide/wars.md#requests-demands-and-aid) |
+| **Ransom for …** | You have 42 days from the first offer before the colonist joins the captors' faction. The clock stops while the town's gates are shut or you have no surface home. | [Kidnapped colonists](guide/wars.md#kidnapped-colonists) |
+| Two **Stand with …** buttons | Click either to preview the cost. Nothing happens until you confirm. Close the letter to stay out. | [Choosing a side](guide/wars.md#choosing-a-side-in-a-war) |
+| **… is at war**, with **Stand aside** | **Stand with …** immediately makes your free town's enemy yours. If you don't answer within three days, you stand aside and the town resents it. | [Free towns](guide/rulers.md#tributaries-and-holding-conquered-towns) |
+| **World news** | Nothing. It's only a digest. | [Letters and digests](guide/history.md#letters-digests-and-following) |
+
+### I got a raid warning. Where are they?
+
+Open [Groups on the move](guide/movement.md#turning-it-on) and select the band for its estimated arrival time. [How many fighters should I expect?](guide/wars.md#how-many-fighters)
+
+- **Your caravan intercepted the band.** The raid is over, even if you lost.
+- **“… turned back.”** Check whether you paid tribute or made peace while the band was marching. It may also have found no way onto your map. The message doesn't give a reason.
+- **“… reached … but did not attack, and turned back.”** The game couldn't put together a group of attackers. If this happens again, send us a [report](#how-do-i-report-a-problem) with the message, the faction and the time.
+
+### Why was there no warning?
+
+Drop pods and raids from quests never give one. A raid on foot also comes at once if no enemy town can send it. The last sentence of the raid letter usually says why. [More about raids](guide/wars.md#raids-on-your-colony)
+
+<a name="can-i-make-the-world-map-draw-less"></a>
+<a name="how-do-i-change-how-busy-the-world-map-is"></a>
+
+### I want a quieter game
+
+All of these are in the [settings](#where-are-the-settings). Search for the name.
+
+- **Fewer letters:** increase **Digest every … days**. Turning **World news letters** off also stops invitations to take sides between neighbours. A free town you hold can still ask for help.
+- **Fewer attacks:** set **Danger from the world** to *as vanilla*. Enemies stop demanding tribute and raiding you for revenge. Your storyteller still sends raids, and bands already on the way still arrive.
+- **No tolls on the road:** set **Bandit camp frequency** to 0×.
+- **Fewer lines on the map:** set **Map detail** to *quiet*. The groups still travel. *Colony-focused* keeps the lines of groups that have stopped or are heading your way.
+- **Fewer groups on the map:** set **World traffic** to *quiet*, or turn off **Towns send travellers to each other**.
 
 ## Installing
 
 ### How do I install the mod?
 
-Use RimWorld 1.7. Subscribe on the [Steam Workshop](https://go.urek.eu/lw) or copy the `LivingWorld` folder into `RimWorld/Mods/`. Enable Harmony and Living World in **Mods**, with Harmony first. **Use a copy of your save.**
+Subscribe on the [Steam Workshop](https://go.urek.eu/lw) or [unpack the ZIP from GitHub](../README.md#building-and-older-versions). In **Mods**, put Harmony first. **Use a copy of your save.**
 
 ### Can I add it to an existing colony?
 
-Yes. The world starts recording when you add the mod. A colony that has already landed skips prehistory, even on day one. Only new worlds get the welcome letter.
+Yes. To keep Biotech pollution, turn off [The land recovers](guide/settings.md#expansions) before loading. Records start when you add the mod. Existing colonies skip the welcome letter and the 30 years of history. [Start with the quill](guide/first-year.md#already-landed) on the bottom bar.
 
 <a name="settings-at-a-glance"></a>
 
 ### Where are the settings?
 
-Open **Mods → Mod settings → Living World** or use the pause menu. **Search settings** accepts names and topics. Inactive rows explain what they need. The [settings guide](guide/settings.md) lists defaults and dependencies.
+Open **Options → Mod options → Living World**. You can search by name or topic. A grey row says what it needs. The [settings guide](guide/settings.md) lists what each one does and how it starts.
 
 ### What if I have both the Workshop version and a local copy?
 
-Enable only one. Two copies can stop the simulation. Check the startup error for both folders and the main menu for a warning. Disable one in **Mods** or unsubscribe, then reload. Don't save with both active.
+Enable only one of them and start the game again. With two, the simulation can stop, and the main menu warns you. Don't save while both are active.
 
 ## Saves, compatibility and removal
 
+### Are my old saves compatible after an update?
+
+Yes, back to 0.5.2. Make a backup first.
+
+**Coming to 0.22 or 0.22.1:**
+
+- With Biotech, polluted land slowly recovers, also in a game you already play. To keep the pollution, turn off [The land recovers](guide/settings.md#expansions) in the main menu before you load the save, or at least before you unpause. Turning it off later doesn't bring the pollution back. If the row is grey and names World Pollution Decay, that mod decides.
+- Colonists already away as fighters get the new odds. Their gear and health on the day of the battle count.
+- **Why?** has no reasons for older wars and raids. Older wars don't ask you to take a side, and prisoners who left earlier aren't listed.
+
+**Coming from a very old version:** check **History before landing**, **Visitor recollections** and, inside the save, **Frontier expeditions**. Your old choices may be gone.
+
+**Going back:** load the save from before the update, with the version that made it. An older version can't safely load a newer save.
+
 ### Can I remove the mod mid-save?
 
-Yes. [Back up and prepare the save first](../README.md#upgrading-or-removing-the-mod). Preparation settles envoy balances, disbands parties and returns travelling colonists to a home, caravan or world custody. It ends contracts, requests and invitations, clears mod letters, memories and social log entries, and stops this world's simulation. Kidnapped colonists remain on RimWorld's captive list. Town ransom offers end.
+Yes, in [three steps](../README.md#upgrading-or-removing-the-mod). **Prepare this save for removing the mod** sends travelling colonists home and returns silver that is out with an envoy. It ends contracts, requests and invitations, and clears the mod's letters and memories. Kidnapped colonists stay on RimWorld's own list of captives, but their towns no longer offer a ransom.
 
 ### Can I just disable the mod without preparing?
 
-You risk losing people, silver and bodies on the road. An open town defence map can turn into a ruin and cost a faction its last town. If you've already disabled Living World, re-enable it and reload the last save from before removal.
+You can lose people, bodies and silver that are on the road, and even a town you're defending. Already done? Enable the mod again and load your last save from before that.
 
 ### What if preparation stops?
 
-Keep the mod enabled. Completed transfers are final. Follow the message before retrying. Bring everyone out of a town defence, make room for silver at home or in a caravan, clear space at home for a body or restore missing definitions as needed.
+Keep the mod enabled. You keep anything already returned. Fix the problem named in the message, then press **Prepare this save for removing the mod** again.
 
-Let freed colonists reach a surface home first. After three days preparation can continue without them. The message names anyone the game still counts as kidnapped.
+- Bring everyone out of a town you're defending.
+- Make room at home or in a caravan for silver, or at home for a body.
+- Wait for freed colonists to reach home. After three days you can retry even if they're still away.
+- If a definition is missing, enable the mod it belongs to again.
+
+The message also names anyone the game still counts as kidnapped.
 
 ### Can I switch back on after preparing?
 
-Yes. In the loaded game choose **Switch Living World back on for this save**. Cancelled deals and lost memories stay gone.
-
-### Are my old saves compatible after an update?
-
-Yes, back to 0.5.2. Back up before updating.
-
-**Coming to 0.22:**
-
-- With Biotech, [polluted land starts to recover](guide/settings.md#pollution), also in a running game. To keep it, turn off **The land recovers** from the main menu before you load the save, or at least before you unpause. Turning it off later doesn't bring pollution back.
-- Fighters already away get the new chances, with the gear and health they have at the battle. Contracts that were already running still strengthen the garrison by 40.
-- Older wars and raids have no reasons under **Why?**. Wars already running offer no side. Prisoners who left earlier aren't listed and colonies that fell earlier get no entry.
-
-**Going back:** load the save from before the update with the version that made it. Loading a newer save in an older version is unsupported.
-
-**Coming from a very old version:** Existing worlds keep their past. Check *History before landing* and *Visitor recollections* if you had changed them. Defaults are now 30 years and on. Previously disabled bandit camps start at 0×. Check *Frontier expeditions* inside older saves.
-
-For [v0.2.0](../CHANGELOG.md), an unresolved raid can cost a town its original levy, up to the smaller of its garrison and the raid points. If a duplicate passenger blocks recovery, restore a backup from before the duplication.
+Yes. In the loaded game, choose **Switch Living World back on for this save**. Cancelled deals and lost memories don't come back.
 
 ### Which mods are known not to work with Living World?
 
-Other world simulations, such as Rim War and World Domination 2.0. Use one per save. [The table of mods](COMPATIBILITY.md) says which ones clash and why, which ones work, and what to set.
+Other world simulations, such as Rim War and World Domination 2.0. Use one per save. [The table of mods](COMPATIBILITY.md) has the rest.
 
 ### A mod I use fails with MissingMethod errors — is that Living World?
 
-Check for a 1.7 update to the mod named in the error. A 1.6 build can call a method that no longer exists. If Living World appears in the stack trace, include it in your report.
+Usually not. Look for a 1.7 update of the mod the error names. If Living World is in the error too, [tell us](#how-do-i-report-a-problem).
 
 ### How do I report a problem?
 
-Choose **Write a report** at the bottom of the settings, even from the main menu. Attach the text file to a [GitHub issue](https://github.com/UrekD/LivingWorld/issues) or Workshop report. [Here's what it contains](guide/settings.md#diagnostics). Nothing is sent automatically.
+Press **Write a report** at the bottom of the settings. It works in the main menu too. Attach the file to an [issue on GitHub](https://go.urek.eu/lw-bug) or a comment on Steam, and say what you did before it happened. [What's in the file](guide/settings.md#diagnostics) · The mod sends nothing by itself.
 
 ## Performance
 
 ### How much does it cost?
 
-In a 60-day run, daily world updates averaged 4.6 ms. The longest took 49 ms on landing day and 23 ms thereafter. Generating 30 years took four seconds. A separate first day after loading took 100 ms including code compilation. Group movement costs extra. Larger planets usually have more towns to process.
+On a four-core laptop with about 120 towns, the daily update took 4.6 ms on average. The longest took 49 ms on the day of landing and 23 ms after that. Generating 30 years of history took four seconds. Groups moving on the map cost a little extra.
 
-These are measurements of 0.19.0-rc4 on 29 December 2026. A four-core Windows laptop with 16 GB ran without graphics, other mods, games or builds. It used all DLCs, default settings, 30% coverage and about 120 towns.
+We measured this over 60 days on 29 December 2026, with a test build of 0.19, all DLCs and no graphics or other mods. Larger planets have more towns and need more time.
 
 ### The game lags — what can I do?
 
-Try these [settings](guide/settings.md#scale) in order. Their individual effects haven't been measured separately.
+Try these in order. We haven't measured how much each one helps.
 
-1. Lower **Parties on the map at most** from 40.
+1. Lower **Party limit** from 40. At zero no groups set out, and raids come without marching.
 2. Set **World traffic** to *normal* or *quiet*.
 3. Set **Bandit camp frequency** to 0×.
 
-Shorter history speeds up new worlds only.
-
 ### How do I report lag?
 
-Enable **Performance log**. Play through a game day and attach the CSV shown under the switch. [Untick and restart](guide/settings.md#diagnostics) to stop logging.
+Turn on **Performance log** and play for a day in the game. Attach the file named under the switch. To stop it, [untick it and restart](guide/settings.md#diagnostics).
 
-## Common questions
-
-### Why has a town stopped trading most goods?
-
-Check **Town** for [plague](guide/settings.md#disease-and-treatment). After three days only food and medicine pass the gates. [Infected meals](guide/trade.md#infected-meals) can cause a 60-day food ban that outlasts the ten-day closure. For [hard drugs](guide/trade.md#hard-drugs-and-medicine), remove banned items even from saved deals. Medicine can still help.
-
-If all visits are blocked, check whether you [took the other side](guide/wars.md#choosing-a-side-in-a-war) in a war. Its merchants stay away too until the war ends or you choose **Step back** on the war's card.
-
-### Why have I had no orders, road contracts or bounties?
-
-Offers begin after your first 15 days. You can [offer or order goods yourself](guide/trade.md#merchants-at-your-door) from day one.
+## Trade and visitors
 
 ### Why don't traders come anymore?
 
-- Check **News → Involving you** and [Groups on the move](guide/movement.md). A distant caravan can be two days away and then wait outside for enemies to leave. [Departure messages](guide/trade.md#waiting-for-a-visit) cover only some journeys.
-- Check town gates, war commitments and Geological Landforms. Bandits can rob merchants between towns but spare traders heading for you. If a group can't march, an ordinary trader event can still fire.
-- **World traffic** changes trips between towns. To attract visits, build a road, improve your local reputation or try [The Reeve](guide/trade.md#the-reeve). To request a trader, call a faction by radio.
+- Look under **News → Involving you** and [Groups on the move](guide/movement.md). A caravan can need two days, and then it waits outside until your enemies are gone.
+- Look at the towns. Their gates may be shut by plague, or you [took the other side](guide/wars.md#choosing-a-side-in-a-war) in their war.
+- **World traffic** only changes trips between towns. To bring more traders to you, build a road, make friends nearby or play with [The Reeve](guide/trade.md#the-reeve). You can also call a faction by radio and ask for one.
+
+### Why has a town stopped trading most goods?
+
+- **Plague:** after three days a town shuts its gates and takes only food and medicine.
+- **[Infected meals](guide/trade.md#infected-meals):** the town may refuse your food for 60 days.
+- **[Hard drugs](guide/trade.md#hard-drugs-and-medicine):** the town may have banned them. Take them out of saved deals too.
+- **No visits at all:** you took the other side in its war. That ends with the war, or when you press **Step back** on the war's card.
+
+### Why have I had no orders, road contracts or bounties?
+
+They start after your first 15 days. You can [order goods or offer your own](guide/trade.md#merchants-at-your-door) from the first day.
 
 ### Will the same merchant come back for an order?
 
-Possibly. Check **Region → Open matters**. Keep the whole order at one home by the due date. If you can reach the town, [deliver it by caravan](guide/trade.md#when-you-owe-the-goods). Having the goods ready when the order lapses protects your standing.
+Maybe. Keep the whole order together at one home until the order runs out, about 20 days after the due date. Then you lose no standing if nobody comes. You can also [bring it to the town](guide/trade.md#when-you-owe-the-goods).
 
 ### Where do I invite guests or hire fighters?
 
-Living World's **Invite** is for [a colonist's parent](guide/history.md#visitors-and-family). **Hire a war band** appears on an enemy town or under [Diplomacy](guide/wars.md#sending-an-envoy) and pays for an attack there. A [fighter contract](guide/history.md#sending-a-colonist-away) sends one of your colonists away. For Hospitality guests or Mercenaries For Me recruits, check those mods' comms console options.
+Living World has three things that sound alike:
 
-### Where are my colonists' families?
+- **Invite** asks [a colonist's parent](guide/history.md#visitors-and-family) to visit.
+- **Hire a war band** pays a faction to [attack an enemy town](guide/wars.md#sending-an-envoy).
+- A [fighter contract](guide/history.md#sending-a-colonist-away) sends one of your colonists away to fight.
 
-Check **Chronicle → People** for a known parent, their visits and [invitation requirements](guide/history.md#visitors-and-family). A recruit can come from a town without leaving a parent there.
-
-### Can I bring a kidnapped colonist home?
-
-If a message names a town, check **Region → Open matters**. A ransom offer can come after three days. You have 42 days from that offer. Shut gates or losing all surface homes pause the clock. [Peace and rescue](guide/wars.md#kidnapped-colonists) can also bring them home.
-
-### Where do colonists go when they leave?
-
-They may [walk home](guide/history.md#people-from-a-town). Check **People** for former colonists. It also lists prisoners who were ransomed, returned for peace or escaped since 0.22, normally the last 12. **Groups on the move → Visitors** shows those still on the way.
-
-### Does my ideoligion spread to other towns?
-
-Converted people and departing colonists can carry it home. Trade and gifts won't. You need Ideology outside classic mode, *Faiths spread between towns* and *Your ideoligion spreads*. [Rulers may intervene](guide/rulers.md#your-ideoligion-in-their-towns).
-
-### Does converting a prisoner before releasing them do anything?
-
-A new convert can win over about eight people in 15 days. Releasing the same person twice adds no converts. A release eases the faction's grudge even without conversion. A freed captive may return with a gift.
-
-### What do the world map icons mean?
-
-A red square with a white bar on a town means the gates are shut. Select the town to see why.
-
-Use the last column for permanent enemies regardless of technology. A claw over a town warns of [an attack](guide/wars.md#attacks-by-animals-insects-and-mechanoids).
-
-| Group | Industrial or higher | Tribal or medieval | Pirates and permanent enemies |
-|---|---|---|---|
-| War band | Two shields | Crossed spears | Paw print |
-| War band led by a warlord | Helmet with antenna | Feather headdress | Wolf's head |
-| Small raiding party | Axe | Bow and arrow | Claw marks |
-| Raiders going home | Bandaged helmet | Quiver | Curled wolf |
-
-A raid with fewer than three estimated fighters or fewer than 300 raid points marches as a small raiding party.
-For colours and destinations, see [Groups on the move](guide/movement.md).
-
-| Other icons | Meaning |
-|---|---|
-| Bandana | Bandits on the road or in camp |
-| Money bag | Merchants, between towns and heading to your colony |
-| Coffin on a stretcher | A hired courier. On the way home they show as merchants again. |
-| Parcel | A tribute convoy from a town you hold |
-| Coffin with a sprig | Kin collecting a body or mourners visiting a grave |
-| Bundle on a stick | Survivors of a fallen town |
-| Two figures | Visitors, pilgrims and riders escorting a guest heir |
-| Flag | An envoy. Your own envoy staying abroad shows as "Staying" in the legend |
-| Tent | Settlers founding a new settlement |
-| Cyan pack animal / pale-blue wagon | Your caravans / other caravans, in the legend |
-| Blue pods, shuttles, gravships | Transport pods, Imperial shuttles, passenger shuttles and gravships (vanilla flights) |
-
-### What are the marks next to the moving groups?
-
-They show friends and enemies. The small button beside the overlay picker toggles them. See [the map key](guide/movement.md#what-you-see-on-the-map) for styles and unmarked groups.
-
-### Can I move the legend?
-
-Drag its title. Resize the movement list from its lower right. [Reset legend position](guide/movement.md#moving-and-resizing-the-list) restores all legends.
-
-### Can I make the world map draw less?
-
-Use **Map detail → Quiet** to hide destination lines or **Colony-focused** to keep lines for stopped groups and those heading near home. **Current** restores all available lines.
-
-### How do I change how busy the world map is?
-
-Under [Scale](guide/settings.md#traffic-and-travel-times), change **World traffic**, **Parties on the map at most** or **Towns send travellers to each other**.
+For guests from Hospitality or recruits from Mercenaries For Me, look for those mods' options at the comms console.
 
 ### Can my caravan be attacked on the world map?
 
-Yes. With major threats, hostile bands can [ambush your caravan](guide/wars.md#raids-on-your-colony). Bandits may demand a [toll](guide/wars.md#bandit-camps). **Stop here** lets you reroute for free but cancels road work.
+Yes, if major threats are on. Enemy bands can [ambush it](guide/wars.md#raids-on-your-colony), and bandits may ask for a [toll](guide/wars.md#bandit-camps). **Stop here** costs nothing and lets you take another way, but it cancels road work.
+
+### Is there a bandit frequency setting?
+
+Yes, [**Bandit camp frequency**](guide/settings.md#war-and-defence). At 0× the camps go home.
+
+## People and faith
+
+### Can I bring a kidnapped colonist home?
+
+Yes, if a message named the town that holds them. After three days or more the town may ask for a ransom. You can pay, make peace or [attack the town](guide/wars.md#kidnapped-colonists). **Region → Open matters** shows how long you have.
+
+### Where are my colonists' families?
+
+**Chronicle → People** lists known parents, their visits and [what you need to invite them](guide/history.md#visitors-and-family). Not every recruit has a parent in the town they came from.
+
+### Where do colonists go when they leave?
+
+They may [walk home](guide/history.md#people-from-a-town). **People** lists former colonists and the prisoners who left you, normally the last 12. **Groups on the move → Visitors** shows who is still on the way.
+
+### Can I avoid caravanning to return the dead?
+
+Yes. Select the body at your home. It must be unburied and not forbidden. **Ask kin to collect** is free and needs peace with their faction. **Hire courier** needs a visiting trader from a third faction. [Fees and risks](guide/trade.md#couriers-returning-the-war-dead)
+
+### Does my ideoligion spread to other towns?
+
+Yes, through converts who go home and colonists who move there. Trade and gifts don't spread it. You need Ideology, **Faiths spread between towns** and **Your ideoligion spreads**. [Rulers may object](guide/rulers.md#your-ideoligion-in-their-towns).
+
+### Does converting a prisoner before releasing them do anything?
+
+Yes. Each convert wins over about eight people in 15 days, but only once. Any release also eases the faction's grudge, and the prisoner may come back with a gift.
+
+## The world map
+
+### What do the world map icons mean?
+
+The [icon key](guide/movement.md#icons) is in the chapter about groups on the move. A red square with a white bar on a town means its gates are shut. A claw means [an attack](guide/wars.md#attacks-by-animals-insects-and-mechanoids) is coming.
+
+### What are the marks next to the moving groups?
+
+They tell friends from enemies. The small button beside the overlay picker switches them off and on. [More](guide/movement.md#what-you-see-on-the-map)
+
+### Can I move the legend?
+
+Yes, drag its title. You can [resize the list and reset both](guide/movement.md#moving-and-resizing-the-list).
 
 ### What are the experimental settings?
 
-[Robbery reports and dated road history](guide/settings.md#experimental) start off. Visitor recollections start on. [Diagnostics](guide/settings.md#diagnostics) shares that group.
+[Robbery reports and dated road history](guide/settings.md#experimental) start off, visitor recollections start on. The two [diagnostic switches](guide/settings.md#diagnostics) are in the same group.
 
 ## Factions and technology
 
 ### Is there a toggle to stop factions from advancing technologically?
 
-Turn off **Factions learn new ages** for all saves. Factions keep their advances and stop learning, including from teachers. Turn it on to resume. **Chronicle → Factions** shows levels and progress.
+Yes. Turn off **Factions learn new ages**. Factions keep what they know and learn nothing new. **Chronicle → Factions** shows how far each one is.
 
-At ordinary prosperity an age takes roughly six to seven years. Heavy trade with advanced neighbours can cut it to three. Taking a more advanced town gives a fifth of an age. Famine slows learning. Factions gain at most two ages and never advance past Ultra. [World Tech Level](https://steamcommunity.com/sharedfiles/filedetails/?id=3414187030) can lower that limit to the world's level, never below a faction's starting age.
+A new age takes a faction six to seven years, or about three if it trades a lot with advanced neighbours. Taking a more advanced town gives a fifth of an age. Hunger slows it down. No faction gains more than two ages or goes beyond Ultra. [World Tech Level](https://steamcommunity.com/sharedfiles/filedetails/?id=3414187030) can lower that limit.
 
 ### Can I reset factions to their vanilla tech level?
 
-Yes. **Reset faction tech levels** in a running game is [permanent for that save](guide/settings.md#looking-after-a-save). Also disable learning to keep them there. Technology helps production, battles and diplomacy. At standard danger, groups of at least five humanlike raiders can bring upgraded weapons.
+To freeze technology at its current level, turn off **Factions learn new ages** in **Options → Mod options → Living World**.
 
-## Bandit camps
-
-### Is there a bandit frequency setting?
-
-Search for **Bandit camp frequency**. At 1× the limits are two near colonies and six worldwide. Available towns and space on the map matter too. [Set it to 0×](guide/settings.md#war-and-defence) to send camps home without changing storyteller raids.
+To undo advances, **back up your save first**. Resetting is permanent and towns that can no longer feed everyone lose population immediately. During play, choose **Reset faction tech levels** in the same settings. Leave learning off to prevent new advances. [What the reset changes](guide/settings.md#looking-after-a-save)
 
 ## Territory, renown and deeds
 
 ### How does territory work?
 
-Towns claim passable land. Large towns and capitals reach farther. The nearest claim wins. Your colony reaches one step plus its renown tier. Outposts and bandit camps hold one tile each. Use the borders overlay to see [settlement limits and rivalries](guide/settings.md#towns-and-borders).
+Towns claim the land around them. Large towns and capitals reach farther, and the nearest town wins. Your colony claims one step, plus one for each tier of renown. An outpost or a bandit camp holds only its own tile. The borders overlay shows it all. [What borders do](guide/settings.md#towns-and-borders)
 
 ### How is renown counted, and what does it do?
 
-Eligible colony news earns 3 points for major, 2 for notable and 1 for minor events. Tolls, kidnappings and returns, choosing or leaving a side, quiet departures, ordinary prisoners, tribute received and colonists going home give none.
+News about your colony earns 3 points if it's major, 2 if it's notable and 1 if it's minor.
 
 | Points | Reputation |
 |---|---|
@@ -228,41 +254,44 @@ Eligible colony news earns 3 points for major, 2 for notable and 1 for minor eve
 | 70–149 | Renowned |
 | 150+ | Legendary |
 
-Each tier extends your reach, increases friendly neighbour visits by 10% and adds five percentage points to the 50% chance of a commission on an eligible visit.
+With each tier your land grows by a step and friendly neighbours visit 10% more often. A visiting merchant is also more likely to bring an order: the chance starts at 50% and rises by five points.
+
+These earn nothing: tolls, kidnappings and returns, taking or leaving a side, people who leave quietly, ordinary prisoners and tribute you receive.
 
 ### What counts as a deed?
 
-**Legends → The colony** keeps the last 200 deeds. Examples include slaying a named figure, breaking a siege or bandit camp, ending a feud, serving, teaching or studying abroad, speaking at an audience, sheltering a refugee, returning the dead, losing an ally who came to help, building roads, finishing contracts and arming both sides. A group deed names each participant. Ordinary fighting and crafting even legendary gear earn none.
+Something people will talk about. **Legends → The colony** keeps the last 200.
+
+- **War:** killing a known warlord, breaking a siege or a bandit camp, ending a feud, arming both sides, losing an ally who came to help.
+- **Peace:** sheltering a refugee, returning the dead, building a road, finishing a contract, speaking at an audience.
+- **Abroad:** serving, teaching or studying in a friendly town.
+
+Ordinary fights don't count, and neither does crafting, not even a legendary weapon.
 
 ### Where can I read what the mod's numbers mean?
 
-Open **Glossary** under the settings search box. Hover over goodwill in diplomacy, a hired band's strength or the relations scale for short explanations.
-
-## Returning the war dead
-
-### Can I avoid caravanning to return the dead?
-
-Yes. Select the unburied, unforbidden body at your surface home. Use **Ask kin to collect** at peace or **Hire courier** with a visiting third party at peace with both sides. Compare [fees, risks and credit](guide/trade.md#couriers-returning-the-war-dead).
+Open **Glossary** under the search box in the settings.
 
 ## About the mod
 
 ### How is this different from World Domination 2.0, Rim War and Hegemony?
 
-Based on their Workshop descriptions on 29 December 2026 (Rim War: 2 January 2027). World Domination 2.0 and Hegemony support RimWorld 1.6 and 1.7, Rim War supports 1.6.
+In Living World your colony and your storyteller stay in the centre. Towns have a history, and people remember what you did. You can hold a few towns, but you can't command armies or build outposts, and there is no new way to win.
 
-- [World Domination 2.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3680501610) offers outposts, fog of war, town tiers and competing empires. You can restore storyteller raids for individual factions it controls. Needs Harmony and Vanilla Expanded Framework.
-- [Rim War](https://steamcommunity.com/sharedfiles/filedetails/?id=2222935097) ties raids and trade to faction activity. Scout, ally or weaken rivals. Defeating a rival can win the game.
-- [Hegemony](https://steamcommunity.com/sharedfiles/filedetails/?id=3825320105) offers territory, developed vassals, town buildings and supplies, treaties and armies you command. Needs Harmony and Jaeger's Utility Framework.
-- Living World keeps the colony and storyteller central. Towns have histories and people remember your actions. You can hold towns. There are no player outposts, commandable armies or new victory condition. [Danger from the world](guide/settings.md#danger-and-time) controls extra raids.
+The others, going by their Steam pages (29 December 2026, Rim War 2 January 2027):
+
+- [World Domination 2.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3680501610) (1.6 and 1.7) has outposts, fog of war, town tiers and empires that compete with you. It needs Vanilla Expanded Framework.
+- [Rim War](https://steamcommunity.com/sharedfiles/filedetails/?id=2222935097) (1.6) ties raids and trade to what the factions do. You can win the game by defeating a rival.
+- [Hegemony](https://steamcommunity.com/sharedfiles/filedetails/?id=3825320105) (1.6 and 1.7) has territory, vassals, town buildings, supplies, treaties and armies you command. It needs Jaeger's Utility Framework.
 
 ### Do I need any DLC?
 
-No. Core and Harmony suffice. [Expansions](guide/settings.md#expansions) add faiths, xenotypes and pollution. Anomaly adds infected meals. Royalty can bring lodgers from a nearby disaster on a quest naming their town.
+No. [Ideology, Biotech](guide/settings.md#expansions) and Anomaly add faiths, xenotypes, pollution and infected meals. With Royalty, people from a disaster nearby can come to you in a quest.
 
 ### Does it work in multiplayer?
 
-Multiplayer is unsupported and untested.
+It isn't supported, and nobody has tried it.
 
 ### Was it made with AI?
 
-Yes. AI agents write code, text and icons under human direction. Most testing is automated. Nobody has checked every line. See [how it was made and tested](HOW-IT-WAS-MADE.md).
+Yes. AI agents write the code, the text and the icons under one person's direction. Nobody has checked every line. [How it was made and tested](HOW-IT-WAS-MADE.md)

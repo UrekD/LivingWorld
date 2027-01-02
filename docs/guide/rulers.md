@@ -6,7 +6,7 @@ Open **Chronicle → Factions**. Living factions appear strongest first. Check e
 
 Before sending an [envoy](wars.md#sending-an-envoy), check goodwill, war weariness, active envoys and grudges against you. Below the card look for a split, the last goal and succession, and recent news.
 
-- **Profile** shows origins, rulers, the main enemy, known people, holdings and wars still active or ended within three years. Dates and missing records matter. You can also open a profile from **Diplomacy** or a faction name on **Wars**.
+- **Profile** shows origins, rulers, the main enemy, known people and holdings. It also shows current wars and those that ended in the last three years. You can also open a profile from **Diplomacy** or a faction name on **Wars**.
 - Hover over a highlighted line for its destination. Click for a town's story or, while the Chronicle is open, a living faction or listed war.
 - **Call on radio** lets you send a capable colonist to a powered comms console at your current surface home. In the faction greeting, open **Regional desk**. **Towns** lists nearby surface towns with follow pins. **Recent dealings** shows goodwill changes the game recorded. You can also check news and make offers there.
 

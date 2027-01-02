@@ -1,6 +1,6 @@
 # Living World settings
 
-Open **Mods → Mod settings → Living World** or use the pause menu. **Search settings** filters both columns. Press **clear** to restore the list. An inactive row explains what it needs and remembers your choice. **Glossary** explains terms and numbers. Red names warn of [conflicting mods](../FAQ.md#which-mods-are-known-not-to-work-with-living-world).
+Open **Options → Mod options → Living World**, from the main menu or while you play. **Search settings** filters both columns. Press **clear** to restore the list. An inactive row explains what it needs and remembers your choice. **Glossary** explains terms and numbers. Red names warn of [conflicting mods](../FAQ.md#which-mods-are-known-not-to-work-with-living-world).
 
 Most choices affect all saves. Exceptions include frontier expeditions and the [buttons for the current save](#looking-after-a-save). History settings affect new worlds. Rulers and basic prisoner tracking have no separate switches.
 
@@ -83,7 +83,7 @@ These rows need the named DLC. Their stored choices survive when inactive.
 - **Faiths spread between towns** needs Ideology outside classic mode. Trade, neighbours and conquest change local faiths, unrest and relations. Switching off preserves the mix.
 - **Your ideoligion spreads** also needs the previous setting. [Returning converts](rulers.md#your-ideoligion-in-their-towns) can influence a town. Turning off pauses preaching and stops new arrivals counting.
 - **Peoples of the towns** needs Biotech. Faction and neighbours shape each town's xenotypes. Guards, visitors, traders and raiders reflect the mix at unchanged raid strength. Switching off preserves the mix.
-- **The land recovers** needs Biotech. It's on even in existing games, with gradual change from then on. When World Pollution Decay is active, it handles recovery instead. Turning it off stops the recovery but doesn't bring pollution back. **To keep your world as it is,** turn this off from the main menu before you load the save, or while the game is still paused after loading.
+- **The land recovers** needs Biotech. Polluted land slowly heals, in existing games too. **To keep your world as it is,** turn this off from the main menu before you load the save, or while the game is still paused after loading. Turning it off later stops the recovery but doesn't bring pollution back. Is the row grey, without a checkbox? Then World Pollution Decay handles recovery, and you change it in that mod's settings.
 
 ### Pollution
 
@@ -95,7 +95,7 @@ Tiles with open maps, including home, stay untouched. With *Peoples of the towns
 
 ## News
 
-- **World news letters** offers *off (chronicle only)*, *digest* (default) or *separate letters for selected events*. When it's off, no letter asks you to take a side in a new war. [Following](history.md#letters-digests-and-following) can bring important items sooner.
+- **World news letters** offers *off (chronicle only)*, *digest* (default) or *separate letters for selected events*. Turning it off stops invitations to take sides between neighbours. [Free towns you hold](wars.md#choosing-a-side-in-a-war) can still ask for help. [Following](history.md#letters-digests-and-following) can bring important items sooner.
 - **Digest every … days** sets a 1–15 day interval, default 5. At one day it reads **Digest every day**. A digest carries up to six items.
 - **World map overlay** selects one mode. Choose off, borders (default), war fronts, trade, prosperity, shortages overall or by good, faiths with Ideology, or [Groups on the move](movement.md). Hover over disabled modes for requirements. The world map has the same menu.
 - **Map detail** sets destination lines to *current* (all known), *quiet* (none) or *colony-focused* (stopped or heading nearby). **Reset map detail** restores current. Counts and news stay unchanged.
@@ -120,7 +120,7 @@ Tiles with open maps, including home, stay untouched. With *Peoples of the towns
 
 ### Traffic and travel times
 
-- **Parties on the map at most** counts all Living World groups. At the default 40, peaceful launches stop at 24 to reserve space for other parties. New town shipments then resolve immediately. Trips to and from your colony can exceed the cap up to five times its value. Zero stops launches and restores direct raids. In play the row shows the live count. The slider reaches 300 in steps of five above 60. You can type up to 5,000. Values above 300 are experimental and may slow play.
+- **Party limit** counts all Living World groups. At the default 40, peaceful launches stop at 24 to reserve space for other parties. New town shipments then resolve immediately. Trips to and from your colony can exceed the cap up to five times its value. Zero stops launches and restores direct raids. In play the row shows the live count. The slider reaches 300 in steps of five above 60. You can type up to 5,000. Values above 300 are experimental and may slow play.
 - **World traffic** adjusts merchants and travellers between towns. Choose quiet (½×), normal (1×), busy (2×, default) or bustling (3×). The factor changes merchant chances and visitor attempts. Trade credit scales down at busier levels to moderate goodwill and learning. Busy and bustling extend reach by six tiles along finished roads. War bands, envoys, settlers and prehistory keep their rates.
 - **Towns send travellers to each other** needs world parties and settlement economies. Travellers and pilgrims visit friendly neighbours and may [stop again](movement.md#tips). Up to four visits per faction pair per quadrum can add 0.4 goodwill each while below 40. Pilgrims can spread faith. Turning off still lets visitors return home.
 - **War bands reach you within … hours at most** sets planned travel for marching raids to 6–120 hours, default 48. Distant bands speed up.
@@ -132,14 +132,21 @@ The first two start off. Turning them on reveals records gathered while hidden.
 
 - **Robbery reports on followed towns** covers nearby robberies in the past seven days while you followed the town.
 - **Dated road history rows** shows the last three dated rows in **Town**. Goods delivered and merchants arriving are counted separately.
-- **Visitor recollections** starts on. Visitors may thank you once per deed in the last 30 days for lifting a siege, returning the dead, freeing a prisoner, filling a plea, saving plague patients or completing a road contract. Inspect visitors for the account. Thanks stop on a change of owner. The first colonist thanked in conversation gains mood and opinion for five days. Turning off stops new thanks and effects.
+- **Visitor recollections** starts on. Visitors may thank you for something you did in the last 30 days, once per deed. It can be lifting a siege, returning the dead, freeing a prisoner, filling a plea, saving plague patients or finishing a road contract. Inspect visitors for the account. Thanks stop on a change of owner. The first colonist thanked in conversation gains mood and opinion for five days. Turning off stops new thanks and effects.
 
 ## Diagnostics
 
 Find both switches under *Experimental*. Both start off.
 
 - **Performance log** starts immediately. The path appears below it. Each game day adds real seconds, average tick and frame costs and time in Living World, map components, Spaceports and Hospitality to `<save data folder>/LivingWorld/perf-<date>.csv`. Attach it when reporting lag. To stop logging, untick it and restart.
-- **Record runtime compatibility diagnostics** needs a restart. Check callback, file and save status, recording at normal and maximum speed, world map coverage across a day and the folder button.
+- **Record runtime compatibility diagnostics** helps with trouble between Living World and another mod, such as ButterPlusPlus. Turn it on only if someone asks you for a compatibility trace.
+
+**To collect a trace if asked:**
+
+1. Save under a new name, so your real save stays untouched. Turn on **Record runtime compatibility diagnostics** and **Performance log**, then restart RimWorld and load the copy.
+2. Play one day at normal speed and one at maximum speed. Leave the world map open for one of them.
+3. Save the copy. Note the file path and the status shown under the setting, then quit RimWorld.
+4. Send the `runtime-compat-….csv` file from that path with the status, your mod list and the first error you saw. Turn both settings off and restart.
 
 **Write a report** saves versions, mod IDs, changed settings, world counts and recognised error types and methods. It omits paths, username, save, colony and personal names. It can name towns or factions skipped during history and their source mod. Windows opens the folder. Otherwise copy the path shown. Nothing is sent.
 
@@ -149,6 +156,6 @@ These buttons affect the open game only.
 
 - **Prepare this save for removing the mod** ends contracts, disbands parties and stops the simulation. [Back up and follow the removal steps](../../README.md#upgrading-or-removing-the-mod). If it stops, [keep the mod enabled](../FAQ.md#what-if-preparation-stops).
 - **Switch Living World back on for this save** resumes the prepared state. Cancelled deals and lost memories stay gone.
-- **Reset faction tech levels** permanently restores each faction's starting technology, clears progress and reduces towns to the population they can feed. New factions and breakaways survive. To prevent renewed learning, also turn off *Factions learn new ages*.
+- **Reset faction tech levels** is permanent. Back up your save first. Every faction returns to its starting technology and loses progress towards the next age. Towns that can no longer feed everyone shrink immediately. New factions and breakaways still exist. To prevent further advances, turn off *Factions learn new ages*.
 
 If records become invalid or run out of space, the simulation pauses with a message. You can keep playing and saving, load an earlier save or prepare for removal.

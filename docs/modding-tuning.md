@@ -1,10 +1,10 @@
-# Modding tuning
+<a name="modding-tuning"></a>
 
-The simulation's numeric settings are XML defs. The defaults below are the shipped values in `Mods/LivingWorld/Defs/`; where a def omits a field, the C# fallback in `Core/Defs.cs` is used. Unqualified names are `LivingWorldTuningDef` fields. `commodity.` means `CommodityDef`, `tier.` means `SettlementTierDef`, `trait.` means the inherited `TemperamentDef`, `ruler.` means `RulerTraitDef`, and `chronicle.` means `ChronicleEventDef`.
+# Change simulation values with XML
 
-For trait rows, `F:` lists faction traits in `FactionTraits.xml` and `R:` lists ruler traits in `RulerTraits.xml` (the `LW_Ruler_` prefix is shortened). Only values different from the fallback `1` are listed; unlisted defs use `1`. Display text, colours, defNames, internal IDs and performance-only overlay settings are deliberately omitted. Fields with no production reader are omitted too. Curve pairs are `(tech level, multiplier)`; null means multiplier `1`.
+Load your mod after Living World (`UrekD.LivingWorld`). Save this example as `Patches/RoadsAndGrowth.xml` in your mod. It cuts the work per road link by a third and raises the base daily growth rate from 0.4% to 0.6%.
 
-Change single values with a patch file in your own mod (`Patches/AnyName.xml`). Do not write a second def named `LW_Tuning`: it would replace the whole def, and every value you left out with it. A value that stands in `Defs/Core/Tuning.xml` is replaced; a value that is not there (it uses the C# fallback) is added:
+Check `Mods/LivingWorld/Defs/Core/Tuning.xml` before you patch. Use `PatchOperationReplace` for a field already there, like `roadWorkPerEdge`. Use `PatchOperationAdd` for a field that uses its C# default, like `baseGrowthPerDay`. Avoid redefining the whole `LW_Tuning` def.
 
 ```xml
 <Patch>
@@ -18,6 +18,12 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
   </Operation>
 </Patch>
 ```
+
+## Reading the tables
+
+The simulation's numeric settings are XML defs. The defaults below are the shipped values in `Mods/LivingWorld/Defs/`; where a def omits a field, the C# fallback in `Core/Defs.cs` is used. Unqualified names are `LivingWorldTuningDef` fields. `commodity.` means `CommodityDef`, `tier.` means `SettlementTierDef`, `trait.` means the inherited `TemperamentDef`, `ruler.` means `RulerTraitDef`, and `chronicle.` means `ChronicleEventDef`.
+
+For trait rows, `F:` lists faction traits in `FactionTraits.xml` and `R:` lists ruler traits in `RulerTraits.xml` (the `LW_Ruler_` prefix is shortened). Only values different from the fallback `1` are listed; unlisted defs use `1`. Display text, colours, defNames, internal IDs and performance-only overlay settings are deliberately omitted. Fields with no production reader are omitted too. Curve pairs are `(tech level, multiplier)`; null means multiplier `1`.
 
 ## Wars
 
@@ -78,13 +84,13 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
 | `smallRaidMaxFighters` | 3 | More forces march as raiding parties below this fighter bar; 0 or less disables it. |
 | `warlordMinFighters` | 5 | A larger band is needed before a warlord can crown or ride. |
 | `warlordMinPoints` | 500 | A larger raid is needed before a warlord can lead it. |
-| `siegeMinTier` | 1 | War bands start camping before lower-tier towns. |
+| `siegeMinTier` | 1 | Bands storm more towns at once instead of camping first. The tiers are hamlet 0, village 1, town 2, city 3. At 2, bands storm villages at once and still besiege towns and cities, but for less time. |
 | `siegeBaseHours` | 24 | A camp at the lowest eligible tier lasts longer before storming. |
 | `siegeHoursPerTier` | 12 | Higher-tier towns give a camp a longer window before storming. |
 | `siegeFoodDrainPerDay` | 0.25 | Each camped band eats more of the town's food each day. |
 | `siegeMaxWaitHours` | 120 | A band waits longer on a town with a map before giving up. |
-| `siegeBrokenShare` | 0.6 | A camp is broken only after its strength falls further. |
-| `siegeBrokenMin` | 30 | The strength needed to keep a camp going rises. |
+| `siegeBrokenShare` | 0.6 | Sieges are easier to break. At 0.8, a band that started at 100 breaks below 80 instead of 60. `siegeBrokenMin` still applies. |
+| `siegeBrokenMin` | 30 | Small camps break sooner: a band below this strength always gives up the siege. |
 | `siegeReliefGoodwill` | 12 | Breaking a siege gives more goodwill. |
 | `aidShare` | 0.75 | A town can send a larger share of its garrison as military aid. |
 | `aidReserve` | 0.3 | More of the target garrison is kept home, reducing the levy. |
@@ -147,7 +153,10 @@ Change single values with a patch file in your own mod (`Patches/AnyName.xml`). 
 | `roadXpPerEdge` | 1000 | Each completed link awards more construction experience. |
 | `roadContractPayFactor` | 1 | The computed contract payment rises. |
 | `roadContractMinPay` | 100 | The minimum payment and its affordability check rise. |
-| `roadContractReserve` | 800 | The payer must keep more silver after paying. |
+| `roadContractRange` | 30 | Towns farther from your colony can offer a contract. The range stretches where towns are sparse. |
+| `roadContractIntervalDays` | 30 | More days pass between two offers. |
+| `roadContractDays` | 60 | You get more days to finish the road. |
+| `roadContractReserve` | 800 | Fewer factions can afford to offer contracts. The reserve applies only when making the offer. At completion a faction with 80 silver left can pay all 80. |
 | `roadContractFame` | 0.1 | Both towns gain more fame when a contract completes. |
 | `roadContractGoodwill` | 6 | The faction's goodwill with the colony rises on completion. |
 | `plannerTowns` | 40 | The route planner considers more nearest reachable towns that can trade. |

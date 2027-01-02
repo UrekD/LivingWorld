@@ -71,7 +71,7 @@ Under **The world**, switch between **Timeline**, **Peoples**, **Wars**, **Place
 
 ## Towns and places remember you
 
-Select a town on the world map and open **Town**. Check prosperity, food, pollution where applicable, the garrison, unrest, siege and aid notices. Expand **Market** for goods or **History & people** for local events.
+Select a town on the world map and open **Town**. You see its prosperity, food, garrison and unrest, and whether it is under siege or has received aid. With Biotech you also see its pollution. Expand **Market** for goods or **History & people** for local events.
 
 Compare ownership and damage now with your last caravan trade. **Later recorded here** shows the latest surviving major change, such as a famine, capture or liberation. Towns can keep four recent recovery dates for announced famines. [Experimental road rows](settings.md#experimental) separate shipments from merchant arrivals.
 
@@ -79,7 +79,7 @@ Compare ownership and damage now with your last caravan trade. **Later recorded 
 
 Click **Story** on the tab, a town name in **Settlements**, **Markets**, diplomacy or a faction profile, or a ruin's story in Legends. **Wars → Focus** also links surviving towns attacked repeatedly. Highlighted factions and people open their pages. Your colonists from the town appear as plain text.
 
-Events at one moment can share a line. Repeated attacks, famines, blights and fairs can appear together, even across attackers. A change of owner breaks a run. In a long history repelled attacks can count together across other events. The story keeps the founding and six newest lines, then groups older news by year if at least three lines remain. A ruin needs a founding, resettlement or arrival in the Chronicle to show its lifetime. A legend alone isn't enough.
+Events at one moment can share a line. Repeated attacks, famines, blights and fairs can appear together, even across attackers. A change of owner breaks a run. One line can cover several failed attacks, even if a fair took place between them. The story keeps the founding and six newest lines, then groups older news by year if at least three lines remain. A ruin needs a founding, resettlement or arrival in the Chronicle to show its lifetime. A legend alone isn't enough.
 
 ### Exploring ruins
 
@@ -99,7 +99,7 @@ If the town fell within eight tiles of a colony, the dead may also head once for
 
 Select a colonist or prisoner for their home town, its current owner, fall, outbreaks, plague in the last 15 days or a drug epidemic. Colonists can grieve a sack, conquest or destruction and take heart when you help home.
 
-**People** lists [rulers and heirs](rulers.md#ruling-houses-and-guest-heirs). With *Notable people*, check a merchant or traveller's age, first and last visits and acquaintances where known. A familiar face can return with a later group from that town. Frequent traders can become richer merchant princes. Warlords can grow in power. An adult child may succeed a retiring parent.
+**People** lists [rulers and heirs](rulers.md#ruling-houses-and-guest-heirs). With *Notable people*, check a merchant or traveller's age, first and last visit, and who they know. A familiar face can return with a later group from that town. Frequent traders can become richer merchant princes. Warlords can grow in power. An adult child may succeed a retiring parent.
 
 ### Visitors and family
 

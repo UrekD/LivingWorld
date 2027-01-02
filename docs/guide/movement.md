@@ -2,9 +2,11 @@
 
 ## Turning it on
 
-Open the world map. Click the overlay button in the bottom right corner and choose **Groups on the move**. Or use **Mod settings → Living World → News → World map overlay**. The lit button names the active mode on hover. Your choice carries over to other saves.
+Open the world map, click the overlay button in the bottom right corner and choose **Groups on the move**. The same choice is in the settings as **World map overlay**. It carries over to your other saves.
 
-The list follows the layer you're viewing. If it's empty, check whether you're looking at the surface or orbit. Groups without a usable position don't count. Switching the overlay off hides the list and lines. Parties keep travelling.
+![The list of groups at the top right, and dashed lines on the map to where each one is going](../screenshots/movement-map.png)
+
+If the list is empty, check whether you're looking at the surface or at orbit. Switching the overlay off hides the list and the lines. The groups still travel.
 
 ## The list
 
@@ -17,11 +19,40 @@ Scroll with the wheel. The grey bar shows your place. Windows over the list take
 
 ## What you see on the map
 
-A party takes its faction's colour. The list uses colours for the kind of journey. Bandit camps are orange. A returning group flies a pennant. A jump from **Region** can briefly ring a group. See the [picture key](../FAQ.md#what-do-the-world-map-icons-mean) for warlords, raiders and civilian parties.
+A group has the colour of its faction on the map. In the list, the colour tells the [kind of journey](#party-kinds). Bandit camps are orange. A group on its way home flies a pennant.
 
 **Relation marks** identify your own groups and known allies as friendly, known hostiles as enemies. Neutral, unknown and hidden owners have no mark. An armed group may be friendly.
 
 Choose badges, signs, underlines or off under **Group relation marks**. The button next to the overlay picker toggles your last style independently. With the overlay off or showing borders, a strip near the top explains visible marks. Hover for help or click **×** to hide the strip for this session.
+
+### Icons
+
+A red square with a white bar on a town means its gates are shut. Select the town to see why. A claw over a town warns of [an attack](wars.md#attacks-by-animals-insects-and-mechanoids).
+
+Armed groups look different from faction to faction. Pirates and other permanent enemies use the last column, whatever their technology.
+
+| Group | Industrial or higher | Tribal or medieval | Pirates and permanent enemies |
+|---|---|---|---|
+| War band | Two shields | Crossed spears | Paw print |
+| War band led by a warlord | Helmet with antenna | Feather headdress | Wolf's head |
+| Small raiding party | Axe | Bow and arrow | Claw marks |
+| Raiders going home | Bandaged helmet | Quiver | Curled wolf |
+
+A raid with fewer than three estimated fighters, or under 300 raid points, marches as a small raiding party.
+
+| Other icons | Meaning |
+|---|---|
+| Bandana | Bandits on the road or in camp |
+| Money bag | Merchants, between towns or on the way to you |
+| Coffin on a stretcher | A hired courier. On the way home it's a money bag again. |
+| Coffin with a sprig | Family collecting a body, or mourners visiting a grave |
+| Parcel | Tribute from a town you hold |
+| Bundle on a stick | Survivors of a fallen town |
+| Two figures | Visitors, pilgrims, and riders escorting a guest heir |
+| Flag | An envoy |
+| Tent | Settlers on the way to found a town |
+| Cyan pack animal / pale-blue wagon | In the legend: your caravans / other caravans |
+| Blue pods, shuttles, gravships | Flights |
 
 ## What the dash means
 

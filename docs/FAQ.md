@@ -60,9 +60,7 @@ For [v0.2.0](../CHANGELOG.md), an unresolved raid can cost a town its original l
 
 ### Which mods are known not to work with Living World?
 
-Rim War, World Domination 2.0 (formerly Experimental), The News: World Affairs and RimPacts conflict. Settings show them in red. A letter appears once per changed conflict list. Nothing switches off automatically. Hegemony also overlaps. It's untested together and triggers no warning. Use one world simulation per save.
-
-Other mods can take over incidents or change guest handling. Check [compatibility](../README.md#compatibility) if invitations, walking groups or the choice of a trader's town disappear.
+Other world simulations, such as Rim War and World Domination 2.0. Use one per save. [The table of mods](COMPATIBILITY.md) says which ones clash and why, which ones work, and what to set.
 
 ### A mod I use fails with MissingMethod errors — is that Living World?
 
@@ -250,10 +248,10 @@ Yes. Select the unburied, unforbidden body at your surface home. Use **Ask kin t
 
 ### How is this different from World Domination 2.0, Rim War and Hegemony?
 
-Based on their Workshop descriptions on 29 December 2026, the other three support RimWorld 1.6 and 1.7.
+Based on their Workshop descriptions on 29 December 2026 (Rim War: 2 January 2027). World Domination 2.0 and Hegemony support RimWorld 1.6 and 1.7, Rim War supports 1.6.
 
 - [World Domination 2.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3680501610) offers outposts, fog of war, town tiers and competing empires. You can restore storyteller raids for individual factions it controls. Needs Harmony and Vanilla Expanded Framework.
-- [Rim War (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3652981330) ties raids and trade to faction activity. Scout, ally or weaken rivals. Defeating a rival can win the game.
+- [Rim War](https://steamcommunity.com/sharedfiles/filedetails/?id=2222935097) ties raids and trade to faction activity. Scout, ally or weaken rivals. Defeating a rival can win the game.
 - [Hegemony](https://steamcommunity.com/sharedfiles/filedetails/?id=3825320105) offers territory, developed vassals, town buildings and supplies, treaties and armies you command. Needs Harmony and Jaeger's Utility Framework.
 - Living World keeps the colony and storyteller central. Towns have histories and people remember your actions. You can hold towns. There are no player outposts, commandable armies or new victory condition. [Danger from the world](guide/settings.md#danger-and-time) controls extra raids.
 

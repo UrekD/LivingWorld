@@ -9,4 +9,4 @@
 - [History and people](history.md) explains the Chronicle, family visits, ruins and exporting legends.
 - [Settings](settings.md) lists defaults, requirements and what changes when you turn something off.
 
-See the [FAQ](../FAQ.md) for installation, compatibility and removal.
+See the [FAQ](../FAQ.md) for installation and removal, and [the table of mods](../COMPATIBILITY.md) for what works together.

@@ -77,31 +77,23 @@ Press **Write a report** at the bottom of the settings and attach the file to yo
 
 ## Compatibility
 
-Use only one world simulation per save. **Rim War, World Domination 2.0** (formerly Experimental), **The News: World Affairs** and **RimPacts** trigger a warning. [Hegemony](docs/FAQ.md#which-mods-are-known-not-to-work-with-living-world) also overlaps. If a mod replaces a raid, trader or visitor event, Living World reports it at startup and in settings. You may lose walking parties, trader town selection or family invitations.
+Use only one world simulation per save. Here are some of the best-known mods. **[The full table](docs/COMPATIBILITY.md)** has the rest: which ones we played, with which version, and what to set.
 
-| Mod | What changes |
-|---|---|
-| Hospitality (Continued) | Guests can travel from towns. Treatment affects local fame. Living World rechecks compatibility with 1.1.8 and newer. A warning about a failed check means the guest integration and family invitations through it are unavailable. |
-| Rimsential Spaceports (Continued) | Some spacefaring visitors may arrive by shuttle. For the 1.7 build see the [integration notes](docs/compat-hospitality-spaceports.md). |
-| They Remember | Tracks individual memories, including prisoners returned by peace or ransom. Towns remember releases and mood. Version 0.1.9 can log “Could not find player faction” during world generation. |
-| World Map in Motion (untested together) | Turn off its *Caravan encounters* and *Colony arrivals and departures*. Disable *Caravans between settlements* to see only Living World's inter-town traffic. Weather, wildlife and settlement effects can stay on. |
-| Vanilla Outposts Expanded | Outposts keep their tile. Towns avoid that tile and its neighbours. Occupants don't add to colony strength. |
-| Vanilla Base Generation Expanded, VFE Medieval 2 and Classical | KCSG towns keep their layout, size and walls, with no separate loot pile. Garrison, hunger, damage and raid records still apply. Medieval 2's [pillagers](docs/guide/wars.md#raids-on-your-colony) march from a town of their clan. |
-| VFE Settlers | Civil settlers keep their layout and defenders. Raids still cost the town. Known problem: handing in a living bounty prisoner can count as a loss or an escape. |
-| Geological Landforms | Landforms that exclude visitors or traders also exclude their travelling parties, including commissioned merchants. |
-| Vehicle Framework and Vanilla Vehicles Expanded | Vehicle caravans can trade on the road, be intercepted and attack besiegers. Use a caravan on foot to build roads or explore ruins. |
-| CaravanOptions (Continued) | Supported speed and road costs enter **Markets → Routes** estimates. |
-| Giddy-Up 2 – Continued | Returning merchants can inherit a trader's reserved mount when the transfer can be verified (tested with 2.2.5). |
-| Humanoid Alien Races | Weapon upgrades and town defenders' xenotypes respect race restrictions. |
-| VFE Classical republics and other factions with one name | A second faction of the same kind gets a number. |
-| Combat Extended (1.6 build on 1.7) | Upgraded raiders bring loaded guns and as many spare magazines as they can carry. Upgrades exclude single-use launchers. CE adjusts strength once at arrival. A broken faction sends no war bands or raids. |
-| Smarter Combat AI | Controls the raid except for an avenger hunting a sworn target. |
-| Mercenaries For Me (Continued) | [Hired attacks](docs/guide/wars.md#raids-on-your-colony) can give advance warning. Your own hires still use that mod's rules. |
-| World Tech Level | Limits advances, gear, new factions, xenotypes, tribute, orders and commissions. |
-| DPA and RimHUD | See Living World costs in DPA's Modder tab. Add Living World in RimHUD's layout editor for pawn origins and stories. |
-| Odyssey | The simulation covers surface towns. Colonies elsewhere receive ordinary arrivals. |
+<!-- mods -->
+| Mod | Does it work? | What to know |
+|---|---|---|
+| [Combat Extended](https://steamcommunity.com/sharedfiles/filedetails/?id=2890901044) | Works, with a note | We played the build for 1.6. Since 26 December there is one for 1.7, which we have not tried yet. |
+| [Contact Tracing](https://steamcommunity.com/sharedfiles/filedetails/?id=3868576456) | Works, with a note | Our own small mod. Sick travellers can bring the plague, and Contact Tracing decides who catches it from them. |
+| [Hospitality (Continued)](https://steamcommunity.com/sharedfiles/filedetails/?id=3509486825) | Works, with a note | Guests can come from real towns, and how you treat them is remembered there. If a [warning about a failed check](docs/COMPATIBILITY.md#more-about-some-of-them) comes up, tell us. |
+| [Humanoid Alien Races](https://steamcommunity.com/sharedfiles/filedetails/?id=839005762) | Works | Better weapons and the people of towns keep to what each race may use and be. |
+| [Rim War](https://steamcommunity.com/sharedfiles/filedetails/?id=2222935097) | Not together | A second world simulation. Its towns ignore our garrisons, and caravans cause errors in the save. We warn you. Its continued version is gone from Steam. |
+| [Vanilla Outposts Expanded](https://steamcommunity.com/sharedfiles/filedetails/?id=2688941031) | Works | New towns keep off an outpost and the tiles next to it. People in outposts don't count for the strength of your colony. |
+| [Vehicle Framework](https://steamcommunity.com/sharedfiles/filedetails/?id=3014915404) | Works, with a note | Vehicles can trade on the road and break a siege. To build a road or explore a ruin, send a caravan on foot. |
+| [World Domination 2.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3680501610) | Not together | A second world simulation. It stops our war bands when they arrive and conquers towns its own way. We warn you. We read the older version, called Experimental. |
+| [World Tech Level](https://steamcommunity.com/sharedfiles/filedetails/?id=3414187030) | Works | Its limit also holds for our towns: progress, gear, new factions, tribute, orders and commissions. |
+<!-- /mods -->
 
-[Compatibility checks](docs/compat-hospitality-spaceports.md#november-compatibility-smoke) found no Living World errors with Trader Ships, Faction Control or Empire Refactored individually. Ship trades, faction counts and Empire colonies were outside those checks. VEF, VFE Empire/Tribals/Pirates/Deserters, VTE, VEE, VRE Saurid/Hussar, Smarter Visitors, Roads of the Rim and Map Preview also ran together in a short check.
+If a mod replaces a raid, trader or visitor event, Living World says so at startup and in settings. Your mod isn't listed, or something is wrong? [Tell us](https://go.urek.eu/lw-bug).
 
 ## Screenshots
 

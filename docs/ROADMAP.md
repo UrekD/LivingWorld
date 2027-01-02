@@ -64,7 +64,7 @@ From 0.25 on, the order can still change.
 - **Taking positions.** When a town near you is warned of an attack, go in early and choose where your people stand.
 - **Rulers by shuttle.** A friendly ruler of a great city could fly in to visit you. Enemies on the way could shoot the shuttle down.
 - **Crops ordered before you sow.** A merchant tells you which crop their town is short of, so you know what to plant.
-- **Known for your beer.** Sell enough of your own beer and people start to talk about it. Merchants who come back mention it.
+- **Known for your goods.** Keep selling the same kind of goods, such as beer, meals or clothes, and your colony becomes known for it. Merchants who come back mention it, and it fades when you stop.
 - **Buyers with their own money.** A buyer comes with silver from home and takes your goods back there. They arrive, or they are lost on the road.
 
 ### 0.25 · Landing again

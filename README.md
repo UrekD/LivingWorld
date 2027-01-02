@@ -5,7 +5,7 @@
 ![Steam Favorites](https://img.shields.io/steam/favorites/3846875441)
 
 
-**[Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3846875441)**
+**[Subscribe on the Steam Workshop](https://go.urek.eu/lw)**
 
 A town can survive a plague and still fall to the next war band. Its merchants may have sold you medicine last summer. This winter, the people at your gate may be asking for shelter.
 

@@ -6,7 +6,7 @@
 
 ### How do I install the mod?
 
-Use RimWorld 1.7. Subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3846875441) or copy the `LivingWorld` folder into `RimWorld/Mods/`. Enable Harmony and Living World in **Mods**, with Harmony first. **Use a copy of your save.**
+Use RimWorld 1.7. Subscribe on the [Steam Workshop](https://go.urek.eu/lw) or copy the `LivingWorld` folder into `RimWorld/Mods/`. Enable Harmony and Living World in **Mods**, with Harmony first. **Use a copy of your save.**
 
 ### Can I add it to an existing colony?
 

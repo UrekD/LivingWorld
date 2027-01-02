@@ -197,12 +197,24 @@ differs.
 | Main set and variants, on the second PC | 0.22.0-rc7 | 120 of 122 passed. One met a fault of the game itself, fire past the edge of a map, and passed at the second try. One needs a PC that draws its window and has not run yet |
 | Saves of 0.21.0 and 0.22.0-rc6, and one long-played save | 0.22.0-rc7 | all loaded and played on, those of 0.21.0 and rc6 for 20 days with all expansions and with none |
 | Removal check | 0.22.0-rc7 | passed with all expansions and with none |
-| Second look by another model | 0.22.0-rc7 | "no": the findings in the code were repaired in rc8 to rc10, those in the texts as well. Small ones wait for 0.22.1 |
-| Main set and variants | 0.22.0-rc10 | 188 of 191 passed at the first try, the other three when played again. One met a fault of the game's own pathfinder. One had no guard to spare in its random caravan. One found a fault of this mod that waits for 0.22.1: a former colonist can stand in a town's defence without a weapon when the one they should get is bound to its owner |
+| Second look by another model | 0.22.0-rc7 | "no": the findings in the code were repaired in rc8 to rc10, those in the texts as well. Small ones were left for 0.22.1 |
+| Main set and variants | 0.22.0-rc10 | 188 of 191 passed at the first try, the other three when played again. One met a fault of the game's own pathfinder. One had no guard to spare in its random caravan. One found a fault of this mod, repaired in 0.22.1: a former colonist could stand in a town's defence without a weapon when the one they should have got was bound to its owner |
 | With other mods | 0.22.0-rc10 | 21 of 22 mod profiles passed. In the last one the test found no people with a ruler and an heir in its world |
 | Saves of 0.21.0 and 0.22.0-rc9, and one long-played save | 0.22.0-rc10 | all loaded and played on for 20 days without an error, those of 0.21.0 and rc9 with all expansions and with none |
 | Removal check, also after helping a town and under The Reeve | 0.22.0-rc10 | the saves load and play on without the mod, no load error beyond those of a plain save |
 | UI tour | 0.22.0-rc10 | 325 of 327 steps have a picture, 25 of them only after a repair of the tour's own code. The AI that built this candidate looked at every one. The two without a picture, the opened filters of the Legends page, fail because the tour closes the window before them. One long ruler's goal is cut off on the Factions page, as in 0.21; its tooltip shows it whole |
+
+**0.22.1 (2 January 2027).** A patch gets the plans of what it changed. The full set and the UI tour were not repeated: those of
+0.22.0 above stand.
+
+| Check | Build | Result |
+|---|---|---|
+| The plans of what changed | 0.22.1 | 12 of 12 passed. The new cases for a capture at peace and an empty treasury failed on the build before their repair, as they should |
+| With Mercenaries For Me | 0.22.1 | the compatibility plan passed |
+| With Combat Extended | 0.22.1 | not shown: without a graphics card that mod stops the test before it reaches the changed case, a copied rifle that comes loaded |
+| Saves of 0.22.0 and 0.21.0 | 0.22.1 | both loaded and played on for 20 days with all expansions without an error |
+| Removal check, also after helping a town and under The Reeve | 0.22.1 | the saves load and play on without the mod, no load error beyond those of a plain save |
+| Second look by another model | the build before 0.22.1 | "yes" after two repairs: a capture at peace, and the notices of a road nobody could pay for. Both are in 0.22.1 |
 
 **Tried and dropped.** Not everything that was built is in the mod:
 

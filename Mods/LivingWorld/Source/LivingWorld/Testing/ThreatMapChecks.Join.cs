@@ -762,8 +762,8 @@ internal static partial class ThreatMapChecks
     }
 
     /// <summary>
-    /// Three who once were of the colony live in the town: they stand among its defenders, under arms. What is their own stays theirs: with the one who goes down, and where the dead one fell.
-    /// The weapon that the third got from the town is gone when they go down. Those who live go back to the town with the map.
+    /// Four who once were of the colony live in the town: they stand among its defenders, under arms. What is their own stays theirs: with the one who goes down, and where the dead one fell.
+    /// The third gets the one weapon in the town that is not bound to its owner, the fourth one like a bound one; both are gone when they go down. Those who live go back to the town with the map.
     /// </summary>
     private static IEnumerable<int> FormersCase()
     {
@@ -774,7 +774,7 @@ internal static partial class ThreatMapChecks
         ThingDef rifle = DefDatabase<ThingDef>.GetNamed("Gun_BoltActionRifle");
         try
         {
-            for (int i = 0; i < 60 && formers.Count < 3; i++)
+            for (int i = 0; i < 80 && formers.Count < 4; i++)
             {
                 Pawn p = TestPeople.New(PawnKindDefOf.Colonist, Town.Faction);
                 if (p.WorkTagIsDisabled(WorkTags.Violent) || p.Downed || !p.DevelopmentalStage.Adult()) continue;
@@ -788,22 +788,48 @@ internal static partial class ThreatMapChecks
                 if (Figures.RegisterFormer(p, Town) == null) throw new InvalidOperationException($"{p.LabelShort} is not remembered");
                 formers.Add(p);
             }
-            Map map = GoIn(0.1f);
+            ThingWithComps free = null;
+            int bound = 0;
+            HelpMaps.TestPlacing = m =>
+            {
+                foreach (Pawn p in m.mapPawns.AllPawnsSpawned.Where(p => TownMaps.IsDefender(p, Town.Faction) && Figures.Of(p) == null && Town.Faction.leader != p))
+                {
+                    if (p.equipment?.Primary is not { } weapon) continue;
+                    if (weapon.TryGetComp<CompBiocodable>() == null) // a mace cannot be bound
+                    {
+                        p.equipment.DestroyEquipment(weapon);
+                        p.equipment.AddEquipment(weapon = (ThingWithComps)ThingMaker.MakeThing(rifle));
+                    }
+                    CompBiocodable lockOf = weapon.TryGetComp<CompBiocodable>();
+                    if (!lockOf.Biocoded) lockOf.CodeFor(p);
+                    bound++;
+                    free = weapon;
+                }
+                free?.TryGetComp<CompBiocodable>().UnCode();
+            };
+            Map map;
+            try { map = GoIn(0.1f); }
+            finally { HelpMaps.TestPlacing = null; }
+            Expect(bound > 4, $"only {bound} weapons of the town could be bound: the case shows little");
             Expect(formers.All(p => p.Spawned && p.Map == map && Defends(p) && Lorded(p)), "former colonists are not among the defenders: " + string.Join(", ", formers.Select(p => $"{p.LabelShort} spawned={p.Spawned} defends={Defends(p)} lord={p.GetLord()?.LordJob}")));
             Expect(formers.All(p => p.equipment.Primary != null), "a former colonist stands there with empty hands");
             Quiet(map);
             yield return HelpMaps.CountInterval;
-            Pawn fallen = formers[0], alive = formers[1], unarmed = formers[2];
-            ThingWithComps firstRifle = fallen.equipment.Primary, own = alive.equipment.Primary, lent = unarmed.equipment.Primary;
+            Pawn fallen = formers[0], alive = formers[1], unarmed = formers[2], second = formers[3];
+            ThingWithComps firstRifle = fallen.equipment.Primary, own = alive.equipment.Primary, lent = unarmed.equipment.Primary, like = second.equipment.Primary;
             Thing Gold(Pawn p) => p.inventory.innerContainer.FirstOrDefault(t => t.def == ThingDefOf.Gold);
             Thing gold = Gold(fallen);
             Expect(firstRifle?.def == rifle && own?.def == rifle && gold != null && Gold(alive) != null, "the former colonists did not come with their own things: the case shows nothing");
+            Expect(lent != null && lent == free, $"the one with empty hands did not get the weapon that is bound to nobody ({free?.LabelCap}) but {lent?.LabelCap ?? "none"}");
+            Expect(like != null && !CompBiocodable.IsBiocoded(like), $"with only bound weapons left the other one holds {like?.LabelCap ?? "none"}");
+            Expect(CeCompat.AmmoState(like) is not { usesAmmo: true, hasMagazine: true, curMag: 0 }, "with Combat Extended the new weapon is empty");
             fallen.Kill(null);
             alive.health.AddHediff(HediffDefOf.Anesthetic);
             unarmed.health.AddHediff(HediffDefOf.Anesthetic);
+            second.health.AddHediff(HediffDefOf.Anesthetic);
             Expect(firstRifle.Spawned && gold.Spawned, $"the dead one's own things do not lie there: rifle destroyed={firstRifle.Destroyed}, gold destroyed={gold.Destroyed}");
             Expect(alive.Downed && !own.Destroyed && alive.equipment.Primary == own && Gold(alive) != null, $"the one who went down lost their own things: rifle destroyed={own.Destroyed}");
-            Expect(unarmed.Downed && lent.Destroyed, "the weapon the town lent is still there");
+            Expect(unarmed.Downed && lent is null or { Destroyed: true } && second.Downed && like is null or { Destroyed: true }, "a weapon the town lent is still there");
             if (alive.equipment.Primary == own)
             {
                 alive.equipment.TryDropEquipment(own, out ThingWithComps dropped, alive.Position);
@@ -816,7 +842,7 @@ internal static partial class ThreatMapChecks
                 Expect(!alive.Dead && !alive.Destroyed && Find.WorldPawns.Contains(alive) && alive.Faction == Town.Faction, $"the one who lived is not back in the world: dead={alive.Dead} destroyed={alive.Destroyed} faction={alive.Faction}");
                 List<Pawn> there = Figures.FormersOf(Town);
                 Expect(!own.Destroyed && own.ParentHolder is Pawn_InventoryTracker { pawn: { } bearer } && bearer == alive && Gold(alive) != null, $"their own things did not go home with them: {own.ParentHolder}, destroyed={own.Destroyed}");
-                Expect(there.Contains(alive) && there.Contains(unarmed) && !there.Contains(fallen), $"{there.Count} former colonists live in the town now");
+                Expect(there.Contains(alive) && there.Contains(unarmed) && there.Contains(second) && !there.Contains(fallen), $"{there.Count} former colonists live in the town now");
             })) yield return w;
         }
         finally

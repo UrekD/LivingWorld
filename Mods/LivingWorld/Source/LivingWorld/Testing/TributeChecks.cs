@@ -642,6 +642,8 @@ namespace LivingWorld.Testing
             }
         }
 
+        private static string Counted(TributeGoods.GoodsPlan plan) => plan.Any ? $"{plan.count} {Commissions.LabelFor(plan.def, plan.count)}" : "nothing";
+
         /// <summary>The preview is the payment: the same commodity, item and count the convoy then carries, and the lines say it (or why
         /// not).</summary>
         private static void GoodsPreview()
@@ -658,11 +660,21 @@ namespace LivingWorld.Testing
                 Days(x, Tuning.T.tributeIntervalDays - 1);
                 Tributaries.EstimateNextPayment(r, out GoodsPick p);
                 Expect(c, p.Any && p.ask == GoodsAsk.Commodity && p.commodity == f.med, $"the preview is {p.commodity?.defName ?? "none"} (ask {p.ask}, any {p.Any}), expected medicine asked");
-                string item = $"{p.plan.count} {p.plan.def?.label}";
+                string item = Counted(p.plan);
                 List<string> lines = Tributaries.GoodsLines(r, x.town);
                 Expect(c, lines.Any(l => l.Contains(item)), $"no line says '{item}': {string.Join(" / ", lines)}");
                 Expect(c, !lines.Any(NestedTags.In), $"a colour inside the same colour: {string.Join(" / ", lines)}");
                 Expect(c, lines.Contains("LW_Tab_Tribute_GoodsAsked".Translate(f.med.label).Resolve()), $"no line names the ask: {string.Join(" / ", lines)}");
+                // Meals are counted ("26 simple meals"), in the tab and in the menu of the Goods button.
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.food);
+                Tributaries.EstimateNextPayment(r, out GoodsPick meals);
+                string counted = Counted(meals.plan);
+                Expect(c, meals.plan.count > 1 && !counted.EndsWith(meals.plan.def.label), $"precondition: '{counted}' is not a counted good");
+                lines = Tributaries.GoodsLines(r, x.town);
+                Expect(c, lines.Any(l => l.Contains(counted)), $"no line says '{counted}': {string.Join(" / ", lines)}");
+                List<string> menu = Tributaries.GoodsOptions(r).Select(o => o.Label).ToList();
+                Expect(c, menu.Any(l => l.Contains(counted)), $"the Goods menu does not say '{counted}': {string.Join(" / ", menu)}");
+                Tributaries.AskGoods(r, GoodsAsk.Commodity, f.med);
                 Days(x, 1);
                 WorldParty convoy = Convoy(r);
                 if (convoy == null)

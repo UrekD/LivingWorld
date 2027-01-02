@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
@@ -13,6 +14,7 @@ public static partial class DiplomacyChecks
         new[]
         {
             Run("Factions keeps the acting ruler's dated outcome", CheckRulerGoals, "ruler-goals"),
+            Run("Factions shows a long ruler's goal in full", CheckRulerRoom, "ruler-goals"),
             Run("the choice of a goal does not read the chronicle", CheckGoalChoice, "ruler-goals"),
             Run("a ruler does not take up the goal they just gave up", CheckGoalGivenUp, "ruler-goals"),
         }.Where(result => result != null));
@@ -136,6 +138,59 @@ public static partial class DiplomacyChecks
             window.SelectPage(2);
             observer.Unpatch(labels, HarmonyPatchType.Postfix, observer.Id);
             NewsLabels.Clear();
+        }
+    }
+
+    private static readonly List<(Rect rect, string text, float needs)> DrawnLines = new();
+
+    private static void RecordLine(Rect rect, string label)
+    {
+        if (Event.current?.type == EventType.Repaint && Text.Font == GameFont.Tiny) DrawnLines.Add((rect, label, Text.CalcHeight(label, rect.width)));
+    }
+
+    /// <summary>A ruler's name, temperament and goal that take more than two lines: the line has the room, and nothing of the card lies over it.</summary>
+    private static void CheckRulerRoom()
+    {
+        var comp = TraceContext.Live;
+        var state = comp.factionStates.First(s => FactionNews.IsLive(comp, s.faction) && s.faction.leader?.Name != null && s.rulerTraits.Count > 0);
+        Pawn leader = state.faction.leader;
+        var (name, rulerId) = (leader.Name, state.rulerThingId);
+        var window = (MainTabWindow_Chronicle)DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle").TabWindow;
+        var labels = AccessTools.Method(typeof(Widgets), nameof(Widgets.Label), new[] { typeof(Rect), typeof(string) });
+        var observer = new Harmony("urekd.livingworld.test.rulerroom");
+        observer.Patch(labels, postfix: new HarmonyMethod(typeof(DiplomacyChecks), nameof(RecordLine)));
+        try
+        {
+            state.rulerThingId = leader.thingIDNumber;
+            window.SelectPage(2);
+            foreach (bool longer in new[] { false, true })
+            {
+                if (longer) leader.Name = new NameTriple("Maximiliana Konstantina", "Wilhelmina the Far-travelled", "Featherstonehaugh of the Outer Marches");
+                string ruler = Rulers.Line(comp, state);
+                DrawnLines.Clear();
+                NewsGui(window);
+                int at = DrawnLines.FindIndex(l => l.text == ruler);
+                Expect(at >= 0, $"the card does not show '{ruler}'");
+                if (at < 0) continue;
+                var (rect, _, needs) = DrawnLines[at];
+                float two;
+                GameFont font = Text.Font;
+                Text.Font = GameFont.Tiny;
+                try { two = Text.CalcHeight("A\nA", rect.width); }
+                finally { Text.Font = font; }
+                if (longer) Expect(needs > two, $"precondition: {needs:F0} high, the line is not longer than two");
+                Expect(rect.height >= needs, $"'{ruler}' needs {needs:F0} and has {rect.height:F0}");
+                // The faith and the peoples of the card stand under it, as close as under two lines.
+                var under = DrawnLines.Skip(at + 1).TakeWhile(l => l.rect.x >= rect.x).Where(l => l.rect.x == rect.x && l.rect.y > rect.y).ToList();
+                Expect(under.All(l => l.rect.y >= rect.y + 34f + needs - two), $"a line of the card lies over the goal: {string.Join(", ", under.Select(l => $"{l.text} at {l.rect.y - rect.y:F0}"))}, the goal needs {needs:F0}");
+            }
+        }
+        finally
+        {
+            Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+            (leader.Name, state.rulerThingId) = (name, rulerId);
+            observer.Unpatch(labels, HarmonyPatchType.Postfix, observer.Id);
+            DrawnLines.Clear();
         }
     }
 

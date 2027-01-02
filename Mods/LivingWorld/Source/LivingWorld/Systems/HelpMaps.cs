@@ -662,20 +662,38 @@ namespace LivingWorld
             foreach (Pawn former in Figures.FormersOf(map.Parent as Settlement))
             {
                 if (former.Downed || !former.DevelopmentalStage.Adult() || former.WorkTagIsDisabled(WorkTags.Violent)) continue;
-                int i = defenders.FindIndex(p => entering.lord != null && p.GetLord() == entering.lord && p.RaceProps.Humanlike && p.Faction.leader != p && Figures.Of(p) == null
-                    && !RememberMeCompat.Returned(p));
+                bool Stranger(Pawn p) => entering.lord != null && p.GetLord() == entering.lord && p.RaceProps.Humanlike && p.Faction.leader != p && Figures.Of(p) == null
+                    && !RememberMeCompat.Returned(p);
+                // Who went home with empty hands gets the weapon of the one they stand in for: of one whose weapon is not bound to them, else one like it.
+                bool unarmed = former.equipment is { Primary: null };
+                int i = unarmed ? defenders.FindIndex(p => Stranger(p) && p.equipment?.Primary is { } w && !CompBiocodable.IsBiocoded(w)) : -1;
+                if (i < 0 && unarmed) i = defenders.FindIndex(p => Stranger(p) && p.equipment?.Primary is { } w && w.TryGetComp<CompBladelinkWeapon>() == null);
+                if (i < 0) i = defenders.FindIndex(Stranger);
                 if (i < 0) return;
                 Pawn stranger = defenders[i];
-                // Who went home with empty hands gets the weapon of the one they stand in for.
-                ThingWithComps arms = former.equipment?.Primary == null && stranger.equipment?.Primary is { } theirs && !CompBiocodable.IsBiocoded(theirs) ? theirs : null;
-                if (arms != null) stranger.equipment.Remove(arms);
+                ThingWithComps theirs = unarmed ? stranger.equipment?.Primary : null;
+                bool bound = theirs != null && CompBiocodable.IsBiocoded(theirs);
+                ThingWithComps arms = bound ? Like(theirs, stranger) : theirs; // loaded as the stranger's: a former colonist's kind has no loadout in Combat Extended
+                if (arms != null && !bound) stranger.equipment.Remove(arms);
                 bool there = Figures.Swap(entering.lord, stranger, former, asTrader: false);
-                if (arms != null) (there ? former : stranger).equipment.AddEquipment(arms);
+                if (arms != null && (there || !bound)) (there ? former : stranger).equipment.AddEquipment(arms);
+                else arms?.Destroy();
                 if (!there) continue;
+                if (bound && arms != null) CeCompat.AfterWeaponSwap(former, arms);
                 defenders[i] = former;
                 entering.record.formers.Add(former.thingIDNumber);
                 if (arms != null) entering.record.lent.Add(arms.thingIDNumber);
             }
+        }
+
+        /// <summary>A new weapon of the same make, bound to nobody. Null for a persona weapon, and when Combat Extended cannot load it.</summary>
+        private static ThingWithComps Like(ThingWithComps weapon, Pawn bearer)
+        {
+            if (weapon.TryGetComp<CompBladelinkWeapon>() != null) return null;
+            var like = (ThingWithComps)ThingMaker.MakeThing(weapon.def, weapon.Stuff);
+            if (CeCompat.PrepareWeapon(bearer, like)) return like;
+            like.Destroy();
+            return null;
         }
 
         private static bool PackSpot(CellRect rect, Faction faction, Map map, out IntVec3 spot)

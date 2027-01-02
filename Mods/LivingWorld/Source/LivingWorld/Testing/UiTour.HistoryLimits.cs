@@ -137,7 +137,8 @@ public static partial class UiTour
             var a = active;
             if (a?.inside != true || !a.Visible(__result)) return;
             if (a.rail.width > 0 && label == "LW_Settings_MaxPartiesLive".Translate(WorldParty.All.Count, Stored.maxParties).Resolve()) a.pastHistory = true;
-            if (label == "LW_Settings_HistoryYears".Translate(Math.Min(Stored.historyYears, Prefs.DevMode ? 550 : 100)).Resolve()) a.labelled = true;
+            // Without the colour tags: the window resolves this text a second time, so its period has them twice.
+            if (label.StripTags() == CountLabel.Of("LW_Settings_HistoryYears", Math.Min(Stored.historyYears, Prefs.DevMode ? 550 : 100)).StripTags()) a.labelled = true;
             if (label == "LW_Settings_HistoryYearsDev".Translate(550).Resolve()) a.warning = true;
             if (label == "LW_Settings_HistoryYearsStored".Translate(501, 100).Resolve()) a.dormant = true;
         }

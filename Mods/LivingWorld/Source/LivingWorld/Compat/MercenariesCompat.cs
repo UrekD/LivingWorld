@@ -156,9 +156,13 @@ namespace LivingWorld
             __result = ModRaids.CanSend(__0, __1) && (payer == null || payer == __0);
         }
 
-        /// <summary>The way in is drawn already; the game would log an error and put the squad at a single edge.</summary>
-        public static bool Prefix_WayIn(IncidentWorker __instance, IncidentParms __0) =>
-            ModRaids.Held(__instance, __0) == null || __0.raidArrivalMode == null;
+        /// <summary>The way in is drawn already; the game would log an error and put the squad at a single edge. That mod writes its own over it when its epoch is an
+        /// early one, also for a squad that set out before: it comes in as it was drawn.</summary>
+        public static bool Prefix_WayIn(IncidentWorker __instance, IncidentParms __0)
+        {
+            if (ModRaids.WayIn(__instance, __0) is { } drawn) __0.raidArrivalMode = drawn;
+            return ModRaids.Held(__instance, __0) == null || __0.raidArrivalMode == null;
+        }
 
         public static IEnumerable<DiaOption> Postfix_Answers(IEnumerable<DiaOption> __result)
         {

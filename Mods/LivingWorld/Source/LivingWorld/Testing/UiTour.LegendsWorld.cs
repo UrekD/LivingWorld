@@ -28,7 +28,7 @@ namespace LivingWorld.Testing
 
             private static void Postfix(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map" || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
+                if (!__runOriginal || !steps.Exists(s => s.name == "map") || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
                 steps.Insert(endTraceStep++, (LegendsStep, ShowLegendsWorld));
                 steps.Insert(endTraceStep++, (LegendsAgesStep, ShowLegendsAges));
                 steps.Insert(endTraceStep++, (LegendsLinkStep, ClickLegendsLink));
@@ -50,7 +50,7 @@ namespace LivingWorld.Testing
             [HarmonyPriority(Priority.Last)]
             private static void Postfix(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map") return;
+                if (!__runOriginal || !steps.Exists(s => s.name == "map")) return;
                 steps.RemoveAll(s => s.name != "map" && !s.name.StartsWith(LegendsStep, StringComparison.Ordinal));
                 (firstTraceStep, endTraceStep) = (1, steps.Count);
             }
@@ -266,6 +266,13 @@ namespace LivingWorld.Testing
             legendsRepaints = 0;
             // The dispatch into this step released the fixture: the chronicle tab is escaped and the page is back on its own view.
             var (window, page) = LegendsPage();
+            // Held through the last filters step: without a fixture every step begins with its windows closed, this tab too.
+            HoldTraceFixture(() =>
+            {
+                Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+                Page_Legends.injected = null;
+                page.OnWindowOpen();
+            }, throughStep: LegendsClampedStep);
             Find.MainTabsRoot.SetCurrentTab(DefDatabase<MainButtonDef>.GetNamed("LW_Chronicle"), playSound: false);
             window.SelectPage<Page_Legends>();
             Page_Legends.pane = Page_Legends.LegendsPane.World;

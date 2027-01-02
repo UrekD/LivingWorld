@@ -23,7 +23,7 @@ public static partial class UiTour
 
         private static void Postfix(bool __runOriginal)
         {
-            if (__runOriginal && firstTraceStep > 0 && endTraceStep > firstTraceStep && endTraceStep <= steps.Count && steps[0].name == "map")
+            if (__runOriginal && firstTraceStep > 0 && endTraceStep > firstTraceStep && endTraceStep <= steps.Count && steps.Exists(s => s.name == "map"))
                 steps.Insert(endTraceStep++, ("deed-place", OpenDeedPlace));
         }
     }

@@ -139,6 +139,8 @@ namespace LivingWorld.Testing
 
         private static ref bool MfmSwitch => ref AccessTools.StaticFieldRefAccess<bool>(AccessTools.Field("aRandomKiwi.MFM.Settings:enableIncidentRaid"))();
 
+        private static ref int MfmEpoch => ref AccessTools.StaticFieldRefAccess<int>(AccessTools.Field("aRandomKiwi.MFM.Settings:currentEpoch"))();
+
         /// <summary>Runs a case with one people who can pay and that mod's epoch set (1 medieval, on foot; 2 modern), and puts both back.</summary>
         private static string MfmWith(int epoch, Action<Map, Faction, IncidentDef> body)
         {
@@ -148,18 +150,17 @@ namespace LivingWorld.Testing
             Faction payer = HostileHumanlike().FirstOrDefault(f => FactionState.IsSimulated(f) && Bridge.PartiesAllowed(f) && Bridge.PickSource(f, map.Tile, needStrength: true) != null
                 && !LivingWorldComponent.Instance.TributeTruce(f) && ((IncidentWorker_RaidEnemy)def.Worker).FactionCanBeGroupSource(f, ModRaidParms(map)));
             if (payer == null) return MfmNoPayer;
-            AccessTools.FieldRef<int> current = AccessTools.StaticFieldRefAccess<int>(AccessTools.Field("aRandomKiwi.MFM.Settings:currentEpoch"));
-            int before = current();
+            int before = MfmEpoch;
             try
             {
-                current() = epoch;
+                MfmEpoch = epoch;
                 MercenariesCompat.TestPayer = payer;
                 body(map, payer, def);
             }
             finally
             {
                 MercenariesCompat.TestPayer = null;
-                current() = before;
+                MfmEpoch = before;
             }
             return null;
         }
@@ -263,7 +264,7 @@ namespace LivingWorld.Testing
             }
         });
 
-        /// <summary>m3: a modern squad by drop pod comes at once, by the way that was drawn; one on foot in groups marches and keeps its way.</summary>
+        /// <summary>m3: a modern squad by drop pod comes at once, by the way that was drawn; one on foot in groups marches and keeps its way, also when that mod's epoch changes on the march.</summary>
         private static string MfmWaysIn() => MfmWith(2, (map, payer, def) =>
         {
             IncidentParms pods = ModRaidParms(map, PawnsArrivalModeDefOf.EdgeDrop);
@@ -281,6 +282,19 @@ namespace LivingWorld.Testing
             {
                 bool arrived = band.kind.Worker.ArrivedAtDestination(band);
                 WChk("m3", arrived && walk.raidArrivalMode == groups, $"in groups: arrived {arrived} by {walk.raidArrivalMode?.defName}");
+            }
+            finally { BridgeChecks.RetireBand(map, band); }
+
+            IncidentParms older = ModRaidParms(map, groups);
+            ran = def.Worker.TryExecute(older);
+            band = RaidBandFor(older);
+            WChk("m3", ran && band != null, $"in groups, another epoch: no squad set out (ran {ran})");
+            if (band == null) return;
+            try
+            {
+                MfmEpoch = 1; // MfmWith puts it back
+                bool arrived = band.kind.Worker.ArrivedAtDestination(band);
+                WChk("m3", arrived && older.raidArrivalMode == groups, $"in groups, another epoch: arrived {arrived} by {older.raidArrivalMode?.defName}, it set out by {groups.defName}");
             }
             finally { BridgeChecks.RetireBand(map, band); }
         });

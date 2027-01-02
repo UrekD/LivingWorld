@@ -58,12 +58,12 @@ public static partial class RoadChecks
                 bad.Add("roads R-T3e: no one-gap offer from the expected town");
                 return;
             }
-            int quote = contract.amount, paid = RoadContracts.StatPaid;
+            int quote = contract.amount, has = quote / 2, paid = RoadContracts.StatPaid; // the payer gives what it has
             var before = IncomingPods().ToHashSet();
             var agree = ContractLetters(contract.id).Single().Choices.First();
             Chk(bad, id, OptionText(agree) == "LW_RoadContract_Agree".Translate().Resolve(), "no agreement option");
             agree.action();
-            rig.SetTreasury(payer.Faction, quote / 2f);
+            rig.SetTreasury(payer.Faction, has);
             PlanetTile start = new(plan[gap], at.Layer), end = new(plan[gap + 1], at.Layer);
             rig.Record(plan[gap], plan[gap + 1]);
             using var cars = new Rig();
@@ -76,13 +76,13 @@ public static partial class RoadChecks
             RoadContracts.TickCheck(c);
             Chk(bad, id, contract.phase == RoadContractPhase.Done && contract.paid && contract.edgeCaravans.Single() == car.ID
                 && TreasuryOf(c, payer.Faction) == 0 && RoadContracts.StatPaid == paid + 1, "wrong builder, payment or debit");
-            CheckPod(bad, id, before, second, quote);
+            CheckPod(bad, id, before, second, has);
             var arrival = IncomingPods().Except(before).Single();
             RoadContracts.Notify_PlayerNewEdge(car, Roads.EdgeKey(plan[gap], plan[gap + 1]));
             RoadContracts.Judge(c, contract, now);
             RoadContracts.TickCheck(c);
             Chk(bad, id, TreasuryOf(c, payer.Faction) == 0 && RoadContracts.StatPaid == paid + 1 && arrival.Spawned, "completion repeated");
-            CheckPod(bad, id, before, second, quote);
+            CheckPod(bad, id, before, second, has);
             contractCases++;
         }
         finally

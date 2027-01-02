@@ -2557,12 +2557,33 @@ namespace LivingWorld.Testing
                 else
                 {
                     LayRoute(rig, PlanFor(fx), null);
-                    rig.SetTreasury(fp, poor.amount / 2f);
+                    int has = poor.amount / 2;
+                    rig.SetTreasury(fp, has);
                     int pods0 = PodsOn(colony);
                     var podsBefore = IncomingPods().ToHashSet();
                     RoadContracts.Judge(c, poor, now);
-                    CheckPod(bad, id + "c", podsBefore, colony, poor.amount);
+                    CheckPod(bad, id + "c", podsBefore, colony, has);
                     Chk(bad, id + "c", poor.phase == RoadContractPhase.Done && TreasuryOf(c, fp) == 0f && PodsOn(colony) == pods0 + 1, $"a payer with half the price paid: {poor.phase}, treasury {TreasuryOf(c, fp):F2}, pods +{PodsOn(colony) - pods0}");
+                }
+                // 3e: with less than one silver left nothing comes, and nothing is told as paid.
+                rig.RestoreLinks();
+                rig.SetTreasury(fp, 5000f);
+                st.contractSkip.Remove(fx.pair);
+                rig.Block();
+                RoadContract broke = RoadContracts.Offer(c, fx.pair, now);
+                if (broke == null) bad.Add("roads (contracts R-T3e2): no offer for the empty treasury case");
+                else
+                {
+                    LayRoute(rig, PlanFor(fx), null);
+                    rig.SetTreasury(fp, 0.5f);
+                    int pods0 = PodsOn(colony);
+                    var lettersBefore = Find.LetterStack.LettersListForReading.ToHashSet();
+                    RoadContracts.Judge(c, broke, now);
+                    var told = Find.LetterStack.LettersListForReading.Except(lettersBefore).OfType<ChoiceLetter>().FirstOrDefault(l => l.Label.Resolve().Contains(broke.payerTownName));
+                    string record = c.chronicle.entries.FindLast(e => e.def == LWRoadContractDefOf.LW_RoadContractDone)?.text;
+                    Chk(bad, id + "e2", broke.phase == RoadContractPhase.Done && PodsOn(colony) == pods0, $"with an empty treasury: {broke.phase}, pods +{PodsOn(colony) - pods0}");
+                    Chk(bad, id + "e2", told != null && !told.Label.Resolve().Contains("paid") && !told.Text.Resolve().Contains("drop pod") && record != null && !record.Contains("paid by"),
+                        $"nothing came, and it is told as paid: '{told?.Label.Resolve()}', '{told?.Text.Resolve()}', '{record}'");
                 }
                 rig.RestoreLinks();
             }

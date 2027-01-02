@@ -5,6 +5,8 @@ and keep old saves working. There are no dates.
 
 ## In 0.22
 
+- **0.22.1 · Small repairs.** A former colonist no longer defends their town unarmed, and a payer for a road pays what it
+  has. The [changelog](../CHANGELOG.md#0221---2027-01-02) lists them all.
 - **0.22 · [Why?](guide/history.md#why)** A button on wars, the aims of rulers and raids shows what led to them, and says
   so when nobody recorded the reason.
 - **0.22 · [Choose a side](guide/wars.md#choosing-a-side-in-a-war).** When two peoples at peace with you go to war, you can

@@ -905,7 +905,7 @@ public static partial class UiTour
         private void Advance()
         {
             if (final) return;
-            // All rows fit the viewport at scroll 0 (1280x720); the click path is proven at scroll 0 only.
+            // Every row begins inside the viewport at scroll 0 (1280x720); OpenMenu scrolls to one that is cut off.
             var missing = RowLabels.Where(l => !rows.Any(r => r.label == l && Visible(r.rect))).ToArray();
             Check(missing.Length == 0, "rows not visible at scroll 0: " + string.Join(",", missing) + " at " + Scroll);
             ProbeRows();
@@ -924,6 +924,7 @@ public static partial class UiTour
             var row = rows.Find(r => r.label == rowLabel);
             Check(row.rect.width > 0, rowLabel + " row not drawn");
             if (row.rect.width <= 0) return null;
+            if (row.rect.yMax > Scroll.y + viewport.height) Scroll = new Vector2(0f, row.rect.yMax - viewport.height);
             Vector2 point = row.rect.center + viewport.position - Scroll;
             Vector2 screen = GUIUtility.GUIToScreenPoint(point);
             // FloatMenu opens at the real pointer (UI.MousePositionOnUIInverted), not the synthetic event:

@@ -207,7 +207,7 @@ namespace LivingWorld.Testing
         private static FactionState Asker(ICollection<int> except = null)
         {
             SeatChecks.PrepareHeirs(Comp);
-            if (OldEnough()) SeatChecks.PrepareHeirs(Comp);
+            if (SeatChecks.OldEnough(Comp, $"ward {running}")) SeatChecks.PrepareHeirs(Comp);
             var not = new List<string>();
             foreach (FactionState fs in Comp.factionStates.OrderBy(s => used.Contains(s.factionId) ? 1 : 0).ToList())
             {
@@ -226,25 +226,6 @@ namespace LivingWorld.Testing
                 PutBack(before);
             }
             throw new InvalidOperationException("no house can ask for its heir, wherever its seat is: " + string.Join("; ", not));
-        }
-
-        /// <summary>An heir who has just taken the seat is often too young for a grown heir of their own, and an earlier case leaves such rulers: they age until
-        /// the house can have one. True when somebody did.</summary>
-        private static bool OldEnough()
-        {
-            bool aged = false;
-            foreach (FactionState fs in Comp.factionStates)
-            {
-                if (fs.faction is not { defeated: false, IsPlayer: false, leader: { } ruler } || Houses.For(fs) is not { } house || Houses.HeirAlive(Comp, house)) continue;
-                float age = ruler.ageTracker.AgeBiologicalYearsFloat, needed = age;
-                bool Enough() => Houses.HeirLimits(ruler.kindDef, needed, fs.faction.ideos?.PrimaryIdeo?.SupremeGender, out _, out _);
-                while (!Enough() && needed < 100f) needed++;
-                if (needed <= age || !Enough()) continue;
-                ruler.ageTracker.AgeBiologicalTicks = (long)(needed * GenDate.TicksPerYear);
-                Log.Message($"[LivingWorld:test] ward {running}: {ruler.LabelShort} of {fs.faction.Name} is now {needed:F0} years old, not {age:F0}");
-                aged = true;
-            }
-            return aged;
         }
 
         /// <summary>A people that can be at peace with the colony, with the heir at home: only the seat is left to look at.</summary>

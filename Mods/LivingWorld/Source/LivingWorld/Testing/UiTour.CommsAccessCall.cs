@@ -19,7 +19,7 @@ public static partial class UiTour
 
         private static void Postfix(bool __runOriginal)
         {
-            if (!__runOriginal || steps is not { Count: > 0 } || steps[0].name != "map" || firstTraceStep < 0
+            if (!__runOriginal || !steps.Exists(s => s.name == "map") || firstTraceStep < 0
                 || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
             steps.Insert(endTraceStep++, (PickerStep, ShowCallPicker));
             steps.Insert(endTraceStep++, (DisabledStep, ShowCallDisabled));

@@ -498,8 +498,8 @@ namespace LivingWorld
         // ---- Payment ----
 
         /// <summary>
-        /// The road is built: paid exactly once, the record changed before any side effect. The payer's treasury pays the whole price at this
-        /// moment (down to nothing) and the silver comes by pod to the colony nearest the payer, captured once so the letter and the pod agree; with
+        /// The road is built: paid exactly once, the record changed before any side effect. The payer pays the price at this moment, or
+        /// what its treasury still has, and the silver comes by pod to the colony nearest the payer, captured once so the letter and the pod agree; with
         /// no colony on the surface it is forfeited. Both towns think better of the colony, and its builder gets a deed.
         /// </summary>
         private static void Complete(LivingWorldComponent comp, RoadContract c, CompSettlementLife payerTown, CompSettlementLife otherTown, Faction payer, int now)
@@ -513,11 +513,15 @@ namespace LivingWorld
             RemoveOfferLetter(c);
             Map map = Tributaries.ColonyFor(payerTown.Settlement).map;
             string colony = map?.Parent?.Label ?? Faction.OfPlayer.Name;
+            int paid = c.amount;
             if (map != null)
             {
-                FactionState fs = comp.StateFor(payer);
-                if (fs != null) fs.treasury = Mathf.Max(0f, fs.treasury - c.amount);
-                HiredBands.DropSilverByPod(map, c.amount, payer);
+                if (comp.StateFor(payer) is { } fs)
+                {
+                    paid = Mathf.Min(c.amount, Mathf.FloorToInt(Mathf.Max(0f, fs.treasury)));
+                    fs.treasury -= paid;
+                }
+                if (paid > 0) HiredBands.DropSilverByPod(map, paid, payer);
             }
             LivingWorldTuningDef t = Tuning.T;
             payerTown.fame = Mathf.Clamp(payerTown.fame + t.roadContractFame, -1f, 1f);
@@ -527,12 +531,13 @@ namespace LivingWorld
             if (fo != payer) Reward(fo);
             ChronicleEventDef def = LWRoadContractDefOf.LW_RoadContractDone;
             NamedArgument[] names = { colony.Named("COLONY"), c.payerTownName.Named("A"), c.otherTownName.Named("B"), c.payerName.Named("PAYER") };
-            comp.chronicle.Record(def, (map != null ? def.text.Formatted(names) : "LW_RoadContract_DoneLostRecord".Translate(names)).Resolve(),
+            bool came = map != null && paid > 0;
+            comp.chronicle.Record(def, (came ? def.text.Formatted(names) : (map != null ? "LW_RoadContract_DoneBrokeRecord" : "LW_RoadContract_DoneLostRecord").Translate(names)).Resolve(),
                 Faction.OfPlayer, payer, wo: payerTown.Settlement, involvesPlayer: true, silent: true);
             Deed(c, TileOf(payerTown), TileOf(otherTown));
-            TaggedString text = (map != null ? "LW_RoadContract_DoneText" : "LW_RoadContract_DoneLostText").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B"),
-                c.payerName.Named("PAYER"), c.amount.Named("SILVER"), colony.Named("COLONY"));
-            Find.LetterStack.ReceiveLetter((map != null ? "LW_RoadContract_DoneLabel" : "LW_RoadContract_DoneLostLabel").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), text, LetterDefOf.PositiveEvent,
+            TaggedString text = (came ? "LW_RoadContract_DoneText" : map != null ? "LW_RoadContract_DoneBrokeText" : "LW_RoadContract_DoneLostText").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B"),
+                c.payerName.Named("PAYER"), paid.Named("SILVER"), c.amount.Named("PRICE"), colony.Named("COLONY"));
+            Find.LetterStack.ReceiveLetter((came ? "LW_RoadContract_DoneLabel" : "LW_RoadContract_DoneLostLabel").Translate(c.payerTownName.Named("A"), c.otherTownName.Named("B")), text, LetterDefOf.PositiveEvent,
                 new LookTargets(new GlobalTargetInfo(payerTown.Settlement), new GlobalTargetInfo(otherTown.Settlement)), payer);
         }
 

@@ -19,7 +19,11 @@ For **RimWorld 1.7**, single player. Load [Harmony](https://github.com/pardeike/
 >
 > Community-made mod. Not affiliated with or endorsed by Ludeon Studios. RimWorld is © Ludeon Studios.
 
-## What's new in 0.22
+<a name="whats-new-in-022"></a>
+
+## What's new in 0.22.1
+
+0.22.1 is 0.22 with [small repairs](CHANGELOG.md#0221---2027-01-02). New since 0.21:
 
 - **[Why?](docs/guide/history.md#why)** shows what led to a war, a ruler's goal or a raid. [Take a side](docs/guide/wars.md#choosing-a-side-in-a-war) in a new war and the other side shuts you out of its markets.
 - [Released prisoners and former colonists](docs/guide/history.md#people-from-a-town) can walk home. Even after your last colony falls, [neighbours remember it](docs/guide/history.md#when-your-colony-ends).
@@ -32,7 +36,7 @@ For **RimWorld 1.7**, single player. Load [Harmony](https://github.com/pardeike/
 <a name="what-came-with-020"></a>
 <a name="what-came-with-019"></a>
 
-[Full changelog](CHANGELOG.md) · [0.21](CHANGELOG.md#0210---2026-12-31) · [0.20](CHANGELOG.md#0200) · [0.19](CHANGELOG.md#0190---2026-12-29)
+[Full changelog](CHANGELOG.md) · [0.22.0](CHANGELOG.md#0220---2027-01-02) · [0.21](CHANGELOG.md#0210---2026-12-31) · [0.20](CHANGELOG.md#0200) · [0.19](CHANGELOG.md#0190---2026-12-29)
 
 ## What it does
 
@@ -59,7 +63,7 @@ For [collection of the war dead](docs/guide/trade.md#couriers-returning-the-war-
 
 **Back up first.** Updates preserve existing history. Check the [upgrade notes](docs/FAQ.md#are-my-old-saves-compatible-after-an-update) first. With Biotech, turn off [The land recovers](docs/guide/settings.md#pollution) before you load the save, or at least before you unpause, if you want to keep the pollution.
 
-**Going back to an older version?** Load the save from before the update with the version that made it. A save made in 0.22 isn't safe in 0.21.
+**Going back to an older version?** Load the save from before the update with the version that made it. A save made in 0.22 or 0.22.1 isn't safe in 0.21.
 
 Disabling the mod without preparation can lose people, bodies and silver on the road.
 

@@ -5,6 +5,14 @@
      as XML child elements and HugsLib rejects the item with "content value must be set"). -->
 <Defs>
   <HugsLib.UpdateFeatureDef>
+    <defName>LivingWorld_News_0_22_1</defName>
+    <modNameReadable>Living World</modNameReadable>
+    <assemblyVersion>0.22.1</assemblyVersion>
+    <targetAudience>AllPlayers</targetAudience>
+    <linkUrl>https://github.com/UrekD/LivingWorld/releases</linkUrl>
+    <content><![CDATA[Small repairs. Your save loads as it is.|A former colonist who helps defend their town no longer stands there unarmed when the town's weapons are bound to their owners.|A people that promised silver for a road pays no more than it has when the road is done. The letter gives the promise and the payment.|Somebody who joined you from a hostile people, was banished and is arrested before they leave is a prisoner of that people again, so a ransom is possible.]]></content>
+  </HugsLib.UpdateFeatureDef>
+  <HugsLib.UpdateFeatureDef>
     <defName>LivingWorld_News_0_22_0</defName>
     <modNameReadable>Living World</modNameReadable>
     <assemblyVersion>0.22.0</assemblyVersion>

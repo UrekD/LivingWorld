@@ -9,7 +9,7 @@ namespace LivingWorld
     /// <summary>Only these two workers can be held to a draw and safely retried before spawning. Other raids keep their own timing.</summary>
     internal static class ModRaids
     {
-        private sealed record Run(IncidentWorker Worker, IncidentParms Parms, Faction Draw, RaidRefusal Reason);
+        private sealed record Run(IncidentWorker Worker, IncidentParms Parms, Faction Draw, RaidRefusal Reason, PawnsArrivalModeDef WayIn = null);
         [ThreadStatic] private static Run current;
 
         internal static bool Handles(IncidentWorker worker) => MercenariesCompat.Handles(worker) || PillageCompat.Handles(worker);
@@ -26,6 +26,10 @@ namespace LivingWorld
         internal static Faction Held(IncidentWorker worker, IncidentParms parms) =>
             current?.Worker == worker && current?.Parms == parms ? current.Draw : null;
 
+        /// <summary>The way in that was drawn with the people.</summary>
+        internal static PawnsArrivalModeDef WayIn(IncidentWorker worker, IncidentParms parms) =>
+            current?.Worker == worker && current?.Parms == parms ? current.WayIn : null;
+
         internal static void Patch(Harmony harmony, MethodInfo raid) =>
             harmony.Patch(raid, prefix: new HarmonyMethod(typeof(ModRaids), nameof(Prefix)),
                 postfix: new HarmonyMethod(typeof(ModRaids), nameof(Postfix)), finalizer: new HarmonyMethod(typeof(ModRaids), nameof(Finalizer)));
@@ -39,7 +43,7 @@ namespace LivingWorld
             IncidentParms parms = __0;
             if (Bridge.BypassesDispatch(__instance, parms))
             {
-                current = new Run(__instance, parms, parms.faction, RaidRefusal.None);
+                current = new Run(__instance, parms, parms.faction, RaidRefusal.None, parms.raidArrivalMode);
                 return true;
             }
             if (!Bridge.MayMarch(parms))
@@ -67,7 +71,7 @@ namespace LivingWorld
                 __result = true;
                 return false;
             }
-            current = new Run(__instance, parms, parms.faction, UnmarchedRaids.Refusal);
+            current = new Run(__instance, parms, parms.faction, UnmarchedRaids.Refusal, parms.raidArrivalMode);
             return true;
         }
 

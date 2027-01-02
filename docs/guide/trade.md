@@ -110,7 +110,7 @@ Trade partners can spend treasury silver on roads. Tribes lay dirt and others la
 
 Select a caravan on foot, click **Build road…** and choose a route up to 30 links long. Workers stop to lay each link, then move on. Dirt costs labour alone. Stone needs 25 stone blocks per link.
 
-With *Road contracts*, *Roads* and *Settlement economies*, nearby trade partners unable to finish a road may pay you to connect them. After the first 15 days, offers come at least 30 days apart, one at a time. Finish within 60 days for standing with both towns and silver by drop pod. The deal ends if a town falls, changes hands or the road is finished without your work.
+With *Road contracts*, *Roads* and *Settlement economies*, nearby trade partners unable to finish a road may pay you to connect them. After the first 15 days, offers come at least 30 days apart, one at a time. Finish within 60 days for standing with both towns and silver by drop pod. A payer who has less than the price by then pays what it has. The deal ends if a town falls, changes hands or the road is finished without your work.
 
 Select a tile for **Road links**. Check the next tile, road type, builders, contract towns and work in progress. A note explains missing, shared or inactive upkeep and discrepancies with the records. A link your caravan laid stays protected. A shared link needs only one active maintainer. A neglected road can decay one tier at a time when its builders or endpoints vanish or turn hostile.
 

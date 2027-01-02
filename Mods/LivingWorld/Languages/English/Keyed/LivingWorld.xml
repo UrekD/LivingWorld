@@ -1321,14 +1321,16 @@ You can prepare your defenses, or meet them on the way.</LW_HiredSquadSpottedTex
   <LW_Roads_AndMore>and {0} more</LW_Roads_AndMore>
   <LW_Roads_Deed>Led the building of the road to {0}.</LW_Roads_Deed>
   <LW_RoadContract_OfferLabel>Road contract: {A} and {B}</LW_RoadContract_OfferLabel>
-  <LW_RoadContract_OfferText>{A} and {B} trade often, but no road joins them and they cannot build one now. {PAYER} offers {SILVER} silver to whoever joins the two towns by road within {DAYS} days.\n\nSend a caravan with colonists who can build to {A} and build a road to {B} (Build road… on the caravan; {GAP}). Any road counts, dirt or stone, and so do roads already there. You owe nothing if you let the offer pass. If the towns end up joined by road without the links your colonists build, the offer is void.</LW_RoadContract_OfferText>
+  <LW_RoadContract_OfferText>{A} and {B} trade often, but no road joins them and they cannot build one now. {PAYER} offers {SILVER} silver to whoever joins the two towns by road within {DAYS} days.\n\nSend a caravan with colonists who can build to {A} and build a road to {B} (Build road… on the caravan; {GAP}). Any road counts, dirt or stone, and so do roads already there. If {PAYER} has less than {SILVER} silver when the road is done, it pays what it has. You owe nothing if you let the offer pass. If the towns end up joined by road without the links your colonists build, the offer is void.</LW_RoadContract_OfferText>
   <LW_RoadContract_Gap>about {0} links have no road yet</LW_RoadContract_Gap>
   <LW_RoadContract_Gap_One>1 link has no road yet</LW_RoadContract_Gap_One>
   <LW_RoadContract_Agree>We'll build it</LW_RoadContract_Agree>
   <LW_RoadContract_Decline>Turn it down</LW_RoadContract_Decline>
   <LW_RoadContract_DoneLabel>Road contract paid: {A} and {B}</LW_RoadContract_DoneLabel>
   <LW_RoadContract_DoneLostLabel>Road completed: {A} and {B}</LW_RoadContract_DoneLostLabel>
-  <LW_RoadContract_DoneText>Your colonists have joined {A} and {B} by road. {PAYER} pays the {SILVER} silver it promised, by drop pod to {COLONY}. Both towns think better of you.</LW_RoadContract_DoneText>
+  <LW_RoadContract_DoneText>Your colonists have joined {A} and {B} by road. {PAYER} promised {PRICE} silver and pays {SILVER}, by drop pod to {COLONY}. Both towns think better of you.</LW_RoadContract_DoneText>
+  <LW_RoadContract_DoneBrokeText>Your colonists have joined {A} and {B} by road. {PAYER} promised {PRICE} silver, but its treasury is empty and it pays nothing. Both towns think better of you.</LW_RoadContract_DoneBrokeText>
+  <LW_RoadContract_DoneBrokeRecord>{COLONY} built the road that joins {A} and {B}. {PAYER} had promised silver for it, but had none.</LW_RoadContract_DoneBrokeRecord>
   <LW_RoadContract_DoneLostText>Your colonists have joined {A} and {B} by road, but you have no colony on the surface for {PAYER} to send its {SILVER} silver to: the silver is forfeited. Both towns think better of you.</LW_RoadContract_DoneLostText>
   <LW_RoadContract_DoneLostRecord>{COLONY} built the road that joins {A} and {B}, but had no colony on the surface to receive the silver of {PAYER}.</LW_RoadContract_DoneLostRecord>
   <LW_RoadContract_Void_Joined>{A} and {B} were joined by road without your builders' work: the road contract is void.</LW_RoadContract_Void_Joined>

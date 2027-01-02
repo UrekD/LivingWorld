@@ -559,7 +559,7 @@ namespace LivingWorld.Testing
                 if (layer.Dirty) bad.Add("territory: a rebuild that changed nothing marked the layer dirty");
             }
             int baseVerts = layer?.LastVerts ?? 0, baseTris = layer?.LastTris ?? 0;
-            if (!FindCapture(out Settlement victim, out Faction taker)) Log.Message("[LivingWorld:test] territory: no settlement to capture in the test");
+            if (!FindCapture(out Settlement victim, out Faction taker)) bad.Add("territory: no settlement to capture, the check shows nothing");
             else
             {
                 Faction owner = victim.Faction;

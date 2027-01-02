@@ -652,6 +652,7 @@ namespace LivingWorld.Testing
                 HCase(x, "h18", () => H18(x));
                 HCase(x, "h19", () => H19(x));
                 HCase(x, "h20", () => H20(x));
+                HCase(x, "h20b", () => H20b(x));
                 HCase(x, "h21", () => H21(x));
                 HCase(x, "h22", () => H22(x));
                 HCase(x, "h23", () => H23(x));
@@ -701,7 +702,7 @@ namespace LivingWorld.Testing
             HQueue().Remove(x.worldIncident);
             foreach (Pawn p in HHostilePawns(map).Where(p => !hostileBefore.Contains(p)))
                 problems.Add($"hostages: a case left {p.LabelShort} ({p.Faction?.Name}, {(p.IsPrisonerOfColony ? "prisoner" : "free")}, lord {p.GetLord()?.LordJob?.GetType().Name}) hostile on the map");
-            Log.Message($"{HT}cases={hCases}/33 (h25 counts after the reload)");
+            Log.Message($"{HT}cases={hCases}/34 (h25 counts after the reload)");
         }
 
         /// <summary>h1: classify (pure).</summary>
@@ -2022,6 +2023,45 @@ namespace LivingWorld.Testing
             HExpect("h20", Prisoners.RecordOf(s.pawn) == null && HChronicle(x.comp, "LW_PrisonerReleased") == released, "an enslaved prisoner was credited as a release or kept a record");
         }
 
+        /// <summary>h20b: recruited, banished and arrested again before they left the map: their people's prisoner, as before they joined.</summary>
+        private static void H20b(HX x)
+        {
+            Figure w = HWarlord(x, x.k);
+            Pawn p = w.pawn;
+            HCapture(x, p);
+            RecruitUtility.Recruit(p, Faction.OfPlayer);
+            PawnBanishUtility.Banish(p, giveThoughts: false);
+            HExpect("h20b", p.Spawned && p.Faction == null && w.status == FigureStatus.Joined, $"precondition: banished at home they are of {p.Faction?.Name ?? "nobody"}, spawned {p.Spawned}, the figure is {w.status}");
+            int sold = HChronicle(x.comp, "LW_HostageSold");
+            p.guest.CapturedBy(Faction.OfPlayer);
+            PrisonerRecord r = Prisoners.RecordOf(p);
+            HExpect("h20b", p.IsPrisonerOfColony && r != null && r.factionId == x.f.loadID && r.homeId == x.k.ID, $"no record of their town: {(r == null ? "none" : $"{r.homeName} of {r.factionId}")}");
+            HExpect("h20b", w.status == FigureStatus.Captured, $"the figure of the prisoner is {w.status}");
+            p.guest.SetGuestStatus(null);
+            HAway(p);
+            Prisoners.DailyCheck(x.comp);
+            HExpect("h20b", Prisoners.RecordOf(p) == null && HChronicle(x.comp, "LW_HostageSold") == sold && w.status == FigureStatus.Active, $"set free, the figure is {w.status}, sold {HChronicle(x.comp, "LW_HostageSold") - sold}");
+            // A people at peace with the colony: the game sees nobody's capture and takes no goodwill, so they stay nobody's and no friends pay for them.
+            Figure friend = HWarlord(x, x.k);
+            HCapture(x, friend.pawn);
+            RecruitUtility.Recruit(friend.pawn, Faction.OfPlayer);
+            PawnBanishUtility.Banish(friend.pawn, giveThoughts: false);
+            HStance(x.f, hostile: false);
+            try
+            {
+                friend.pawn.guest.CapturedBy(Faction.OfPlayer);
+                HExpect("h20b", friend.pawn.IsPrisonerOfColony && friend.pawn.Faction == null && Prisoners.RecordOf(friend.pawn) == null && friend.status == FigureStatus.Joined,
+                    $"captured at peace they are of {friend.pawn.Faction?.Name ?? "nobody"}, recorded {Prisoners.RecordOf(friend.pawn) != null}, the figure is {friend.status}");
+            }
+            finally { HStance(x.f, hostile: true); }
+            // One of the colony who is arrested stays one of the colony.
+            Figure own = HWarlord(x, x.k);
+            HCapture(x, own.pawn);
+            RecruitUtility.Recruit(own.pawn, Faction.OfPlayer);
+            own.pawn.guest.CapturedBy(Faction.OfPlayer);
+            HExpect("h20b", own.pawn.Faction == Faction.OfPlayer && Prisoners.RecordOf(own.pawn) == null && own.status == FigureStatus.Joined, $"an arrested colonist is of {own.pawn.Faction?.Name ?? "nobody"}, the figure is {own.status}");
+        }
+
         /// <summary>h21: death in captivity.</summary>
         private static void H21(HX x)
         {
@@ -2433,8 +2473,8 @@ namespace LivingWorld.Testing
             hCases++;
             CaptiveDeathAfterReload(comp);
             hPawnId = -1;
-            Log.Message($"{HT}cases={hCases}/33");
-            if (hRan && hCases != 33) problems.Add($"hostages cases={hCases}/33");
+            Log.Message($"{HT}cases={hCases}/34");
+            if (hRan && hCases != 34) problems.Add($"hostages cases={hCases}/34");
         }
     }
 }

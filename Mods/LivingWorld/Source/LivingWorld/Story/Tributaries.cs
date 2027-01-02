@@ -1453,7 +1453,7 @@ namespace LivingWorld
 
         private static string OptionLabel(CommodityDef c, GoodsPick pick)
         {
-            if (pick.Any) return "LW_Tributary_GoodsOption".Translate(c.label, pick.plan.count, pick.plan.def.label).Resolve();
+            if (pick.Any) return "LW_Tributary_GoodsOption".Translate(c.label, pick.plan.count, Commissions.LabelFor(pick.plan.def, pick.plan.count)).Resolve();
             switch (pick.shortage)
             {
                 case GoodsShort.NoSurplus: return "LW_Tributary_GoodsOptionShort".Translate(c.label, Mathf.RoundToInt(pick.stock), Mathf.RoundToInt(pick.kept)).Resolve();
@@ -1482,7 +1482,7 @@ namespace LivingWorld
             }
             int silver = EstimateNextPayment(r, ask, asked, out GoodsPick pick);
             string soon = PaymentWhen(r);
-            lines.Add(pick.Any ? "LW_Tab_Tribute_NextGoods".Translate(soon, silver, pick.plan.count, pick.plan.def.label).Resolve() : "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve());
+            lines.Add(pick.Any ? "LW_Tab_Tribute_NextGoods".Translate(soon, silver, pick.plan.count, Commissions.LabelFor(pick.plan.def, pick.plan.count)).Resolve() : "LW_Tab_Tribute_Next".Translate(soon, silver).Resolve());
             lines.Add(AskLine(ask, asked));
             if (ask == GoodsAsk.Commodity && pick.shortage != GoodsShort.None)
                 switch (pick.shortage)
@@ -1676,7 +1676,7 @@ namespace LivingWorld
                     if (!plan.Any) continue;
                     things.AddRange(TributeGoods.Make(plan));
                     made += plan.madeValue;
-                    goodsText = (goodsText == null ? "" : goodsText + ", ") + plan.count + " " + plan.def.label;
+                    goodsText = (goodsText == null ? "" : goodsText + ", ") + plan.count + " " + Commissions.LabelFor(plan.def, plan.count);
                 }
             if (things.Count == 0) return;
             IntVec3 spot = DropCellFinder.TradeDropSpot(map);

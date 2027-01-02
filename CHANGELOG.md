@@ -3,6 +3,27 @@
 All notable changes to Living World are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [SemVer](https://semver.org/) (minor = feature release, patch = fixes only).
 
+## [0.22.1] - 2027-01-02
+
+Small repairs. Your saves load as they are.
+
+### Fixed
+- A former colonist who helps defend their town no longer stands there unarmed when the town's weapons are bound to their owners. They
+  get a weapon that is free, or a new one like a bound one.
+- A known person who joined you from a hostile people, was banished and is arrested before they leave is a prisoner of that people
+  again, so it can offer a ransom, and you can send them home.
+- A people that promised silver for a road pays no more than it has when the road is done. The offer says so, and the letter at the end
+  gives the promise and the payment.
+- Goods you ask of a tributary are counted properly: "26 simple meals".
+- A ruler's long goal is shown in full on the Factions page.
+- Mercenaries For Me: a hired squad on the march comes in the way it set out, also when that mod's era changes meanwhile.
+- Wares that have no room on the traders' pack animals at your gate are left behind. In 0.22.0 their town got stores and silver for
+  them that it had never given.
+
+### Guide
+- In a war in which you chose a side, the other side's merchants stay away and its towns are shut to you. Its other visitors may still come
+  while it isn't hostile. The guide says so now.
+
 ## [0.22.0] - 2027-01-02
 
 **Why?** shows the reasons behind wars and raids. You can take a side when neighbours go to war, released prisoners walk

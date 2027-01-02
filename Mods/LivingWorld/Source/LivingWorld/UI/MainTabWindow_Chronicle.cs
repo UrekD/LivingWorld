@@ -515,13 +515,24 @@ namespace LivingWorld
             const float nameW = 360f, statsW = 190f;
             float width = rect.width - 16f, totalHeight = 0f;
             var reports = new (string outcome, float outcomeHeight, string succession, float successionHeight,
-                string news, float newsHeight, string split, float splitHeight, string legacy, float legacyHeight, float cardHeight)[states.Count];
+                string news, float newsHeight, string split, float splitHeight, string legacy, float legacyHeight, float rulerExtra, float cardHeight)[states.Count];
             bool traceSplits = Testing.UiTour.ExpectsTraceRepaint(this);
             long splitTicks = 0;
             int painted = -1;
             float focusTop = -1f;
+            Text.Font = GameFont.Tiny;
+            float twoLines = Text.CalcHeight("A\nA", nameW);
             Text.Font = GameFont.Small;
             float Height(string label) => label == null ? 0f : Text.CalcHeight(label, width - 12f);
+            // The room a ruler's name, temperament and goal take beyond the two lines every card has.
+            float RulerExtra(string label)
+            {
+                if (label == null) return 0f;
+                Text.Font = GameFont.Tiny;
+                float extra = Mathf.Max(0f, Text.CalcHeight(label, nameW) - twoLines);
+                Text.Font = GameFont.Small;
+                return extra;
+            }
             for (int i = 0; i < states.Count; i++)
             {
                 string report = NewsFor(comp, states[i].faction);
@@ -532,8 +543,9 @@ namespace LivingWorld
                 float splitHeight = Height(split), legacyHeight = Height(legacy);
                 if (traceSplits) splitTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
                 float outcomeHeight = Height(outcome), successionHeight = Height(succession), newsHeight = Height(report);
-                float cardHeight = detailsHeight + RadioStripHeight + outcomeHeight + successionHeight + newsHeight + splitHeight + legacyHeight + 10f;
-                reports[i] = (outcome, outcomeHeight, succession, successionHeight, report, newsHeight, split, splitHeight, legacy, legacyHeight, cardHeight);
+                float rulerExtra = RulerExtra(CurrentRulerLine(comp, states[i]));
+                float cardHeight = detailsHeight + rulerExtra + RadioStripHeight + outcomeHeight + successionHeight + newsHeight + splitHeight + legacyHeight + 10f;
+                reports[i] = (outcome, outcomeHeight, succession, successionHeight, report, newsHeight, split, splitHeight, legacy, legacyHeight, rulerExtra, cardHeight);
                 if (states[i].faction.loadID == pendingFocus) focusTop = totalHeight;
                 totalHeight += cardHeight;
             }
@@ -556,7 +568,7 @@ namespace LivingWorld
             {
                 FactionState fs = states[i];
                 Faction f = fs.faction;
-                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, legacy, legacyHeight, rowHeight) = reports[i];
+                var (outcome, outcomeHeight, succession, successionHeight, report, reportHeight, split, splitHeight, legacy, legacyHeight, rulerExtra, rowHeight) = reports[i];
                 var row = new Rect(0f, y, view.width, rowHeight - 4f);
                 y += rowHeight;
                 if (row.y >= scroll.y + rect.height || row.yMax <= scroll.y) continue; // outside the scroll view
@@ -582,8 +594,8 @@ namespace LivingWorld
                 if (characterShown != character) TooltipHandler.TipRegion(traitRect, character);
                 if (CurrentRulerLine(comp, fs) is string ruler)
                 {
-                    // Two lines for the ruler (name and temperament, then the goal); the full text in the tooltip.
-                    var rulerRect = new Rect(x, inner.y + 46f, nameW, 40f);
+                    // Two lines for the ruler (name and temperament, then the goal), more when they are long; the full text in the tooltip too.
+                    var rulerRect = new Rect(x, inner.y + 46f, nameW, 40f + rulerExtra);
                     Text.Font = GameFont.Tiny;
                     Widgets.Label(rulerRect, ruler);
                     Text.Font = GameFont.Small;
@@ -619,7 +631,7 @@ namespace LivingWorld
                 bool mixAvailable = total.towns == 0 || fs.settlements.Count > 0;
                 if (mixAvailable && Faiths.FactionLine(fs) is string faith)
                 {
-                    var faithRect = new Rect(x, inner.y + 80f, nameW + statsW + 10f, 18f);
+                    var faithRect = new Rect(x, inner.y + 80f + rulerExtra, nameW + statsW + 10f, 18f);
                     Text.Font = GameFont.Tiny;
                     Widgets.Label(faithRect, faith.Truncate(faithRect.width));
                     Text.Font = GameFont.Small;
@@ -627,7 +639,7 @@ namespace LivingWorld
                 }
                 if (mixAvailable && Peoples.FactionLine(fs) is string peoples)
                 {
-                    var peoplesRect = new Rect(x, inner.y + 80f + (Dlc.Faiths ? 16f : 0f), nameW + statsW + 10f, 18f);
+                    var peoplesRect = new Rect(x, inner.y + 80f + rulerExtra + (Dlc.Faiths ? 16f : 0f), nameW + statsW + 10f, 18f);
                     Text.Font = GameFont.Tiny;
                     Widgets.Label(peoplesRect, peoples.Truncate(peoplesRect.width));
                     Text.Font = GameFont.Small;
@@ -645,7 +657,7 @@ namespace LivingWorld
                 else if (enemies.Count == 0 && Page_Wars.BornEnemyFightWithinYear(comp, f))
                     rel = "LW_Faction_BornEnemyFight".Translate().Resolve();
                 else rel = enemies.Count == 0 ? "LW_Faction_AtPeace".Translate().Resolve() : "LW_Faction_HostileTo".Translate(string.Join(", ", enemies)).Resolve();
-                float detailsBottom = row.y + detailsHeight;
+                float detailsBottom = row.y + detailsHeight + rulerExtra;
                 StripRects(inner, rx, detailsBottom, button, profile, out Rect relRect, out Rect dipRect, out Rect profileRect);
                 Text.Font = GameFont.Tiny;
                 var relation = player == null ? null : f.RelationWith(player, allowNull: true);

@@ -82,6 +82,25 @@ namespace LivingWorld.Testing
             }
         }
 
+        /// <summary>An heir who has just taken the seat is often too young for a grown heir of their own, and an earlier case leaves such rulers: they age until
+        /// the house can have one. True when somebody did.</summary>
+        internal static bool OldEnough(LivingWorldComponent comp, string who)
+        {
+            bool aged = false;
+            foreach (FactionState fs in comp.factionStates)
+            {
+                if (fs.faction is not { defeated: false, IsPlayer: false, leader: { } ruler } || Houses.For(fs) is not { } house || Houses.HeirAlive(comp, house)) continue;
+                float age = ruler.ageTracker.AgeBiologicalYearsFloat, needed = age;
+                bool Enough() => Houses.HeirLimits(ruler.kindDef, needed, fs.faction.ideos?.PrimaryIdeo?.SupremeGender, out _, out _);
+                while (!Enough() && needed < 100f) needed++;
+                if (needed <= age || !Enough()) continue;
+                ruler.ageTracker.AgeBiologicalTicks = (long)(needed * GenDate.TicksPerYear);
+                Log.Message($"[LivingWorld:test] {who}: {ruler.LabelShort} of {fs.faction.Name} is now {needed:F0} years old, not {age:F0}");
+                aged = true;
+            }
+            return aged;
+        }
+
         private static void HeirLimits()
         {
             var race = new RaceProperties();

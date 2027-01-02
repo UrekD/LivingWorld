@@ -35,6 +35,7 @@ internal static partial class UpgradeChecks
             var town = (Settlement)LivingWorldComponent.WorldObjectById(f.homeId);
             var life = town.GetComponent<CompSettlementLife>();
             if (!f.Available || c == null) throw new InvalidOperationException($"cannot stage visit by {f.name}");
+            SettlementEconomy.RecomputeProfile(life); // rebuilt at the first tick after a load; until then every price reads 1
             float stock = life.Stock(c), factor = MarketTrade.PlayerFactorAt(life, c, buy);
             Pawn p = f.pawn;
             try

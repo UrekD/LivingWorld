@@ -114,6 +114,18 @@ namespace LivingWorld
             return town == null ? default : (faction, town.ID, town.Label);
         }
 
+        /// <summary>A known person who joined the colony, was banished and is arrested before they left the map: nobody's any more, so they are their own
+        /// people's again, and a prisoner like any other of them. Only of a people hostile to the colony: for one at peace the game has counted no capture by now, and friends
+        /// would pay a ransom.</summary>
+        internal static void Notify_CastOutArrested(Pawn p)
+        {
+            if (p.Faction != null || p.IsWildMan() || Figures.Of(p) is not { status: FigureStatus.Joined } f) return;
+            Faction people = LivingWorldComponent.Instance.FactionById(f.factionId);
+            if (people is not { defeated: false } || !people.HostileTo(Faction.OfPlayer) || !FactionState.IsSimulated(people)) return;
+            f.status = FigureStatus.Active;
+            p.SetFaction(people);
+        }
+
         /// <summary>They fall out of their group (down, or out of their mind) and stay on the map: keep the town, a capture may come later.</summary>
         internal static void Notify_LeftBehind(Pawn p, Lord lord)
         {
@@ -645,6 +657,7 @@ namespace LivingWorld
             __state = default;
             if (!Hostages.EntryAllowed || LivingWorldMod.PreparingForRemoval || __instance == null || ___pawn?.guest != __instance || newHost == null || newHost != Faction.OfPlayerSilentFail
                 || guestStatus != GuestStatus.Prisoner || Current.ProgramState != ProgramState.Playing) return;
+            Prisoners.Notify_CastOutArrested(___pawn);
             __state = (___pawn, __instance, __instance.HostFaction == newHost && __instance.IsPrisoner, __instance.Released, Prisoners.CaptureOrigin(___pawn));
         }
 

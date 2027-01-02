@@ -1639,7 +1639,7 @@ namespace LivingWorld.Testing
             var ctx = new IncidentContext { id = comp.NextId(), kind = ContextKind.Visit, originId = fig.homeId, originName = fig.homeName, factionId = f.loadID, lordId = lord.loadID };
             Log.Message($"[LivingWorld:test] prisoners: freed {freed.LabelShort} before the visit: spawned={freed.Spawned} worldPawn={Find.WorldPawns.Contains(freed)} faction={freed.Faction?.Name} available={fig.Available} home={fig.homeName} figuresForHome={comp.figures.Count(x => x.homeId == fig.homeId && x.role == FigureRole.Freed)}");
             Figures.TestForceFreed = true;
-            Figures.Notify_GroupArrived(lord, ctx);
+            if (!freed.Spawned) Figures.Notify_GroupArrived(lord, ctx); // the lord's own arrival may have brought them: told twice, a traveller takes their place
             Figures.TestForceFreed = false;
             Log.Message($"[LivingWorld:test] prisoners: freed {freed.LabelShort} came back={freed.Spawned} with a gift: silver {silver}->{Demands.ColonySilver(map)}");
             if (Figures.StatFreedReturns == before || !freed.Spawned) problems.Add("the freed captive did not come back with their town's visitors");

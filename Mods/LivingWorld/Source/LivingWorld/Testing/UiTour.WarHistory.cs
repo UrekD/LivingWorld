@@ -18,7 +18,7 @@ namespace LivingWorld.Testing
 
             private static void Postfix(bool __runOriginal)
             {
-                if (!__runOriginal || steps.Count == 0 || steps[0].name != "map"
+                if (!__runOriginal || !steps.Exists(s => s.name == "map")
                     || firstTraceStep >= endTraceStep || endTraceStep > steps.Count) return;
                 steps.Insert(endTraceStep++, ("war-history", ShowWars));
             }

@@ -1483,19 +1483,13 @@ namespace LivingWorld
             TestPacks?.Invoke(carriers);
             foreach (Pawn p in carriers) p.inventory.innerContainer.ClearAndDestroyContents();
             // Each ware goes to the next animal in turn, and what that one has no room for to another. Only the animals' packs are for sale, so nothing goes to the people:
-            // what no animal takes is back in the town's books, before the party and its stock are gone.
-            CompSettlementLife home = OwnedOrigin?.GetComponent<CompSettlementLife>();
+            // what no animal takes is gone with the party. The town never gave these wares from its stores, so it gets nothing for them.
             int next = 0;
             foreach (Thing t in stock.Where(t => t is not (Pawn or Corpse)).ToList())
             {
                 for (int i = 0; i < carriers.Count && stock.Contains(t); i++) stock.TryTransferToContainer(t, carriers[next++ % carriers.Count].inventory.innerContainer);
                 if (!stock.Contains(t)) continue;
-                LWLog.Message($"no pack animal of {lord.faction?.Name}'s merchants has room for {t.LabelCap}; it goes back to {home?.parent.Label ?? "nobody"}");
-                if (home is { initialized: true })
-                {
-                    if (t.def == ThingDefOf.Silver) LivingWorldComponent.Instance.StateFor(Faction).treasury += t.stackCount;
-                    else if (Commodities.Of(t.def) is { silverPerUnit: > 0f } c) home.TradeStock(c, t.MarketValue * t.stackCount / c.silverPerUnit);
-                }
+                LWLog.Message($"no pack animal of {lord.faction?.Name}'s merchants has room for {t.LabelCap}; it is left behind");
                 t.Destroy();
             }
             return true;

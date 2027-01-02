@@ -85,7 +85,7 @@ You can back one side in one war at a time. Wars already running at upgrade, anc
 |---|---|
 | Goodwill | About +20 with your side and −40 with the other. The game adjusts toward natural goodwill, so a loss can reach 50. Check the preview for exact standings and hostility. |
 | Grudge | The opposing faction gains a grudge of 30 that fades over time. |
-| Trade and travel | Its merchants stay away, even if requested by radio. Its towns refuse visits by land or air, trade, orders, handovers and help on their maps. Gifts still pass, even if the faction turns hostile. |
+| Trade and travel | Its merchants stay away, even if requested by radio. Its other visitors may still come while it isn't hostile. Its towns refuse visits by land or air, trade, orders, handovers and help on their maps. Gifts still pass, even if the faction turns hostile. |
 | Reprisal | If the choice makes the opponent hostile, it can send a raid within the usual reprisal limit. Stepping back or ending the war cancels it before departure. |
 
 Use **Wars → Step back** on the war's card to leave early. Check the price before confirming. Expect about −20 goodwill and a grudge of 20 with your former side. The opponent keeps its grudge. Its towns reopen unless it's hostile.

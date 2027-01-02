@@ -30,12 +30,14 @@ public static partial class CompatChecks
     {
         Map map = Find.AnyPlayerHomeMap;
         Faction enemy = MfmSender(map);
-        Pawn second = map.mapPawns.FreeColonistsSpawned.Skip(1).First();
+        Pawn second = map.mapPawns.FreeColonistsSpawned.Skip(1).FirstOrDefault(), made = null;
         IncidentParms Raid() => BridgeChecks.RaidOf(map, enemy, PawnsArrivalModeDefOf.EdgeWalkIn);
         IncidentWorker worker = IncidentDefOf.RaidEnemy.Worker;
         var harmony = new Harmony("urekd.livingworld.test.hunt");
         try
         {
+            if (second == null) // an earlier case can leave the colony with one
+                GenSpawn.Spawn(second = made = TestPeople.New(PawnKindDefOf.Colonist, Faction.OfPlayer), CellFinder.RandomClosewalkCellNear(map.Center, map, 20), map);
             WChk("hunt", !SimpleWarrantsCompat.Bind(typeof(object)) && SimpleWarrantsCompat.Bind(typeof(Hunt)), "hunt flag binding");
             harmony.Patch(AccessTools.DeclaredMethod(typeof(IncidentWorker_RaidEnemy), "GetLetterText"),
                 postfix: new HarmonyMethod(typeof(Hunt), nameof(Hunt.Letter)));
@@ -60,6 +62,7 @@ public static partial class CompatChecks
         {
             Hunt.huntForWarrant = false;
             Hunt.target = Hunt.pursued = null;
+            made?.Destroy();
             harmony.UnpatchAll(harmony.Id);
             SimpleWarrantsCompat.Bind(null);
             SimpleWarrantsCompat.Init();

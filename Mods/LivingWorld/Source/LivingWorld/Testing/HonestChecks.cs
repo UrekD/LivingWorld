@@ -272,7 +272,7 @@ public static partial class PrisonerChecks
             }
         }
 
-        /// <summary>Pack animals that take nothing: another one brings the road's wares to trade, and what none of them takes is back in the town's books once the party is gone.</summary>
+        /// <summary>Pack animals that take nothing: another one brings the road's wares to trade, and what none of them takes is gone: the town never gave it up, so nothing comes back into its books.</summary>
         private static void FullPacks(DX x)
         {
             AccessTools.FieldRef<ThingOwner, int> room = AccessTools.FieldRefAccess<ThingOwner, int>("maxStacks");
@@ -327,11 +327,9 @@ public static partial class PrisonerChecks
                         if (animals >= (all ? 1 : 2))
                         {
                             var gate = TraderCaravanUtility.FindTrader(lord).trader.Goods.Where(t => t is not Pawn).Select(t => (t.def, t.stackCount)).ToList();
-                            float[] back = new float[before.Length];
-                            if (all) foreach ((ThingDef def, int n) in left) if (Commodities.Of(def) is { } c) back[c.index] += def.BaseMarketValue * n / c.silverPerUnit;
-                            bool booked = Enumerable.Range(0, back.Length).All(i => System.Math.Abs(life.stock[i] - before[i] - back[i]) < 0.01f) && x.fs.treasury == (all ? 7f : 0f);
+                            bool booked = Enumerable.Range(0, before.Length).All(i => System.Math.Abs(life.stock[i] - before[i]) < 0.01f) && x.fs.treasury == 0f;
                             DExpect("N41", (all ? gate.Count == 0 : gate.Count == left.Count && left.All(gate.Contains)) && booked,
-                                $"{animals} pack animals, {(all ? "all" : "one")} full: to trade {string.Join(", ", gate.Select(g => $"{g.stackCount} {g.def.defName}"))}, back in {x.t.Label} {string.Join(", ", Commodities.All.Where(c => life.stock[c.index] != before[c.index]).Select(c => $"{life.stock[c.index] - before[c.index]:F2} {c.defName}"))} of {back.Sum():F2}, {x.fs.treasury} silver");
+                                $"{animals} pack animals, {(all ? "all" : "one")} full: to trade {string.Join(", ", gate.Select(g => $"{g.stackCount} {g.def.defName}"))}, back in {x.t.Label} {string.Join(", ", Commodities.All.Where(c => life.stock[c.index] != before[c.index]).Select(c => $"{life.stock[c.index] - before[c.index]:F2} {c.defName}"))}, {x.fs.treasury} silver");
                         }
                         Leave(lord);
                     }

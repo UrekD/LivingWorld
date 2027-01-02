@@ -94,6 +94,7 @@ public static partial class CompatChecks
     {
         LivingWorldComponent comp = LivingWorldComponent.Instance;
         SeatChecks.PrepareHeirs(comp);
+        if (SeatChecks.OldEnough(comp, c)) SeatChecks.PrepareHeirs(comp); // chiefs are often too young for a grown heir
         FactionState fs = comp.factionStates.FirstOrDefault(s => FactionState.IsSimulated(s.faction) && !s.faction.defeated && !s.faction.def.HasRoyalTitles
             && !s.faction.def.generateNewLeaderFromMapMembersOnly && s.faction.leader is { Dead: false, Name: NameTriple { IsValid: true } } l
             && Find.WorldPawns.Contains(l) && s.rulerThingId == l.thingIDNumber && Houses.For(s) is { } house && !Wards.HeirAway(comp, house)
